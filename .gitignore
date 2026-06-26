@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+*.log
+*.tmp
+*.bak
+*.FCStd1
+.vscode/
+.idea/
+build/
+dist/
+.env
+*.pdb
+*.ilk
