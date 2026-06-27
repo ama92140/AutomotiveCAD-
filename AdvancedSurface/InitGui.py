@@ -15,7 +15,56 @@ import FreeCAD as App
 import FreeCADGui as Gui
 
 
-ADVANCED_SURFACE_DIR = os.path.join(App.getResourceDir(), "Mod", "AdvancedSurface")
+def _norm_path(path):
+    try:
+        return os.path.normpath(os.path.abspath(path))
+    except Exception:
+        return path
+
+
+def _candidate_mod_dirs(mod_name="AdvancedSurface"):
+    candidates = []
+
+    try:
+        candidates.append(os.path.dirname(os.path.abspath(__file__)))  # noqa: F821
+    except Exception:
+        pass
+
+    try:
+        candidates.append(os.path.join(App.getResourceDir(), "Mod", mod_name))
+    except Exception:
+        pass
+
+    try:
+        for item in list(sys.path):
+            if item and os.path.basename(os.path.normpath(item)) == mod_name:
+                candidates.append(item)
+    except Exception:
+        pass
+
+    seen = set()
+    result = []
+    for item in candidates:
+        if not item:
+            continue
+        key = _norm_path(item).lower()
+        if key not in seen:
+            seen.add(key)
+            result.append(item)
+    return result
+
+
+def _find_mod_dir(mod_name="AdvancedSurface"):
+    for candidate in _candidate_mod_dirs(mod_name):
+        if os.path.isdir(candidate):
+            return candidate
+    try:
+        return os.path.join(App.getResourceDir(), "Mod", mod_name)
+    except Exception:
+        return mod_name
+
+
+ADVANCED_SURFACE_DIR = _find_mod_dir("AdvancedSurface")
 if ADVANCED_SURFACE_DIR not in sys.path:
     sys.path.insert(0, ADVANCED_SURFACE_DIR)
 
@@ -24,9 +73,7 @@ class AdvancedSurfaceWorkbench(Gui.Workbench):
     """AdvancedSurface workbench object."""
 
     Icon = os.path.join(
-        App.getResourceDir(),
-        "Mod",
-        "AdvancedSurface",
+        ADVANCED_SURFACE_DIR,
         "Gui",
         "Resources",
         "icons",

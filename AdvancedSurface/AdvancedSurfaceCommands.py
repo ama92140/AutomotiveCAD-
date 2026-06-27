@@ -9,8 +9,6 @@ import FreeCADGui as Gui
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 ICON_DIR = os.path.join(_THIS_DIR, "Gui", "Resources", "icons")
-_AUTOMOTIVE_DIR = os.path.normpath(os.path.join(_THIS_DIR, "..", "Automotive"))
-_AUTOMOTIVE_ICON_DIR = os.path.join(_AUTOMOTIVE_DIR, "ui", "resources", "icons")
 
 COMMAND_NAMES = [
     "AdvancedSurface_Loft",
@@ -191,18 +189,17 @@ class CmdConstructionPoint(_BaseCommand):
         "  • Sur surface\n"
         "  • Entre 2 points"
     )
+    ICON = "construction_point.svg"
 
     def GetResources(self):
-        icon = os.path.join(_AUTOMOTIVE_ICON_DIR, "construction_point.svg")
+        icon = os.path.join(ICON_DIR, self.ICON)
         if not os.path.isfile(icon):
-            icon = os.path.join(ICON_DIR, self.ICON)
+            icon = os.path.join(ICON_DIR, "AdvancedSurface_Workbench.svg")
         return {"Pixmap": icon, "MenuText": self.MENU, "ToolTip": self.TOOLTIP, "Accel": "C, P"}
 
     def Activated(self):
-        if _AUTOMOTIVE_DIR not in sys.path:
-            sys.path.insert(0, _AUTOMOTIVE_DIR)
         try:
-            from ui.panels.construction_point_panel import open_dialog
+            from TaskPanelConstructionPoint import open_dialog
             open_dialog()
         except Exception:
             App.Console.PrintError(
@@ -222,18 +219,17 @@ class CmdConstructionLine(_BaseCommand):
         "  • Extrémum d'une courbe\n"
         "  • Extrémum d'une surface"
     )
+    ICON = "construction_line.svg"
 
     def GetResources(self):
-        icon = os.path.join(_AUTOMOTIVE_ICON_DIR, "construction_line.svg")
+        icon = os.path.join(ICON_DIR, self.ICON)
         if not os.path.isfile(icon):
-            icon = os.path.join(ICON_DIR, self.ICON)
+            icon = os.path.join(ICON_DIR, "AdvancedSurface_Workbench.svg")
         return {"Pixmap": icon, "MenuText": self.MENU, "ToolTip": self.TOOLTIP, "Accel": "C, L"}
 
     def Activated(self):
-        if _AUTOMOTIVE_DIR not in sys.path:
-            sys.path.insert(0, _AUTOMOTIVE_DIR)
         try:
-            from ui.panels.construction_line_panel import open_dialog
+            from TaskPanelConstructionLine import open_dialog
             open_dialog()
         except Exception:
             App.Console.PrintError(
