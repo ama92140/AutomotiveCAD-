@@ -1,0 +1,11 @@
+Automotive module patch notes
+
+1. InitGui.py replaced with a stable internal Python workbench.
+2. AutomotiveCommands.py rewritten to register 24 stub commands for:
+   - Face avant, Face arrière, Face latérale, INP, PDC, Sous caisse
+   and the four groups: Sketch, Courbes, Surfaces, Éléments de construction.
+3. Workbench icon now uses resources/icons/menu_voiture.svg.
+4. Automotive/CMakeLists.txt simplified so scripts/resources install reliably.
+5. Scripts/CMakeLists.txt now references only files that actually exist.
+6. resources/CMakeLists.txt now installs the real icon filenames present in the module.
+7. App/ and Gui/ C++ subdirectories are left optional and OFF by default for now.

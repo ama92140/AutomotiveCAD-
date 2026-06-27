@@ -1,0 +1,38 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(//c/Users/ama92/source/repos/Freecad_Developpement/AutoCAD/FreeCAD-src/.git/**)",
+      "Bash(wc -l core/geometry/*.py core/constraints/*.py core/utils/*.py core/io/*.py ai/concept_profiles.py ai/ergo_profiles.py ai/vehicle_prompt_library.py ai/agents/design_agent.py ai/agents/simulation_agent.py ai/agents/biw_agent.py ai/agents/openings_agent.py ui/docks/ai_assistant_dock.py ui/panels/*.py)",
+      "Bash(ls -la /c/Users/ama92/source/repos/Freecad_Developpement/AutoCAD/FreeCAD-src/src/Mod/Automotive/ui/resources/icons/*.svg)",
+      "Bash(grep -n \"^from\\\\|^import\" /c/Users/ama92/source/repos/Freecad_Developpement/AutoCAD/FreeCAD-src/src/Mod/Automotive/ai/agents/*.py)",
+      "Read(//tmp/**)",
+      "Bash(echo \"EXIT:$?\")",
+      "Bash(find /c/Users/ama92/source/repos/Freecad_Developpement/AutoCAD/FreeCAD-src/src/Mod/Automotive/ergo_data -type f ! -name \".keep\" -exec ls -lh {} \\\\;)",
+      "Bash(grep \"\\\\.py$\")",
+      "Bash(find /c/Users/ama92/source/repos/Freecad_Developpement/AutoCAD/FreeCAD-src/src/Mod/Automotive -type f -name \"*.py\" -exec wc -l {} \\\\;)",
+      "Bash(wc -l /c/Users/ama92/source/repos/Freecad_Developpement/AutoCAD/FreeCAD-src/src/Mod/Automotive/ai/agents/*.py)",
+      "Bash(find /c/Users/ama92/source/repos/Freecad_Developpement/AutoCAD/FreeCAD-src/src/Mod/Automotive/core -type f -name \"*.py\" -exec ls -lh {} \\\\;)",
+      "Bash(sort -k2)",
+      "Bash(find /c/Users/ama92/source/repos/Freecad_Developpement/AutoCAD/FreeCAD-src/src/Mod/Automotive/ui -type f -name \"*.py\" -exec ls -lh {} \\\\;)",
+      "Bash(grep -E \"\\\\.\\(h|cpp\\)$\")",
+      "Bash(find /c/Users/ama92/source/repos/Freecad_Developpement/AutoCAD/FreeCAD-src/src/Mod/Automotive -name \"CMakeLists.txt\" -exec echo \"=== {} ===\" \\\\; -exec cat {} \\\\;)",
+      "WebFetch(domain:api.github.com)",
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "Bash(curl -s \"https://raw.githubusercontent.com/FreeCAD/FreeCAD/main/src/Mod/Surface/App/FeatureSections.h\")",
+      "Bash(curl -s \"https://raw.githubusercontent.com/FreeCAD/FreeCAD/main/src/Mod/Surface/App/FeatureSections.cpp\")",
+      "Bash(curl -s \"https://raw.githubusercontent.com/FreeCAD/FreeCAD/main/src/Mod/Surface/Gui/Command.cpp\")",
+      "Bash(curl -s \"https://raw.githubusercontent.com/FreeCAD/FreeCAD/main/src/Mod/Surface/Gui/Workbench.cpp\")",
+      "Bash(curl -s \"https://raw.githubusercontent.com/FreeCAD/FreeCAD/main/src/Mod/Surface/Gui/Workbench.h\")",
+      "Bash(curl -s \"https://raw.githubusercontent.com/FreeCAD/FreeCAD/main/src/Mod/Surface/Gui/ViewProviderSections.h\")",
+      "Bash(curl -s \"https://raw.githubusercontent.com/FreeCAD/FreeCAD/main/src/Mod/Surface/Gui/ViewProviderSections.cpp\")",
+      "Bash(curl -s \"https://raw.githubusercontent.com/FreeCAD/FreeCAD/main/src/Mod/Surface/Gui/TaskSections.h\")",
+      "Bash(curl -s \"https://raw.githubusercontent.com/FreeCAD/FreeCAD/main/src/Mod/Surface/Gui/AppSurfaceGui.cpp\")",
+      "Bash(curl -s \"https://raw.githubusercontent.com/FreeCAD/FreeCAD/main/src/Mod/Surface/App/AppSurface.cpp\")",
+      "Bash(curl -s \"https://raw.githubusercontent.com/FreeCAD/FreeCAD/main/src/Mod/Surface/App/CMakeLists.txt\")",
+      "Bash(curl -s \"https://raw.githubusercontent.com/FreeCAD/FreeCAD/main/src/Mod/Surface/Gui/CMakeLists.txt\")",
+      "Bash(curl -s \"https://raw.githubusercontent.com/FreeCAD/FreeCAD/main/src/Mod/Surface/InitGui.py\")",
+      "Bash(curl -s \"https://raw.githubusercontent.com/FreeCAD/FreeCAD/main/src/Mod/Surface/Init.py\")",
+      "Bash(gh api:*)"
+    ]
+  }
+}

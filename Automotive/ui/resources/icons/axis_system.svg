@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- Axe X (rouge, vers la droite) -->
+  <line x1="10" y1="42" x2="56" y2="42" stroke="#e53e3e" stroke-width="2.5"/>
+  <polygon points="56,42 50,38 50,46" fill="#e53e3e"/>
+  <text x="56" y="38" font-size="10" font-family="sans-serif" fill="#e53e3e" font-weight="bold">X</text>
+  <!-- Axe Y (vert, vers le haut-droite, perspective) -->
+  <line x1="10" y1="42" x2="38" y2="56" stroke="#38a169" stroke-width="2.5"/>
+  <polygon points="38,56 31,54 35,49" fill="#38a169"/>
+  <text x="39" y="58" font-size="10" font-family="sans-serif" fill="#38a169" font-weight="bold">Y</text>
+  <!-- Axe Z (bleu, vers le haut) -->
+  <line x1="10" y1="42" x2="10" y2="8" stroke="#3182ce" stroke-width="2.5"/>
+  <polygon points="10,8 6,14 14,14" fill="#3182ce"/>
+  <text x="14" y="12" font-size="10" font-family="sans-serif" fill="#3182ce" font-weight="bold">Z</text>
+  <!-- Origine -->
+  <circle cx="10" cy="42" r="3" fill="#666" stroke="#333" stroke-width="1"/>
+</svg>
