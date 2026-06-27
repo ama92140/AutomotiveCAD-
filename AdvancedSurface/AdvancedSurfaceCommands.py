@@ -1,0 +1,260 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# -*- coding: utf-8 -*-
+
+import os
+import sys
+import traceback
+import FreeCAD as App
+import FreeCADGui as Gui
+
+_THIS_DIR = os.path.dirname(os.path.abspath(__file__))
+ICON_DIR = os.path.join(_THIS_DIR, "Gui", "Resources", "icons")
+_AUTOMOTIVE_DIR = os.path.normpath(os.path.join(_THIS_DIR, "..", "Automotive"))
+_AUTOMOTIVE_ICON_DIR = os.path.join(_AUTOMOTIVE_DIR, "ui", "resources", "icons")
+
+COMMAND_NAMES = [
+    "AdvancedSurface_Loft",
+    "AdvancedSurface_Sweep",
+    "AdvancedSurface_Fill",
+    "AdvancedSurface_ThroughCurves",
+    "AdvancedSurface_Offset",
+    "AdvancedSurface_Blend",
+]
+
+CONSTRUCTION_COMMAND_NAMES = [
+    "AdvancedSurface_ConstructionPoint",
+    "AdvancedSurface_ConstructionLine",
+]
+
+
+class _BaseCommand:
+    NAME = ""
+    MENU = ""
+    TOOLTIP = ""
+    ICON = "AdvancedSurface_Workbench.svg"
+
+    def GetResources(self):
+        return {
+            "Pixmap": os.path.join(ICON_DIR, self.ICON),
+            "MenuText": self.MENU,
+            "ToolTip": self.TOOLTIP,
+        }
+
+    def IsActive(self):
+        return App.ActiveDocument is not None
+
+
+class CmdAdvancedLoft(_BaseCommand):
+    NAME = "AdvancedSurface_Loft"
+    MENU = "Advanced Loft"
+    TOOLTIP = "Create and edit an advanced loft"
+
+    def Activated(self):
+        from AdvancedSurfaceFeatures import make_loft_object
+
+        doc = App.ActiveDocument
+        if doc is None:
+            App.Console.PrintError("[AdvancedSurface] Aucun document actif.\n")
+            return
+
+        obj = make_loft_object(doc)
+        if obj is None:
+            return
+
+        Gui.ActiveDocument.setEdit(obj.Name, 0)
+
+
+class CmdAdvancedSweep(_BaseCommand):
+    NAME = "AdvancedSurface_Sweep"
+    MENU = "Advanced Sweep"
+    TOOLTIP = "Create and edit an advanced sweep surface (spine + profiles)"
+
+    def Activated(self):
+        from SweepFeature import make_sweep_object
+
+        doc = App.ActiveDocument
+        if doc is None:
+            App.Console.PrintError("[AdvancedSurface] Aucun document actif.\n")
+            return
+
+        obj = make_sweep_object(doc)
+        if obj is None:
+            return
+
+        Gui.ActiveDocument.setEdit(obj.Name, 0)
+
+
+class CmdAdvancedFill(_BaseCommand):
+    NAME = "AdvancedSurface_Fill"
+    MENU = "Advanced Fill"
+    TOOLTIP = "Create a fill surface from a closed boundary of edges/wires"
+
+    def Activated(self):
+        from FillFeature import make_fill_object
+        from TaskPanelFill import TaskPanelFill
+
+        doc = App.ActiveDocument
+        if doc is None:
+            App.Console.PrintError("[AdvancedSurface] Aucun document actif.\n")
+            return
+
+        obj = make_fill_object(doc)
+        if obj is None:
+            return
+
+        # Ouvre directement notre TaskPanel (Surface::Filling a son propre VP C++
+        # qui ouvrirait le panel du workbench Surface — on court-circuite avec showDialog)
+        panel = TaskPanelFill(obj)
+        Gui.Control.showDialog(panel)
+
+
+class CmdAdvancedThroughCurves(_BaseCommand):
+    NAME = "AdvancedSurface_ThroughCurves"
+    MENU = "Through Curves"
+    TOOLTIP = (
+        "Create a B-Spline surface through section curves (GeomFill_NSections). "
+        "NX Through Curves / CATIA Multi-sections Surface."
+    )
+
+    def Activated(self):
+        from ThroughCurvesFeature import make_through_curves_object
+        from TaskPanelThroughCurves import TaskPanelThroughCurves
+
+        doc = App.ActiveDocument
+        if doc is None:
+            App.Console.PrintError("[AdvancedSurface] Aucun document actif.\n")
+            return
+
+        obj = make_through_curves_object(doc)
+        if obj is None:
+            return
+
+        # Ouvre directement notre TaskPanel (pas via setEdit — l'objet C++ a son propre VP)
+        panel = TaskPanelThroughCurves(obj)
+        Gui.Control.showDialog(panel)
+
+
+class CmdOffsetSurface(_BaseCommand):
+    NAME    = "AdvancedSurface_Offset"
+    MENU    = "Parallèle d'une surface"
+    TOOLTIP = "Crée une surface parallèle (offset) à distance constante"
+
+    def Activated(self):
+        from OffsetSurfaceFeature import make_offset_surface_object
+        from TaskPanelOffsetSurface import TaskPanelOffsetSurface
+
+        doc = App.ActiveDocument
+        if doc is None:
+            App.Console.PrintError("[AdvancedSurface] Aucun document actif.\n")
+            return
+
+        obj = make_offset_surface_object(doc)
+        if obj is None:
+            return
+
+        panel = TaskPanelOffsetSurface(obj)
+        Gui.Control.showDialog(panel)
+
+
+class CmdBlendSurface(_BaseCommand):
+    NAME    = "AdvancedSurface_Blend"
+    MENU    = "Surface de raccord"
+    TOOLTIP = (
+        "Crée une surface de raccord G0/G1 entre deux courbes limites. "
+        "Équivalent CATIA Blend Surface."
+    )
+
+    def Activated(self):
+        from BlendSurfaceFeature import make_blend_surface_object
+        from TaskPanelBlendSurface import TaskPanelBlendSurface
+
+        doc = App.ActiveDocument
+        if doc is None:
+            App.Console.PrintError("[AdvancedSurface] Aucun document actif.\n")
+            return
+
+        obj = make_blend_surface_object(doc)
+        if obj is None:
+            return
+
+        panel = TaskPanelBlendSurface(obj)
+        Gui.Control.showDialog(panel)
+
+
+class CmdConstructionPoint(_BaseCommand):
+    NAME = "AdvancedSurface_ConstructionPoint"
+    MENU = "Point de construction"
+    TOOLTIP = (
+        "Point de construction CATIA-like :\n"
+        "  • Coordonnées\n"
+        "  • Sur courbe\n"
+        "  • Sur surface\n"
+        "  • Entre 2 points"
+    )
+
+    def GetResources(self):
+        icon = os.path.join(_AUTOMOTIVE_ICON_DIR, "construction_point.svg")
+        if not os.path.isfile(icon):
+            icon = os.path.join(ICON_DIR, self.ICON)
+        return {"Pixmap": icon, "MenuText": self.MENU, "ToolTip": self.TOOLTIP, "Accel": "C, P"}
+
+    def Activated(self):
+        if _AUTOMOTIVE_DIR not in sys.path:
+            sys.path.insert(0, _AUTOMOTIVE_DIR)
+        try:
+            from ui.panels.construction_point_panel import open_dialog
+            open_dialog()
+        except Exception:
+            App.Console.PrintError(
+                "[AdvancedSurface] CmdConstructionPoint:\n" + traceback.format_exc() + "\n"
+            )
+
+
+class CmdConstructionLine(_BaseCommand):
+    NAME = "AdvancedSurface_ConstructionLine"
+    MENU = "Ligne de construction"
+    TOOLTIP = (
+        "Ligne de construction CATIA-like :\n"
+        "  • Par 2 points\n"
+        "  • Point et direction\n"
+        "  • Normale à une surface\n"
+        "  • Normale à un plan\n"
+        "  • Extrémum d'une courbe\n"
+        "  • Extrémum d'une surface"
+    )
+
+    def GetResources(self):
+        icon = os.path.join(_AUTOMOTIVE_ICON_DIR, "construction_line.svg")
+        if not os.path.isfile(icon):
+            icon = os.path.join(ICON_DIR, self.ICON)
+        return {"Pixmap": icon, "MenuText": self.MENU, "ToolTip": self.TOOLTIP, "Accel": "C, L"}
+
+    def Activated(self):
+        if _AUTOMOTIVE_DIR not in sys.path:
+            sys.path.insert(0, _AUTOMOTIVE_DIR)
+        try:
+            from ui.panels.construction_line_panel import open_dialog
+            open_dialog()
+        except Exception:
+            App.Console.PrintError(
+                "[AdvancedSurface] CmdConstructionLine:\n" + traceback.format_exc() + "\n"
+            )
+
+
+_REGISTERED = False
+
+
+def register_commands():
+    global _REGISTERED
+    if _REGISTERED:
+        return
+
+    Gui.addCommand("AdvancedSurface_Loft",               CmdAdvancedLoft())
+    Gui.addCommand("AdvancedSurface_Sweep",               CmdAdvancedSweep())
+    Gui.addCommand("AdvancedSurface_Fill",                CmdAdvancedFill())
+    Gui.addCommand("AdvancedSurface_ThroughCurves",       CmdAdvancedThroughCurves())
+    Gui.addCommand("AdvancedSurface_Offset",              CmdOffsetSurface())
+    Gui.addCommand("AdvancedSurface_Blend",               CmdBlendSurface())
+    Gui.addCommand("AdvancedSurface_ConstructionPoint",   CmdConstructionPoint())
+    Gui.addCommand("AdvancedSurface_ConstructionLine",    CmdConstructionLine())
+    _REGISTERED = True

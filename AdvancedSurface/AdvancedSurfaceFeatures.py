@@ -1,0 +1,201 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# -*- coding: utf-8 -*-
+
+import os
+import traceback
+import FreeCAD as App
+import FreeCADGui as Gui
+import Part
+
+
+# Chemin réel de l'icône (dans Gui/Resources/icons/).
+ICON_PATH = os.path.join(
+    App.getResourceDir(),
+    "Mod", "AdvancedSurface", "Gui", "Resources", "icons",
+    "AdvancedSurface_Workbench.svg",
+)
+
+
+def _shape_from_object(obj):
+    if obj is None or not hasattr(obj, "Shape"):
+        raise ValueError("Objet sans Shape.")
+    return obj.Shape
+
+
+def _shape_from_linksub(link_or_sub):
+    """Extrait un Part.Shape depuis un élément de PropertyLinkSubList.
+
+    Formats acceptés :
+    - (DocumentObject, [subnames]) — format PropertyLinkSubList
+    - DocumentObject seul
+    """
+    if link_or_sub is None:
+        raise ValueError("Référence vide.")
+
+    if isinstance(link_or_sub, (tuple, list)) and len(link_or_sub) >= 1 and hasattr(link_or_sub[0], "Shape"):
+        obj = link_or_sub[0]
+        names = list(link_or_sub[1]) if len(link_or_sub) > 1 and link_or_sub[1] else []
+        shape = _shape_from_object(obj)
+
+        if not names:
+            return shape
+
+        sub_shapes = []
+        for name in names:
+            sub_shapes.append(shape.getElement(name))
+
+        if len(sub_shapes) == 1:
+            return sub_shapes[0]
+
+        return Part.Compound(sub_shapes)
+
+    if hasattr(link_or_sub, "Shape"):
+        return _shape_from_object(link_or_sub)
+
+    raise ValueError(f"Référence de forme non supportée : {type(link_or_sub)}")
+
+
+def _first_wire_from_shape(shape):
+    """Retourne un Wire extrait du shape donné.
+
+    Ordre de priorité :
+    1. Shape est déjà un Wire → retour direct
+    2. Shape est un Edge → Wire([edge])
+    3. Shape possède des Wires → premier Wire
+    4. Shape possède des Edges connectées → Part.Wire(edges)
+    """
+    if shape is None or shape.isNull():
+        raise ValueError("Shape vide.")
+
+    if shape.ShapeType == "Wire":
+        return shape
+
+    if shape.ShapeType == "Edge":
+        return Part.Wire([shape])
+
+    if hasattr(shape, "Wires") and shape.Wires:
+        return shape.Wires[0]
+
+    if hasattr(shape, "Edges") and shape.Edges:
+        try:
+            return Part.Wire(shape.Edges)
+        except Exception:
+            raise ValueError(
+                f"Impossible de former un Wire : edges non connexes "
+                f"({len(shape.Edges)} edges dans {shape.ShapeType})."
+            )
+
+    raise ValueError(f"Impossible d'extraire un Wire depuis {shape.ShapeType}.")
+
+
+class LoftProxy:
+    Type = "AdvancedLoft"
+
+    def __init__(self, obj):
+        obj.Proxy = self
+
+    def execute(self, obj):
+        sections = list(getattr(obj, "Sections", []) or [])
+        if len(sections) < 2:
+            App.Console.PrintWarning("[AdvancedSurface] Loft : moins de 2 sections, shape vide.\n")
+            obj.Shape = Part.Shape()
+            return
+
+        try:
+            wires = []
+            for i, section in enumerate(sections):
+                try:
+                    shp = _shape_from_linksub(section)
+                    wire = _first_wire_from_shape(shp)
+                    wires.append(wire)
+                except Exception as exc:
+                    App.Console.PrintError(
+                        f"[AdvancedSurface] Section [{i}] invalide : {exc}\n"
+                    )
+                    obj.Shape = Part.Shape()
+                    return
+
+            App.Console.PrintMessage(
+                f"[AdvancedSurface] Loft de {len(wires)} sections...\n"
+            )
+            result = Part.makeLoft(wires, bool(obj.Solid), False, False)
+            obj.Shape = result
+            App.Console.PrintMessage("[AdvancedSurface] Loft OK.\n")
+
+        except Exception:
+            App.Console.PrintError(
+                f"[AdvancedSurface] Échec Part.makeLoft :\n{traceback.format_exc()}\n"
+            )
+            obj.Shape = Part.Shape()
+
+    def onChanged(self, obj, prop):
+        return
+
+    def __getstate__(self):
+        return None
+
+    def __setstate__(self, state):
+        return None
+
+
+class ViewProviderLoft:
+    def __init__(self, vobj):
+        vobj.Proxy = self
+
+    def getIcon(self):
+        return ICON_PATH
+
+    def attach(self, vobj):
+        self.Object = vobj.Object
+        return
+
+    def updateData(self, obj, prop):
+        return
+
+    def onChanged(self, vobj, prop):
+        return
+
+    def doubleClicked(self, vobj):
+        if Gui.ActiveDocument:
+            Gui.ActiveDocument.setEdit(vobj.Object.Name, 0)
+            return True
+        return False
+
+    def setEdit(self, vobj, mode):
+        from TaskPanelLoft import TaskPanelLoft
+        Gui.Control.showDialog(TaskPanelLoft(vobj.Object))
+        return True
+
+    def unsetEdit(self, vobj, mode):
+        Gui.Control.closeDialog()
+        return True
+
+    def __getstate__(self):
+        return None
+
+    def __setstate__(self, state):
+        return None
+
+
+def make_loft_object(doc, name="AdvancedLoft"):
+    if doc is None:
+        return None
+
+    obj = doc.addObject("Part::FeaturePython", name)
+    obj.addProperty("App::PropertyLinkSubList", "Sections", "AdvancedSurface", "Sections du loft")
+    obj.addProperty("App::PropertyBool", "Solid", "AdvancedSurface", "Créer un solide")
+    obj.Sections = []
+    obj.Solid = False
+
+    LoftProxy(obj)
+    ViewProviderLoft(obj.ViewObject)
+
+    try:
+        obj.ViewObject.ShapeColor = (0.7, 0.85, 1.0)
+        obj.ViewObject.DisplayMode = "Flat Lines"
+        obj.ViewObject.Visibility = True
+    except Exception:
+        pass
+
+    doc.recompute()
+    return obj
