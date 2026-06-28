@@ -4,6 +4,12 @@
 import FreeCAD as App
 import FreeCADGui as Gui
 
+from advanced_surface_core.transactions import (
+    abort_panel_transaction,
+    begin_panel_transaction,
+    commit_panel_transaction,
+)
+
 try:
     from PySide2 import QtWidgets, QtCore
 except ImportError:
@@ -63,6 +69,7 @@ class TaskPanelOffsetSurface:
 
     def __init__(self, obj):
         self.obj = obj
+        begin_panel_transaction(App.ActiveDocument, obj, "AdvancedSurface Offset")
         self.form = QtWidgets.QWidget()
         self.form.setWindowTitle("Parallèle d'une surface")
 
@@ -139,6 +146,7 @@ class TaskPanelOffsetSurface:
 
         try:
             App.ActiveDocument.recompute()
+            commit_panel_transaction(App.ActiveDocument, obj)
             if obj.Shape is None or obj.Shape.isNull():
                 self._lbl_status.setText("⚠  Shape nulle — vérifier les entrées.")
                 self._lbl_status.setStyleSheet("color:#856404;")
@@ -147,10 +155,12 @@ class TaskPanelOffsetSurface:
             Gui.SendMsgToActiveView("ViewFit")
             return True
         except Exception as exc:
+            abort_panel_transaction(App.ActiveDocument, self.obj)
             App.Console.PrintError(f"[AdvancedSurface] Offset accept : {exc}\n")
             return False
 
     def reject(self):
+        abort_panel_transaction(App.ActiveDocument, self.obj)
         try:
             if App.ActiveDocument and hasattr(self.obj, "Distance"):
                 src = getattr(self.obj, "SourceSurface", None)

@@ -43,6 +43,9 @@ import FreeCAD as App
 import FreeCADGui as Gui
 import Part
 
+from advanced_surface_core.results import ensure_result_properties
+from advanced_surface_services.common import update_validation_only
+
 ICON_PATH = os.path.join(
     App.getResourceDir(),
     "Mod", "AdvancedSurface", "Gui", "Resources", "icons",
@@ -953,6 +956,11 @@ class SweepProxy:
             obj.Shape = Part.Shape()
         else:
             fn()
+        update_validation_only(
+            obj,
+            ("Shell", "Solid", "Face", "Compound"),
+            require_volume=bool(getattr(obj, "Solid", False)),
+        )
 
     def onChanged(self, obj, prop):
         pass
@@ -1061,6 +1069,7 @@ def make_sweep_object(doc, name="AdvancedSweep"):
     obj.ScaleProfile   = False
     obj.Transition     = ["Transformed", "RightCorner", "RoundedCorner"]
     obj.Transition     = "Transformed"
+    ensure_result_properties(obj)
 
     SweepProxy(obj)
     ViewProviderSweep(obj.ViewObject)

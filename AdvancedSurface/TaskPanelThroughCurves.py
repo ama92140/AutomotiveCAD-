@@ -21,6 +21,13 @@ UI :
 import FreeCAD as App
 import FreeCADGui as Gui
 
+from advanced_surface_core.transactions import (
+    abort_panel_transaction,
+    begin_panel_transaction,
+    commit_panel_transaction,
+)
+from advanced_surface_services.common import update_validation_only
+
 try:
     from PySide2 import QtWidgets, QtCore, QtGui
 except ImportError:
@@ -34,6 +41,7 @@ _ICON_REV = "⚠ inversé"  # orientation inversée par rapport à la précéden
 class TaskPanelThroughCurves:
     def __init__(self, obj):
         self.obj = obj
+        begin_panel_transaction(App.ActiveDocument, obj, "AdvancedSurface Through Curves")
         self.form = QtWidgets.QWidget()
         self.form.setWindowTitle("Through Curves")
 
@@ -440,6 +448,8 @@ class TaskPanelThroughCurves:
             self.obj.ViewObject.Visibility = True
 
             App.ActiveDocument.recompute()
+            update_validation_only(self.obj, ("Face", "Shell", "Solid", "Compound"))
+            commit_panel_transaction(App.ActiveDocument, self.obj)
 
             if hasattr(self.obj, "Shape") and (
                 self.obj.Shape is None or self.obj.Shape.isNull()
@@ -454,12 +464,14 @@ class TaskPanelThroughCurves:
             return True
 
         except Exception as e:
+            abort_panel_transaction(App.ActiveDocument, self.obj)
             App.Console.PrintError(
                 f"[AdvancedSurface] Erreur Through Curves accept : {e}\n"
             )
             return False
 
     def reject(self):
+        abort_panel_transaction(App.ActiveDocument, self.obj)
         try:
             if (
                 App.ActiveDocument

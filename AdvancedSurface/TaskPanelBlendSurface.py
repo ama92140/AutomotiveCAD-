@@ -4,6 +4,12 @@
 import FreeCAD as App
 import FreeCADGui as Gui
 
+from advanced_surface_core.transactions import (
+    abort_panel_transaction,
+    begin_panel_transaction,
+    commit_panel_transaction,
+)
+
 try:
     from PySide2 import QtWidgets, QtCore
 except ImportError:
@@ -72,6 +78,7 @@ class TaskPanelBlendSurface:
 
     def __init__(self, obj):
         self.obj = obj
+        begin_panel_transaction(App.ActiveDocument, obj, "AdvancedSurface Blend")
         self.form = QtWidgets.QWidget()
         self.form.setWindowTitle("Surface de raccord")
 
@@ -208,6 +215,7 @@ class TaskPanelBlendSurface:
 
         try:
             App.ActiveDocument.recompute()
+            commit_panel_transaction(App.ActiveDocument, obj)
             if obj.Shape is None or obj.Shape.isNull():
                 self._lbl_status.setText("⚠  Shape nulle — vérifier les entrées.")
                 self._lbl_status.setStyleSheet("color:#856404;")
@@ -216,10 +224,12 @@ class TaskPanelBlendSurface:
             Gui.SendMsgToActiveView("ViewFit")
             return True
         except Exception as exc:
+            abort_panel_transaction(App.ActiveDocument, self.obj)
             App.Console.PrintError(f"[AdvancedSurface] Blend accept : {exc}\n")
             return False
 
     def reject(self):
+        abort_panel_transaction(App.ActiveDocument, self.obj)
         try:
             if App.ActiveDocument and hasattr(self.obj, "Curve1"):
                 if not getattr(self.obj, "Curve1", None):

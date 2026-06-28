@@ -4,6 +4,12 @@
 import FreeCAD as App
 import FreeCADGui as Gui
 
+from advanced_surface_core.transactions import (
+    abort_panel_transaction,
+    begin_panel_transaction,
+    commit_panel_transaction,
+)
+
 # Compatibilité PySide2 (FreeCAD 0.21+) : les widgets sont dans QtWidgets, pas QtGui.
 try:
     from PySide2 import QtWidgets, QtGui
@@ -14,6 +20,7 @@ except ImportError:
 class TaskPanelLoft:
     def __init__(self, obj):
         self.obj = obj
+        begin_panel_transaction(App.ActiveDocument, obj, "AdvancedSurface Loft")
         self.form = QtWidgets.QWidget()
         self.form.setWindowTitle("Advanced Loft")
 
@@ -126,15 +133,18 @@ class TaskPanelLoft:
             self.obj.ViewObject.Visibility = True
 
             App.ActiveDocument.recompute()
+            commit_panel_transaction(App.ActiveDocument, self.obj)
             Gui.ActiveDocument.resetEdit()
             Gui.SendMsgToActiveView("ViewFit")
             return True
 
         except Exception as e:
+            abort_panel_transaction(App.ActiveDocument, self.obj)
             App.Console.PrintError(f"[AdvancedSurface] Erreur Advanced Loft: {e}\n")
             return False
 
     def reject(self):
+        abort_panel_transaction(App.ActiveDocument, self.obj)
         try:
             if App.ActiveDocument and hasattr(self.obj, "Sections") and not self.obj.Sections:
                 App.ActiveDocument.removeObject(self.obj.Name)

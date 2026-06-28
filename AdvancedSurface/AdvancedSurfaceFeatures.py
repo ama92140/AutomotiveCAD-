@@ -7,6 +7,9 @@ import FreeCAD as App
 import FreeCADGui as Gui
 import Part
 
+from advanced_surface_core.results import ensure_result_properties
+from advanced_surface_services.common import execute_and_validate
+
 
 # Chemin réel de l'icône (dans Gui/Resources/icons/).
 ICON_PATH = os.path.join(
@@ -99,29 +102,40 @@ class LoftProxy:
         if len(sections) < 2:
             App.Console.PrintWarning("[AdvancedSurface] Loft : moins de 2 sections, shape vide.\n")
             obj.Shape = Part.Shape()
+            execute_and_validate(
+                obj,
+                "Loft",
+                ("Shell", "Solid", "Compound", "Face"),
+                lambda: obj.Shape,
+                require_volume=bool(getattr(obj, "Solid", False)),
+            )
             return
 
-        try:
+        def _build_shape():
             wires = []
             for i, section in enumerate(sections):
+                shp = _shape_from_linksub(section)
                 try:
-                    shp = _shape_from_linksub(section)
                     wire = _first_wire_from_shape(shp)
-                    wires.append(wire)
                 except Exception as exc:
-                    App.Console.PrintError(
-                        f"[AdvancedSurface] Section [{i}] invalide : {exc}\n"
-                    )
-                    obj.Shape = Part.Shape()
-                    return
+                    raise ValueError(f"Section [{i}] invalide : {exc}") from exc
+                wires.append(wire)
 
             App.Console.PrintMessage(
                 f"[AdvancedSurface] Loft de {len(wires)} sections...\n"
             )
             result = Part.makeLoft(wires, bool(obj.Solid), False, False)
-            obj.Shape = result
             App.Console.PrintMessage("[AdvancedSurface] Loft OK.\n")
+            return result
 
+        try:
+            execute_and_validate(
+                obj,
+                "Loft",
+                ("Shell", "Solid", "Compound", "Face"),
+                _build_shape,
+                require_volume=bool(getattr(obj, "Solid", False)),
+            )
         except Exception:
             App.Console.PrintError(
                 f"[AdvancedSurface] Échec Part.makeLoft :\n{traceback.format_exc()}\n"
@@ -186,6 +200,7 @@ def make_loft_object(doc, name="AdvancedLoft"):
     obj.addProperty("App::PropertyBool", "Solid", "AdvancedSurface", "Créer un solide")
     obj.Sections = []
     obj.Solid = False
+    ensure_result_properties(obj)
 
     LoftProxy(obj)
     ViewProviderLoft(obj.ViewObject)

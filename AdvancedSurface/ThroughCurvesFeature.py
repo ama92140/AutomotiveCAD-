@@ -23,6 +23,8 @@ Propriétés de Surface::Sections (C++) :
 
 import FreeCAD as App
 
+from advanced_surface_core.results import ensure_result_properties
+
 
 def _sections_object_type():
     """Retourne le nom de type de l'objet sections selon la version FreeCAD."""
@@ -44,6 +46,7 @@ def make_through_curves_object(doc, name="ThroughCurves"):
         return None
 
     obj.NSections = []
+    ensure_result_properties(obj)
     doc.recompute()
     return obj
 

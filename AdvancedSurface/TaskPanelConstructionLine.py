@@ -19,6 +19,9 @@ class TaskPanelConstructionLine:
 
 
 def open_dialog():
-    App.Console.PrintMessage("[AdvancedSurface] Ligne de construction: panneau local non implémenté.\n")
+    App.Console.PrintWarning(
+        "[AdvancedSurface] Ligne de construction : dépendance Automotive absente ou désactivée; "
+        "panneau local minimal uniquement.\n"
+    )
     if hasattr(Gui, "Control") and hasattr(Gui.Control, "showDialog"):
         Gui.Control.showDialog(TaskPanelConstructionLine())

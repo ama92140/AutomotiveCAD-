@@ -27,6 +27,8 @@ Propriétés Surface::Filling (C++) utilisées :
 
 import FreeCAD as App
 
+from advanced_surface_core.results import ensure_result_properties
+
 
 # ---------------------------------------------------------------------------
 # Helpers géométriques
@@ -213,5 +215,6 @@ def make_fill_object(doc, name="AdvancedFill"):
     obj.BoundaryEdges = []
     obj.BoundaryFaces = []
     obj.BoundaryOrder = []
+    ensure_result_properties(obj)
     doc.recompute()
     return obj

@@ -25,6 +25,12 @@ Circulaire Rayon                        Guide1(spine), Radius
 import FreeCAD as App
 import FreeCADGui as Gui
 
+from advanced_surface_core.transactions import (
+    abort_panel_transaction,
+    begin_panel_transaction,
+    commit_panel_transaction,
+)
+
 try:
     from PySide2 import QtWidgets, QtCore, QtGui
 except ImportError:
@@ -144,6 +150,7 @@ class TaskPanelSweep:
 
     def __init__(self, obj):
         self.obj = obj
+        begin_panel_transaction(App.ActiveDocument, obj, "AdvancedSurface Sweep")
         self.form = QtWidgets.QWidget()
         self.form.setWindowTitle("Advanced Sweep")
         self._updating = False
@@ -705,6 +712,7 @@ class TaskPanelSweep:
 
         try:
             App.ActiveDocument.recompute()
+            commit_panel_transaction(App.ActiveDocument, obj)
             if hasattr(obj, "Shape") and (obj.Shape is None or obj.Shape.isNull()):
                 App.Console.PrintWarning(
                     f"[AdvancedSurface] Sweep '{mode}' : shape nulle après recompute. "
@@ -714,10 +722,12 @@ class TaskPanelSweep:
             Gui.SendMsgToActiveView("ViewFit")
             return True
         except Exception as exc:
+            abort_panel_transaction(App.ActiveDocument, self.obj)
             App.Console.PrintError(f"[AdvancedSurface] Sweep accept erreur : {exc}\n")
             return False
 
     def reject(self):
+        abort_panel_transaction(App.ActiveDocument, self.obj)
         try:
             if App.ActiveDocument and hasattr(self.obj, "SweepMode"):
                 if not getattr(self.obj, "Guide1", None):

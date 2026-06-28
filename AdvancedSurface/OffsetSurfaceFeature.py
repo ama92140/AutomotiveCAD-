@@ -20,6 +20,9 @@ import FreeCAD as App
 import FreeCADGui as Gui
 import Part
 
+from advanced_surface_core.results import ensure_result_properties
+from advanced_surface_services.common import execute_and_validate
+
 ICON_PATH = os.path.join(
     App.getResourceDir(),
     "Mod", "AdvancedSurface", "Gui", "Resources", "icons",
@@ -96,6 +99,7 @@ class OffsetSurfaceProxy:
         if not src_ref or (isinstance(src_ref, (tuple, list)) and not src_ref[0]):
             App.Console.PrintWarning("[AdvancedSurface] Offset : SourceSurface non défini.\n")
             obj.Shape = Part.Shape()
+            execute_and_validate(obj, "Offset", ("Face", "Shell", "Solid", "Compound"), lambda: obj.Shape, require_volume=both)
             return
 
         try:
@@ -103,18 +107,28 @@ class OffsetSurfaceProxy:
         except Exception as exc:
             App.Console.PrintError(f"[AdvancedSurface] Offset résolution source : {exc}\n")
             obj.Shape = Part.Shape()
+            execute_and_validate(obj, "Offset", ("Face", "Shell", "Solid", "Compound"), lambda: obj.Shape, require_volume=both)
             return
 
-        try:
+        def _build_shape():
             if both:
                 s1 = _offset_shape(src_shape,  distance)
                 s2 = _offset_shape(src_shape, -distance)
                 result = Part.Compound([s1, s2])
             else:
                 result = _offset_shape(src_shape, distance)
-            obj.Shape = result
             App.Console.PrintMessage(
                 f"[AdvancedSurface] Offset ({'±' if both else ''}{distance} mm) OK.\n"
+            )
+            return result
+
+        try:
+            execute_and_validate(
+                obj,
+                "Offset",
+                ("Face", "Shell", "Solid", "Compound"),
+                _build_shape,
+                require_volume=both,
             )
         except Exception:
             App.Console.PrintError(
@@ -192,6 +206,7 @@ def make_offset_surface_object(doc, name="OffsetSurface"):
 
     obj.Distance  = 10.0
     obj.BothSides = False
+    ensure_result_properties(obj)
 
     OffsetSurfaceProxy(obj)
     ViewProviderOffsetSurface(obj.ViewObject)

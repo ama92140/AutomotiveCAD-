@@ -32,6 +32,9 @@ import FreeCAD as App
 import FreeCADGui as Gui
 import Part
 
+from advanced_surface_core.results import ensure_result_properties
+from advanced_surface_services.common import execute_and_validate
+
 # Réutilisation des helpers de SweepFeature
 from SweepFeature import (
     _wire_from_linksub, _shape_from_linksub,
@@ -209,7 +212,12 @@ class BlendSurfaceProxy:
         obj.Proxy = self
 
     def execute(self, obj):
-        _execute_blend(obj)
+        execute_and_validate(
+            obj,
+            "Blend",
+            ("Shell", "Face", "Compound"),
+            lambda: (_execute_blend(obj), getattr(obj, "Shape", None))[1],
+        )
 
     def onChanged(self, obj, prop):
         pass
@@ -290,6 +298,7 @@ def make_blend_surface_object(doc, name="BlendSurface"):
     obj.Continuity2 = "G1"
     obj.Tension     = 0.5
     obj.NSamples    = 20
+    ensure_result_properties(obj)
 
     BlendSurfaceProxy(obj)
     ViewProviderBlendSurface(obj.ViewObject)
