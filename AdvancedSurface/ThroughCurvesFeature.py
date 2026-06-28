@@ -216,7 +216,6 @@ def make_reversed_edge_object(doc, obj_ref, edge_name, base_name="TC_Rev"):
     new_obj.Shape = Part.Wire([rev_edge])
     new_obj.Visibility = False
     new_obj.Label = f"[Rev] {obj_ref.Label} {edge_name}"
-    doc.recompute()
 
     App.Console.PrintMessage(
         f"[AdvancedSurface] Through Curves : edge retournée créée → '{new_obj.Name}'\n"
@@ -242,14 +241,16 @@ def apply_orientation_fixes(doc, sections, flags):
     """
     corrected = []
     fixed_count = 0
+    created_names = []
 
     for (obj_ref, ename), flip in zip(sections, flags):
         if flip:
             rev_obj = make_reversed_edge_object(doc, obj_ref, ename)
+            created_names.append(rev_obj.Name)
             # L'objet retourné est un Wire mono-edge → Edge1
             corrected.append((rev_obj, "Edge1"))
             fixed_count += 1
         else:
             corrected.append((obj_ref, ename))
 
-    return corrected, fixed_count
+    return corrected, fixed_count, created_names

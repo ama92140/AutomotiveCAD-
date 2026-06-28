@@ -1,66 +1,116 @@
+#!/usr/bin/env python3
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import os
-import platform
-import shutil
 import sys
+import traceback
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parent
-WINDOWS_EXAMPLE = r'"C:\\Program Files\\FreeCAD 0.21\\bin\\FreeCADCmd.exe" "C:\\path\\to\\freecad-automotive\\run_freecad_tests.py" --repo "C:\\path\\to\\freecad-automotive"'
+
+def _running_under_freecad() -> bool:
+    executable = Path(sys.executable).name.lower()
+    if 'freecadcmd' in executable or executable == 'freecad':
+        return True
+    return importlib.util.find_spec('FreeCAD') is not None
 
 
-def build_windows_command(repo: Path) -> str:
-    if os.name == "nt":
-        repo_str = str(repo)
-        return f'"C:\\Program Files\\FreeCAD 0.21\\bin\\FreeCADCmd.exe" "{repo_str}\\run_freecad_tests.py" --repo "{repo_str}"'
-    return WINDOWS_EXAMPLE
+def _ensure_repo_on_path(repo_root: Path) -> None:
+    repo_root_str = str(repo_root)
+    if repo_root_str not in sys.path:
+        sys.path.insert(0, repo_root_str)
+    pythonpath = [part for part in os.environ.get('PYTHONPATH', '').split(os.pathsep) if part]
+    if repo_root_str not in pythonpath:
+        pythonpath.insert(0, repo_root_str)
+    os.environ['PYTHONPATH'] = os.pathsep.join(pythonpath)
+    os.chdir(repo_root)
 
 
-def print_plan(repo: Path) -> None:
-    print("AdvancedSurface Windows FreeCAD verification")
-    print("Repo:", repo)
-    print("Exact Windows command:")
-    print(build_windows_command(repo))
-    print()
-    print("Checklist:")
-    for item in [
-        "1. Load AdvancedSurface/InitGui.py and register the 8 preserved command IDs.",
-        "2. Create the six surfacic objects: Loft, Sweep, Fill, ThroughCurves, Offset, Blend.",
-        "3. Apply simple geometry cases for loft/sweep/offset/blend and boundary/section inputs for fill/through-curves.",
-        "4. Recompute and inspect non-null BREP results plus validation metadata.",
-        "5. Exercise transaction behavior with accept/cancel and Undo/Redo.",
-    ]:
-        print(item)
+def _import_required_modules():
+    try:
+        import FreeCAD  # noqa: F401
+    except Exception as exc:
+        print('[run_freecad_tests] ERROR: module FreeCAD absent.', file=sys.stderr)
+        print('[run_freecad_tests] Run this script with FreeCADCmd.exe.', file=sys.stderr)
+        print(f'[run_freecad_tests] Import error: {exc}', file=sys.stderr)
+        return None, None, None, 2
 
+    try:
+        import Part  # noqa: F401
+    except Exception as exc:
+        print('[run_freecad_tests] ERROR: module Part absent.', file=sys.stderr)
+        print(f'[run_freecad_tests] Import error: {exc}', file=sys.stderr)
+        return None, None, None, 2
 
-def try_runtime_probe(repo: Path) -> int:
-    freecadcmd = shutil.which("FreeCADCmd")
-    if not freecadcmd:
-        print("FreeCADCmd not available on this machine.")
-        print_plan(repo)
-        return 0
-    print("FreeCADCmd detected at:", freecadcmd)
-    print("This script currently documents the exact Windows invocation and runtime checklist.")
-    print_plan(repo)
-    return 0
+    gui_available = False
+    gui_error = None
+    try:
+        import FreeCADGui  # noqa: F401
+        gui_available = True
+    except Exception as exc:
+        gui_error = str(exc)
+
+    try:
+        import pytest
+    except Exception as exc:
+        print('[run_freecad_tests] ERROR: pytest unavailable in FreeCAD Python.', file=sys.stderr)
+        print(f'[run_freecad_tests] Import error: {exc}', file=sys.stderr)
+        return None, None, None, 2
+
+    return pytest, gui_available, gui_error, 0
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--repo", type=Path, default=REPO_ROOT)
-    parser.add_argument("--print-windows-command", action="store_true")
+    parser = argparse.ArgumentParser(description='Run FreeCAD-compatible pytest targets from FreeCADCmd.')
+    parser.add_argument('--repo', default=str(Path(__file__).resolve().parent), help='Repository root to test.')
+    parser.add_argument('--pytest-arg', dest='pytest_args', action='append', default=[], help='Extra argument forwarded to pytest.')
     args = parser.parse_args(argv)
 
-    repo = args.repo.resolve()
-    if args.print_windows_command:
-        print(build_windows_command(repo))
-        return 0
+    repo_root = Path(args.repo).resolve()
+    _ensure_repo_on_path(repo_root)
 
-    print(f"Platform: {platform.system()} {platform.release()}")
-    return try_runtime_probe(repo)
+    if not _running_under_freecad():
+        print('[run_freecad_tests] ERROR: not running under FreeCADCmd/FreeCAD Python.', file=sys.stderr)
+        return 2
+
+    pytest_mod, gui_available, gui_error, code = _import_required_modules()
+    if code:
+        return code
+
+    os.environ['ADVANCEDSURFACE_FREECADGUI_AVAILABLE'] = '1' if gui_available else '0'
+
+    test_targets = [
+        str(repo_root / 'tests' / 'test_workbench_bootstrap.py'),
+        str(repo_root / 'tests' / 'test_workbench_imports.py'),
+        str(repo_root / 'tests' / 'test_advancedsurface_freecadcmd.py'),
+    ]
+    pytest_argv = ['-ra', '-q', *test_targets, *args.pytest_args]
+
+    print('[run_freecad_tests] FreeCAD-compatible test runner')
+    print(f'[run_freecad_tests] repo_root={repo_root}')
+    print(f'[run_freecad_tests] sys.executable={sys.executable}')
+    print(f'[run_freecad_tests] FreeCADGui available={gui_available}')
+    if gui_error:
+        print(f'[run_freecad_tests] FreeCADGui import note={gui_error}')
+    print(f"[run_freecad_tests] pytest args={' '.join(pytest_argv)}")
+
+    try:
+        result = pytest_mod.main(pytest_argv)
+    except SystemExit as exc:
+        result = exc.code if isinstance(exc.code, int) else 1
+    except Exception:
+        print('[run_freecad_tests] ERROR: unexpected exception while running pytest.', file=sys.stderr)
+        traceback.print_exc()
+        return 1
+
+    try:
+        exit_code = int(result)
+    except Exception:
+        exit_code = 1
+    print(f'[run_freecad_tests] completed with exit_code={exit_code}')
+    return exit_code
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     raise SystemExit(main())

@@ -7,7 +7,9 @@ import FreeCADGui as Gui
 from advanced_surface_core.transactions import (
     abort_panel_transaction,
     begin_panel_transaction,
+    get_panel_transaction,
     commit_panel_transaction,
+    track_temporary_object,
 )
 
 try:
@@ -16,6 +18,7 @@ except ImportError:
     from PySide import QtGui as QtWidgets, QtCore
 
 from BlendSurfaceFeature import CONTINUITY_MODES
+from advanced_surface_services.common import update_validation_only
 
 
 # ---------------------------------------------------------------------------
@@ -76,9 +79,11 @@ class _PickField(QtWidgets.QWidget):
 
 class TaskPanelBlendSurface:
 
-    def __init__(self, obj):
+    def __init__(self, obj, transaction=None):
         self.obj = obj
-        begin_panel_transaction(App.ActiveDocument, obj, "AdvancedSurface Blend")
+        self._transaction = transaction or get_panel_transaction(App.ActiveDocument, obj) or begin_panel_transaction(App.ActiveDocument, "AdvancedSurface Blend")
+        if transaction is None and not getattr(obj, "Curve1", None) and not getattr(obj, "Curve2", None):
+            track_temporary_object(self._transaction, obj)
         self.form = QtWidgets.QWidget()
         self.form.setWindowTitle("Surface de raccord")
 
@@ -215,21 +220,23 @@ class TaskPanelBlendSurface:
 
         try:
             App.ActiveDocument.recompute()
-            commit_panel_transaction(App.ActiveDocument, obj)
-            if obj.Shape is None or obj.Shape.isNull():
-                self._lbl_status.setText("⚠  Shape nulle — vérifier les entrées.")
+            result = update_validation_only(obj, ("Face", "Shell", "Solid", "Compound"))
+            if not result.success:
+                abort_panel_transaction(self._transaction)
+                self._lbl_status.setText("⚠  Shape invalide — vérifier les entrées.")
                 self._lbl_status.setStyleSheet("color:#856404;")
                 return False
             Gui.Control.closeDialog()
+            commit_panel_transaction(self._transaction)
             Gui.SendMsgToActiveView("ViewFit")
             return True
         except Exception as exc:
-            abort_panel_transaction(App.ActiveDocument, self.obj)
+            abort_panel_transaction(self._transaction)
             App.Console.PrintError(f"[AdvancedSurface] Blend accept : {exc}\n")
             return False
 
     def reject(self):
-        abort_panel_transaction(App.ActiveDocument, self.obj)
+        abort_panel_transaction(self._transaction)
         try:
             if App.ActiveDocument and hasattr(self.obj, "Curve1"):
                 if not getattr(self.obj, "Curve1", None):

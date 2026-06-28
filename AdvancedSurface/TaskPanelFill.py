@@ -24,7 +24,9 @@ import FreeCADGui as Gui
 from advanced_surface_core.transactions import (
     abort_panel_transaction,
     begin_panel_transaction,
+    get_panel_transaction,
     commit_panel_transaction,
+    track_temporary_object,
 )
 from advanced_surface_services.common import update_validation_only
 
@@ -49,9 +51,11 @@ class TaskPanelFill:
         }
     """
 
-    def __init__(self, obj):
+    def __init__(self, obj, transaction=None):
         self.obj = obj
-        begin_panel_transaction(App.ActiveDocument, obj, "AdvancedSurface Fill")
+        self._transaction = transaction or get_panel_transaction(App.ActiveDocument, obj) or begin_panel_transaction(App.ActiveDocument, "AdvancedSurface Fill")
+        if transaction is None and not getattr(obj, "BoundaryEdges", None):
+            track_temporary_object(self._transaction, obj)
         self.form = QtWidgets.QWidget()
         self.form.setWindowTitle("Advanced Fill")
 
@@ -520,30 +524,26 @@ class TaskPanelFill:
             self.obj.ViewObject.Visibility = True
 
             App.ActiveDocument.recompute()
-            update_validation_only(self.obj, ("Face", "Shell", "Solid", "Compound"))
-            commit_panel_transaction(App.ActiveDocument, self.obj)
-
-            if hasattr(self.obj, "Shape") and (
-                self.obj.Shape is None or self.obj.Shape.isNull()
-            ):
-                App.Console.PrintWarning(
-                    "[AdvancedSurface] Fill : shape nulle après recompute. "
-                    "Vérifier : contour fermé, edges consécutives, objets valides.\n"
-                )
+            result = update_validation_only(self.obj, ("Face", "Shell", "Solid", "Compound"))
+            if not result.success:
+                abort_panel_transaction(self._transaction)
+                App.Console.PrintError("[AdvancedSurface] Fill invalide après recompute.\n")
+                return False
 
             Gui.Control.closeDialog()
+            commit_panel_transaction(self._transaction)
             Gui.SendMsgToActiveView("ViewFit")
             return True
 
         except Exception as exc:
-            abort_panel_transaction(App.ActiveDocument, self.obj)
+            abort_panel_transaction(self._transaction)
             App.Console.PrintError(
                 f"[AdvancedSurface] Erreur Fill accept : {exc}\n"
             )
             return False
 
     def reject(self):
-        abort_panel_transaction(App.ActiveDocument, self.obj)
+        abort_panel_transaction(self._transaction)
         try:
             if App.ActiveDocument and hasattr(self.obj, "BoundaryEdges"):
                 raw = list(getattr(self.obj, "BoundaryEdges", []) or [])

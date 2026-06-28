@@ -7,8 +7,11 @@ import FreeCADGui as Gui
 from advanced_surface_core.transactions import (
     abort_panel_transaction,
     begin_panel_transaction,
+    get_panel_transaction,
     commit_panel_transaction,
+    track_temporary_object,
 )
+from advanced_surface_services.common import update_validation_only
 
 # Compatibilité PySide2 (FreeCAD 0.21+) : les widgets sont dans QtWidgets, pas QtGui.
 try:
@@ -18,9 +21,11 @@ except ImportError:
 
 
 class TaskPanelLoft:
-    def __init__(self, obj):
+    def __init__(self, obj, transaction=None):
         self.obj = obj
-        begin_panel_transaction(App.ActiveDocument, obj, "AdvancedSurface Loft")
+        self._transaction = transaction or get_panel_transaction(App.ActiveDocument, obj) or begin_panel_transaction(App.ActiveDocument, "AdvancedSurface Loft")
+        if transaction is None and not getattr(obj, "Sections", None):
+            track_temporary_object(self._transaction, obj)
         self.form = QtWidgets.QWidget()
         self.form.setWindowTitle("Advanced Loft")
 
@@ -133,18 +138,23 @@ class TaskPanelLoft:
             self.obj.ViewObject.Visibility = True
 
             App.ActiveDocument.recompute()
-            commit_panel_transaction(App.ActiveDocument, self.obj)
+            result = update_validation_only(self.obj, ("Face", "Shell", "Solid"), require_volume=self.obj.Solid)
+            if not result.success:
+                abort_panel_transaction(self._transaction)
+                App.Console.PrintError("[AdvancedSurface] Loft invalide après recompute.\n")
+                return False
+            commit_panel_transaction(self._transaction)
             Gui.ActiveDocument.resetEdit()
             Gui.SendMsgToActiveView("ViewFit")
             return True
 
         except Exception as e:
-            abort_panel_transaction(App.ActiveDocument, self.obj)
+            abort_panel_transaction(self._transaction)
             App.Console.PrintError(f"[AdvancedSurface] Erreur Advanced Loft: {e}\n")
             return False
 
     def reject(self):
-        abort_panel_transaction(App.ActiveDocument, self.obj)
+        abort_panel_transaction(self._transaction)
         try:
             if App.ActiveDocument and hasattr(self.obj, "Sections") and not self.obj.Sections:
                 App.ActiveDocument.removeObject(self.obj.Name)

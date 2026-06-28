@@ -2,10 +2,16 @@
 # -*- coding: utf-8 -*-
 
 import os
-import sys
 import traceback
+
 import FreeCAD as App
 import FreeCADGui as Gui
+
+from advanced_surface_core.transactions import (
+    abort_panel_transaction,
+    begin_panel_transaction,
+    track_temporary_object,
+)
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 ICON_DIR = os.path.join(_THIS_DIR, "Gui", "Resources", "icons")
@@ -42,6 +48,21 @@ class _BaseCommand:
         return App.ActiveDocument is not None
 
 
+def _create_with_panel(doc, label, factory, panel_cls):
+    session = begin_panel_transaction(doc, label)
+    try:
+        obj = factory(doc)
+        if obj is None:
+            abort_panel_transaction(session)
+            return None
+        track_temporary_object(session, obj)
+        Gui.Control.showDialog(panel_cls(obj, transaction=session))
+        return obj
+    except Exception:
+        abort_panel_transaction(session)
+        raise
+
+
 class CmdAdvancedLoft(_BaseCommand):
     NAME = "AdvancedSurface_Loft"
     MENU = "Advanced Loft"
@@ -49,17 +70,19 @@ class CmdAdvancedLoft(_BaseCommand):
 
     def Activated(self):
         from AdvancedSurfaceFeatures import make_loft_object
+        from TaskPanelLoft import TaskPanelLoft
 
         doc = App.ActiveDocument
         if doc is None:
             App.Console.PrintError("[AdvancedSurface] Aucun document actif.\n")
             return
 
-        obj = make_loft_object(doc)
-        if obj is None:
-            return
-
-        Gui.ActiveDocument.setEdit(obj.Name, 0)
+        try:
+            _create_with_panel(doc, "AdvancedSurface Loft", make_loft_object, TaskPanelLoft)
+        except Exception:
+            App.Console.PrintError(
+                "[AdvancedSurface] CmdAdvancedLoft:\n" + traceback.format_exc() + "\n"
+            )
 
 
 class CmdAdvancedSweep(_BaseCommand):
@@ -69,17 +92,19 @@ class CmdAdvancedSweep(_BaseCommand):
 
     def Activated(self):
         from SweepFeature import make_sweep_object
+        from TaskPanelSweep import TaskPanelSweep
 
         doc = App.ActiveDocument
         if doc is None:
             App.Console.PrintError("[AdvancedSurface] Aucun document actif.\n")
             return
 
-        obj = make_sweep_object(doc)
-        if obj is None:
-            return
-
-        Gui.ActiveDocument.setEdit(obj.Name, 0)
+        try:
+            _create_with_panel(doc, "AdvancedSurface Sweep", make_sweep_object, TaskPanelSweep)
+        except Exception:
+            App.Console.PrintError(
+                "[AdvancedSurface] CmdAdvancedSweep:\n" + traceback.format_exc() + "\n"
+            )
 
 
 class CmdAdvancedFill(_BaseCommand):
@@ -96,14 +121,12 @@ class CmdAdvancedFill(_BaseCommand):
             App.Console.PrintError("[AdvancedSurface] Aucun document actif.\n")
             return
 
-        obj = make_fill_object(doc)
-        if obj is None:
-            return
-
-        # Ouvre directement notre TaskPanel (Surface::Filling a son propre VP C++
-        # qui ouvrirait le panel du workbench Surface — on court-circuite avec showDialog)
-        panel = TaskPanelFill(obj)
-        Gui.Control.showDialog(panel)
+        try:
+            _create_with_panel(doc, "AdvancedSurface Fill", make_fill_object, TaskPanelFill)
+        except Exception:
+            App.Console.PrintError(
+                "[AdvancedSurface] CmdAdvancedFill:\n" + traceback.format_exc() + "\n"
+            )
 
 
 class CmdAdvancedThroughCurves(_BaseCommand):
@@ -123,18 +146,24 @@ class CmdAdvancedThroughCurves(_BaseCommand):
             App.Console.PrintError("[AdvancedSurface] Aucun document actif.\n")
             return
 
-        obj = make_through_curves_object(doc)
-        if obj is None:
-            return
-
-        # Ouvre directement notre TaskPanel (pas via setEdit — l'objet C++ a son propre VP)
-        panel = TaskPanelThroughCurves(obj)
-        Gui.Control.showDialog(panel)
+        try:
+            _create_with_panel(
+                doc,
+                "AdvancedSurface Through Curves",
+                make_through_curves_object,
+                TaskPanelThroughCurves,
+            )
+        except Exception:
+            App.Console.PrintError(
+                "[AdvancedSurface] CmdAdvancedThroughCurves:\n"
+                + traceback.format_exc()
+                + "\n"
+            )
 
 
 class CmdOffsetSurface(_BaseCommand):
-    NAME    = "AdvancedSurface_Offset"
-    MENU    = "Parallèle d'une surface"
+    NAME = "AdvancedSurface_Offset"
+    MENU = "Parallèle d'une surface"
     TOOLTIP = "Crée une surface parallèle (offset) à distance constante"
 
     def Activated(self):
@@ -146,17 +175,22 @@ class CmdOffsetSurface(_BaseCommand):
             App.Console.PrintError("[AdvancedSurface] Aucun document actif.\n")
             return
 
-        obj = make_offset_surface_object(doc)
-        if obj is None:
-            return
-
-        panel = TaskPanelOffsetSurface(obj)
-        Gui.Control.showDialog(panel)
+        try:
+            _create_with_panel(
+                doc,
+                "AdvancedSurface Offset",
+                make_offset_surface_object,
+                TaskPanelOffsetSurface,
+            )
+        except Exception:
+            App.Console.PrintError(
+                "[AdvancedSurface] CmdOffsetSurface:\n" + traceback.format_exc() + "\n"
+            )
 
 
 class CmdBlendSurface(_BaseCommand):
-    NAME    = "AdvancedSurface_Blend"
-    MENU    = "Surface de raccord"
+    NAME = "AdvancedSurface_Blend"
+    MENU = "Surface de raccord"
     TOOLTIP = (
         "Crée une surface de raccord G0/G1 entre deux courbes limites. "
         "Équivalent CATIA Blend Surface."
@@ -171,12 +205,17 @@ class CmdBlendSurface(_BaseCommand):
             App.Console.PrintError("[AdvancedSurface] Aucun document actif.\n")
             return
 
-        obj = make_blend_surface_object(doc)
-        if obj is None:
-            return
-
-        panel = TaskPanelBlendSurface(obj)
-        Gui.Control.showDialog(panel)
+        try:
+            _create_with_panel(
+                doc,
+                "AdvancedSurface Blend",
+                make_blend_surface_object,
+                TaskPanelBlendSurface,
+            )
+        except Exception:
+            App.Console.PrintError(
+                "[AdvancedSurface] CmdBlendSurface:\n" + traceback.format_exc() + "\n"
+            )
 
 
 class CmdConstructionPoint(_BaseCommand):
@@ -245,12 +284,12 @@ def register_commands():
     if _REGISTERED:
         return
 
-    Gui.addCommand("AdvancedSurface_Loft",               CmdAdvancedLoft())
-    Gui.addCommand("AdvancedSurface_Sweep",               CmdAdvancedSweep())
-    Gui.addCommand("AdvancedSurface_Fill",                CmdAdvancedFill())
-    Gui.addCommand("AdvancedSurface_ThroughCurves",       CmdAdvancedThroughCurves())
-    Gui.addCommand("AdvancedSurface_Offset",              CmdOffsetSurface())
-    Gui.addCommand("AdvancedSurface_Blend",               CmdBlendSurface())
-    Gui.addCommand("AdvancedSurface_ConstructionPoint",   CmdConstructionPoint())
-    Gui.addCommand("AdvancedSurface_ConstructionLine",    CmdConstructionLine())
+    Gui.addCommand("AdvancedSurface_Loft", CmdAdvancedLoft())
+    Gui.addCommand("AdvancedSurface_Sweep", CmdAdvancedSweep())
+    Gui.addCommand("AdvancedSurface_Fill", CmdAdvancedFill())
+    Gui.addCommand("AdvancedSurface_ThroughCurves", CmdAdvancedThroughCurves())
+    Gui.addCommand("AdvancedSurface_Offset", CmdOffsetSurface())
+    Gui.addCommand("AdvancedSurface_Blend", CmdBlendSurface())
+    Gui.addCommand("AdvancedSurface_ConstructionPoint", CmdConstructionPoint())
+    Gui.addCommand("AdvancedSurface_ConstructionLine", CmdConstructionLine())
     _REGISTERED = True

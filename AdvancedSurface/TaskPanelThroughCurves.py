@@ -24,7 +24,9 @@ import FreeCADGui as Gui
 from advanced_surface_core.transactions import (
     abort_panel_transaction,
     begin_panel_transaction,
+    get_panel_transaction,
     commit_panel_transaction,
+    track_temporary_object,
 )
 from advanced_surface_services.common import update_validation_only
 
@@ -39,9 +41,11 @@ _ICON_REV = "⚠ inversé"  # orientation inversée par rapport à la précéden
 
 
 class TaskPanelThroughCurves:
-    def __init__(self, obj):
+    def __init__(self, obj, transaction=None):
         self.obj = obj
-        begin_panel_transaction(App.ActiveDocument, obj, "AdvancedSurface Through Curves")
+        self._transaction = transaction or get_panel_transaction(App.ActiveDocument, obj) or begin_panel_transaction(App.ActiveDocument, "AdvancedSurface Through Curves")
+        if transaction is None and not getattr(obj, "NSections", None):
+            track_temporary_object(self._transaction, obj)
         self.form = QtWidgets.QWidget()
         self.form.setWindowTitle("Through Curves")
 
@@ -440,7 +444,9 @@ class TaskPanelThroughCurves:
                 f"[AdvancedSurface] Through Curves : correction automatique de "
                 f"{n_bad} section(s) inversée(s) avant commit.\n"
             )
-            self._sections, _ = apply_orientation_fixes(doc, self._sections, flags)
+            self._sections, _, helper_names = apply_orientation_fixes(doc, self._sections, flags)
+            for helper_name in helper_names:
+                track_temporary_object(self._transaction, helper_name)
 
         try:
             # NSections format : [(obj, "EdgeN"), ...] — une edge par entrée
@@ -448,30 +454,26 @@ class TaskPanelThroughCurves:
             self.obj.ViewObject.Visibility = True
 
             App.ActiveDocument.recompute()
-            update_validation_only(self.obj, ("Face", "Shell", "Solid", "Compound"))
-            commit_panel_transaction(App.ActiveDocument, self.obj)
-
-            if hasattr(self.obj, "Shape") and (
-                self.obj.Shape is None or self.obj.Shape.isNull()
-            ):
-                App.Console.PrintWarning(
-                    "[AdvancedSurface] Through Curves : shape nulle après recompute. "
-                    "Vérifier que les sections sont compatibles (non parallèles, connexes).\n"
-                )
+            result = update_validation_only(self.obj, ("Face", "Shell", "Solid", "Compound"))
+            if not result.success:
+                abort_panel_transaction(self._transaction)
+                App.Console.PrintError("[AdvancedSurface] Through Curves invalide après recompute.\n")
+                return False
 
             Gui.Control.closeDialog()
+            commit_panel_transaction(self._transaction)
             Gui.SendMsgToActiveView("ViewFit")
             return True
 
         except Exception as e:
-            abort_panel_transaction(App.ActiveDocument, self.obj)
+            abort_panel_transaction(self._transaction)
             App.Console.PrintError(
                 f"[AdvancedSurface] Erreur Through Curves accept : {e}\n"
             )
             return False
 
     def reject(self):
-        abort_panel_transaction(App.ActiveDocument, self.obj)
+        abort_panel_transaction(self._transaction)
         try:
             if (
                 App.ActiveDocument

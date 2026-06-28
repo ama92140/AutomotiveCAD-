@@ -28,7 +28,9 @@ import FreeCADGui as Gui
 from advanced_surface_core.transactions import (
     abort_panel_transaction,
     begin_panel_transaction,
+    get_panel_transaction,
     commit_panel_transaction,
+    track_temporary_object,
 )
 
 try:
@@ -37,6 +39,7 @@ except ImportError:
     from PySide import QtGui as QtWidgets, QtCore, QtGui
 
 from SweepFeature import SWEEP_MODES
+from advanced_surface_services.common import update_validation_only
 
 # Regroupement des modes par famille pour les radio buttons
 _FAMILIES = {
@@ -148,9 +151,11 @@ class _PickField(QtWidgets.QWidget):
 
 class TaskPanelSweep:
 
-    def __init__(self, obj):
+    def __init__(self, obj, transaction=None):
         self.obj = obj
-        begin_panel_transaction(App.ActiveDocument, obj, "AdvancedSurface Sweep")
+        self._transaction = transaction or get_panel_transaction(App.ActiveDocument, obj) or begin_panel_transaction(App.ActiveDocument, "AdvancedSurface Sweep")
+        if transaction is None and not getattr(obj, "Guide1", None):
+            track_temporary_object(self._transaction, obj)
         self.form = QtWidgets.QWidget()
         self.form.setWindowTitle("Advanced Sweep")
         self._updating = False
@@ -712,22 +717,22 @@ class TaskPanelSweep:
 
         try:
             App.ActiveDocument.recompute()
-            commit_panel_transaction(App.ActiveDocument, obj)
-            if hasattr(obj, "Shape") and (obj.Shape is None or obj.Shape.isNull()):
-                App.Console.PrintWarning(
-                    f"[AdvancedSurface] Sweep '{mode}' : shape nulle après recompute. "
-                    "Vérifier les entrées.\n"
-                )
+            result = update_validation_only(obj, ("Shell", "Solid", "Face", "Compound"), require_volume=obj.Solid)
+            if not result.success:
+                abort_panel_transaction(self._transaction)
+                App.Console.PrintError(f"[AdvancedSurface] Sweep '{mode}' invalide après recompute.\n")
+                return False
             Gui.Control.closeDialog()
+            commit_panel_transaction(self._transaction)
             Gui.SendMsgToActiveView("ViewFit")
             return True
         except Exception as exc:
-            abort_panel_transaction(App.ActiveDocument, self.obj)
+            abort_panel_transaction(self._transaction)
             App.Console.PrintError(f"[AdvancedSurface] Sweep accept erreur : {exc}\n")
             return False
 
     def reject(self):
-        abort_panel_transaction(App.ActiveDocument, self.obj)
+        abort_panel_transaction(self._transaction)
         try:
             if App.ActiveDocument and hasattr(self.obj, "SweepMode"):
                 if not getattr(self.obj, "Guide1", None):
