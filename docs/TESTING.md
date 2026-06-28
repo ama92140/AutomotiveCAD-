@@ -67,11 +67,10 @@ python3 -m py_compile run_freecad_tests.py
 
 ### Ce que couvre `pytest -q` sous Linux
 
-Ces tests ne nécessitent pas le module `FreeCAD` :
+Ces tests Linux-safe ne nécessitent pas le module `FreeCAD` :
 
 - `tests/test_workbench_bootstrap.py`
 - `tests/test_workbench_imports.py`
-- `tests/test_advancedsurface_freecad.py`
 
 Ils vérifient notamment :
 
@@ -109,13 +108,11 @@ Ce script :
 
 ### Tests couverts par `FreeCADCmd`
 
-- `Automotive/tests/test_import.py`
-- `Automotive/tests/test_vehicle_creation.py`
-- `Automotive/tests/test_ai_service.py`
-- `Automotive/tests/test_cdc_store.py`
+Le runner actuel cible explicitement :
+
 - `tests/test_workbench_bootstrap.py`
 - `tests/test_workbench_imports.py`
-- `tests/test_advancedsurface_freecad.py`
+- `tests/test_advancedsurface_freecadcmd.py`
 
 ## 7. Tests manuels nécessitant l'interface graphique FreeCAD
 
