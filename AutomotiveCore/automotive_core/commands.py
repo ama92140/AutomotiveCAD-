@@ -105,6 +105,15 @@ class BaseCommand:
         """Noms probables des objets que build() modifierait (dry-run)."""
         return list(self.predicted_modified)
 
+    def dry_run_report(self, doc, params, sel):
+        """Prédiction FINE optionnelle utilisant le document (sans le modifier).
+
+        Retourne None pour laisser CommandAPI utiliser predict_created/
+        predict_modified, ou un dict {"would_create": [...],
+        "would_modify": [...]} pour une prédiction exacte (ex. la sync, dont
+        la cible dépend de l'état réel du document). NE DOIT RIEN MODIFIER."""
+        return None
+
     # -- exécution ---------------------------------------------------------------
 
     def run(self, doc, sel=None, params: Optional[dict] = None) -> Result:

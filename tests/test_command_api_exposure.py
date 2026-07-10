@@ -243,12 +243,20 @@ def test_run_auto_new_vehicle(doc, core_errors):
         params={"name": "TestCar", "wheelbase_mm": 2800.0},
     )
     assert report.ok, report.message
-    vehicle = doc.getObject(report.created_objects[0])
+    vehicle_name = report.created_objects[0]
+    vehicle = doc.getObject(vehicle_name)
     assert vehicle is not None
     assert type(vehicle.Proxy).__name__ == "AutomotiveVehicle"
     assert "Créer véhicule" in doc.UndoNames  # transaction interne de makeVehicle
-    doc.undo()
-    assert doc.getObject(report.created_objects[0]) is None
+    # Étape 7 : AUTO_NewVehicle garantit désormais un VehicleContext cohérent
+    # (post-sync dans une 2e transaction) → 2 pas d'undo.
+    assert "Synchroniser contexte véhicule" in doc.UndoNames
+    context = next((o for o in doc.Objects
+                    if getattr(o, "AutomotiveType", "") == "VehicleContext"), None)
+    assert context is not None and context.Wheelbase.Value == pytest.approx(2800.0)
+    doc.undo()  # annule la sync du contexte
+    doc.undo()  # annule la création du véhicule
+    assert doc.getObject(vehicle_name) is None
 
 
 # ---------------------------------------------------------------------------

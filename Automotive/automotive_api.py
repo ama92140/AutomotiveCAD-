@@ -50,6 +50,39 @@ _ARCHLAT_GUI_COMMANDS = [
 ]
 
 
+def _ensure_context_after_vehicle(doc, vehicle):
+    """Post-création AUTO_NewVehicle : garantit un VehicleContext cohérent.
+
+    Protégé et minimal (étape 7) : si un contexte existe déjà, on ne
+    l'écrase PAS (on aligne seulement ses champs communs) ; sinon on en crée
+    un depuis le véhicule. Dans sa PROPRE transaction (makeVehicle a déjà
+    commité la sienne — SelfTransactionalCommand). Toute erreur ici est
+    signalée mais ne fait pas échouer la création du véhicule.
+    """
+    try:
+        from automotive_core.transactions import TransactionGuard
+        from features.vehicle_context_sync import (
+            create_context_from_automotive_vehicle,
+            find_vehicle_context,
+            update_context_from_automotive_vehicle,
+        )
+
+        with TransactionGuard(doc, "Synchroniser contexte véhicule") as guard:
+            context = find_vehicle_context(doc)
+            if context is None:
+                create_context_from_automotive_vehicle(doc, vehicle)
+            else:
+                update_context_from_automotive_vehicle(doc, vehicle, context)
+        if guard.failed:  # l'événement est déjà émis par le guard
+            FreeCAD.Console.PrintWarning(
+                "[Automotive] VehicleContext non synchronisé (voir le log)\n"
+            )
+    except Exception as exc:  # jamais bloquer la création du véhicule
+        FreeCAD.Console.PrintWarning(
+            "[Automotive] Sync VehicleContext ignorée : %s\n" % exc
+        )
+
+
 class NewVehicleCommand(SelfTransactionalCommand):
     """makeVehicle gère sa PROPRE transaction (openTransaction interne) :
     SelfTransactionalCommand n'ouvre pas de guard — pas d'imbrication."""
@@ -83,6 +116,7 @@ class NewVehicleCommand(SelfTransactionalCommand):
             raise errors.GeometryError(
                 "makeVehicle a échoué (voir la console pour le détail)"
             )
+        _ensure_context_after_vehicle(doc, vehicle)
         return vehicle
 
 

@@ -103,6 +103,8 @@ def main(argv: list[str] | None = None) -> int:
         str(repo_root / 'tests' / 'test_agent_bridge.py'),
         # Vehicle Architecture Tools MVP (étape 6).
         str(repo_root / 'tests' / 'test_vehicle_architecture.py'),
+        # Convergence AutomotiveVehicle ↔ VehicleContext (étape 7).
+        str(repo_root / 'tests' / 'test_vehicle_convergence.py'),
     ]
     # Socle commun (étape 2) : tests automotive_core découverts par motif.
     test_targets.extend(

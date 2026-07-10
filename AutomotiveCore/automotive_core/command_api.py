@@ -193,8 +193,19 @@ class CommandAPI:
             except (errors.UserInputError, errors.SelectionError) as exc:
                 event = errors.handle(exc)
                 return _fail(event.message)
-            would_create = [str(n) for n in spec.command.predict_created(validated, sel)]
-            would_modify = [str(n) for n in spec.command.predict_modified(validated, sel)]
+            # Prédiction fine optionnelle (lit le document sans le modifier) ;
+            # sinon prédiction déclarative predict_created/predict_modified.
+            fine = None
+            try:
+                fine = spec.command.dry_run_report(doc, validated, sel)
+            except Exception as exc:  # une prédiction ne doit jamais casser un dry-run
+                errors.handle(exc)
+            if fine is not None:
+                would_create = [str(n) for n in fine.get("would_create", [])]
+                would_modify = [str(n) for n in fine.get("would_modify", [])]
+            else:
+                would_create = [str(n) for n in spec.command.predict_created(validated, sel)]
+                would_modify = [str(n) for n in spec.command.predict_modified(validated, sel)]
             events = errors.get_error_manager().get_events(since)
             return RunReport(
                 ok=True, command=name, dry_run=True,

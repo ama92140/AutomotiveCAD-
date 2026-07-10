@@ -232,6 +232,120 @@ class CreateDriverHeelPointCommand(_CreatePackagePointCommand):
         return default_heel_point(context)
 
 
+class CompareVehicleModelsCommand(BaseCommand):
+    """LECTURE SEULE : compare AutomotiveVehicle et VehicleContext.
+    Aucun TransactionGuard, aucune modification. Résumé JSON dans message."""
+
+    name = "AUTO_CompareVehicleModels"
+    description = ("Compare le modèle GUI (AutomotiveVehicle) et le modèle "
+                   "agent (VehicleContext) : différences + recommandation "
+                   "(lecture seule)")
+    transaction_label = ""
+    params_schema = {}
+
+    def run(self, doc, sel=None, params=None) -> Result:
+        try:
+            params = self.validate_params(params)
+        except errors.UserInputError as exc:
+            event = errors.handle(exc)
+            return Result(False, [], event.message)
+        if doc is None:
+            event = errors.handle(errors.UserInputError(
+                "Aucun document actif pour %s" % self.name))
+            return Result(False, [], event.message)
+        try:
+            from features.vehicle_context_sync import compare_vehicle_models
+
+            summary = compare_vehicle_models(doc)
+        except Exception as exc:  # frontière lecture seule
+            event = errors.handle(exc)
+            return Result(False, [], event.message)
+        return Result(True, [], json.dumps(summary, ensure_ascii=False))
+
+
+class CreateVehicleContextFromLegacyCommand(BaseCommand):
+    name = "AUTO_CreateVehicleContextFromLegacyVehicle"
+    description = ("Crée un VehicleContext en copiant les champs communs "
+                   "d'un AutomotiveVehicle existant")
+    transaction_label = "Créer contexte depuis véhicule legacy"
+    predicted_created = ("VehicleContext",)
+    params_schema = {
+        "overwrite_existing": {"type": "bool", "default": False},
+    }
+
+    def build(self, doc, sel, params):
+        from features.vehicle_context_sync import (
+            create_context_from_automotive_vehicle,
+            find_automotive_vehicle,
+            find_vehicle_context,
+            update_context_from_automotive_vehicle,
+        )
+
+        vehicle = find_automotive_vehicle(doc)
+        if vehicle is None:
+            raise errors.UserInputError(
+                "Aucun AutomotiveVehicle dans le document (créer via AUTO_NewVehicle)"
+            )
+        context = find_vehicle_context(doc)
+        if context is not None:
+            if not params["overwrite_existing"]:
+                raise errors.UserInputError(
+                    "Un VehicleContext existe déjà — passer overwrite_existing=true "
+                    "pour aligner ses champs sur le véhicule, ou utiliser "
+                    "AUTO_SyncVehicleContext"
+                )
+            update_context_from_automotive_vehicle(doc, vehicle, context)
+            return context
+        return create_context_from_automotive_vehicle(doc, vehicle)
+
+
+class SyncVehicleContextCommand(BaseCommand):
+    name = "AUTO_SyncVehicleContext"
+    description = ("Synchronise les champs communs entre AutomotiveVehicle et "
+                   "VehicleContext. direction: auto | legacy_to_context | "
+                   "context_to_legacy")
+    transaction_label = "Synchroniser contexte véhicule"
+    params_schema = {
+        "direction": {"type": "str", "default": "auto"},
+        "overwrite": {"type": "bool", "default": False},
+    }
+
+    _DIRECTIONS = ("auto", "legacy_to_context", "context_to_legacy")
+
+    def validate_params(self, params):
+        out = super().validate_params(params)
+        if out["direction"] not in self._DIRECTIONS:
+            raise errors.UserInputError(
+                "direction invalide : '%s' (attendu %s)"
+                % (out["direction"], ", ".join(self._DIRECTIONS))
+            )
+        return out
+
+    def dry_run_report(self, doc, params, sel):
+        """Prédiction FINE : la cible réelle dépend de l'état du document.
+        Ne modifie rien (plan_sync est pur)."""
+        from features.vehicle_context_sync import plan_sync
+
+        plan = plan_sync(doc, direction=params["direction"])
+        return {"would_create": plan["would_create"],
+                "would_modify": plan["would_modify"]}
+
+    def build(self, doc, sel, params):
+        from features.vehicle_context_sync import sync_vehicle_context
+
+        result = sync_vehicle_context(doc, direction=params["direction"])
+        if result["issue"]:
+            raise errors.UserInputError("Sync impossible : %s" % result["issue"])
+        # Retourne les objets créés/modifiés pour le RunReport (diff par le doc).
+        created = [doc.getObject(n) for n in result["created"]]
+        modified = [doc.getObject(n) for n in result["modified"]]
+        objs = [o for o in created + modified if o is not None]
+        if not objs:
+            # rien n'a changé : pas d'erreur, mais signalé
+            errors.info("[Automotive] Sync : modèles déjà cohérents (aucun changement)")
+        return objs
+
+
 class DescribeVehicleArchitectureCommand(BaseCommand):
     """LECTURE SEULE : aucun TransactionGuard, aucun objet créé/modifié.
     Le résumé JSON est retourné dans Result.message."""
@@ -318,6 +432,20 @@ def register() -> None:
         (DescribeVehicleArchitectureCommand, ("vehicle", "architecture"),
          ({"command": "AUTO_DescribeVehicleArchitecture"},),
          ("lecture seule : le résumé JSON est dans RunReport.message",)),
+        (CompareVehicleModelsCommand, ("vehicle", "architecture", "sync", "diagnostic"),
+         ({"command": "AUTO_CompareVehicleModels"},),
+         ("lecture seule : diagnostic JSON dans RunReport.message",)),
+        (CreateVehicleContextFromLegacyCommand,
+         ("vehicle", "architecture", "sync"),
+         ({"command": "AUTO_CreateVehicleContextFromLegacyVehicle"},),
+         ("requiert un AutomotiveVehicle ; refuse si un contexte existe "
+          "(sauf overwrite_existing)",)),
+        (SyncVehicleContextCommand, ("vehicle", "architecture", "sync"),
+         ({"command": "AUTO_SyncVehicleContext", "params": {"direction": "auto"}},
+          {"command": "AUTO_SyncVehicleContext",
+           "params": {"direction": "context_to_legacy"}},),
+         ("ne crée jamais d'AutomotiveVehicle ; direction=auto privilégie "
+          "le modèle GUI comme source de vérité",)),
     ]
     for command_cls, tags, examples, risks in entries:
         if not command_registry.is_registered(command_cls.name):
