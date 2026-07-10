@@ -1,24 +1,30 @@
 # -*- coding: utf-8 -*-
-"""CommandAPI MVP : façade d'exécution programmatique.
+"""CommandAPI : façade d'exécution programmatique.
 
 Contrat : un agent IA = un utilisateur scripté. Il ne touche ni OpenCascade
-ni le document — il appelle run_command() sur des commandes enregistrées ;
-chaque action est une transaction annulable, chaque erreur un événement.
+ni le document — il exécute des commandes ENREGISTRÉES ; chaque action est
+une transaction annulable, chaque erreur un événement ErrorManager.
 
-Cette étape prépare UNIQUEMENT le point de branchement : aucun LLM,
-aucun LangGraph, aucun agent n'est connecté ici.
+Garanties :
+- jamais de manipulation OpenCascade directe ;
+- jamais de contournement des validations ni des transactions ;
+- aucune dépendance FreeCADGui ;
+- une commande GUI-only n'est JAMAIS exécutée ici (refus explicite).
+
+Cette couche prépare le branchement des futurs agents : aucun LLM,
+aucun LangGraph, aucun serveur n'est connecté ici.
 """
 
 from __future__ import annotations
 
 import math
+import time
+from dataclasses import dataclass, field
 from typing import List, Optional
 
 import FreeCAD as App
 
-from automotive_core import commands as command_registry
-from automotive_core import errors, selection
-from automotive_core.commands import Result
+from automotive_core import command_registry, errors, selection
 
 #: propriétés jamais sérialisées (lourdes ou non pertinentes pour un agent)
 _SKIPPED_PROPS = {"Shape", "Proxy"}
@@ -46,9 +52,37 @@ def _jsonable(value):
     return str(value)
 
 
+def _event_dict(event) -> dict:
+    return {
+        "level": event.level.name,
+        "message": event.message,
+        "obj": event.obj_name,
+        "ts": event.timestamp,
+        "type": event.error_type or None,
+    }
+
+
+@dataclass
+class RunReport:
+    """Résultat structuré de run_command."""
+
+    ok: bool
+    command: str = ""
+    message: str = ""
+    created_objects: List[str] = field(default_factory=list)
+    modified_objects: List[str] = field(default_factory=list)
+    errors: List[dict] = field(default_factory=list)
+    warnings: List[dict] = field(default_factory=list)
+
+    @property
+    def obj_names(self) -> List[str]:
+        """Alias de compatibilité (ancien Result.obj_names)."""
+        return self.created_objects
+
+
 class CommandAPI:
-    """Quatre méthodes, pas une de plus (MVP) :
-    list_commands / run_command / describe_document / get_errors."""
+    """list_commands / describe_command / describe_document /
+    run_command / get_errors."""
 
     def __init__(self, doc=None):
         self._doc = doc
@@ -60,29 +94,48 @@ class CommandAPI:
     # ------------------------------------------------------------------ #
 
     def list_commands(self) -> List[dict]:
-        specs = []
-        for name in sorted(command_registry.all_commands()):
-            cmd = command_registry.get(name)
-            specs.append({
-                "name": cmd.name,
-                "description": getattr(cmd, "description", "") or cmd.name,
-                "transaction_label": cmd.transaction_label,
-                "params": dict(cmd.params_schema),
-            })
-        return specs
+        return [
+            spec.to_dict()
+            for _name, spec in sorted(command_registry.all_specs().items())
+        ]
+
+    def describe_command(self, name: str) -> dict:
+        """Description complète d'une commande. Lève UserInputError si
+        inconnue (les appels programmatiques utilisent run_command, qui
+        ne lève pas)."""
+        return command_registry.get_spec(name).to_dict()
 
     def run_command(self, name: str, params: Optional[dict] = None,
-                    targets: Optional[list] = None) -> Result:
-        """Exécute une commande enregistrée. Ne lève pas : tout échec de
-        résolution devient un Result(ok=False) + événement ErrorManager.
+                    targets: Optional[list] = None) -> RunReport:
+        """Exécute une commande headless enregistrée. Ne lève pas : tout
+        échec devient un RunReport(ok=False) + événement ErrorManager.
 
         targets : [(nom_objet, sub), …] ou ["nom", …] — résolus par Name
-        dans le document (jamais de références Python d'agent)."""
+        dans le document (jamais de références Python)."""
+        since = time.time()
+
+        def _fail(message: str) -> RunReport:
+            events = errors.get_error_manager().get_events(since)
+            return RunReport(
+                ok=False, command=name, message=message,
+                errors=[_event_dict(e) for e in events if e.level >= errors.Level.ERROR],
+                warnings=[_event_dict(e) for e in events
+                          if e.level == errors.Level.WARNING],
+            )
+
         try:
-            cmd = command_registry.get(name)
+            spec = command_registry.get_spec(name)
         except errors.UserInputError as exc:
             event = errors.handle(exc)
-            return Result(False, [], event.message)
+            return _fail(event.message)
+
+        if spec.gui_only or not spec.headless_supported:
+            event = errors.handle(errors.UserInputError(
+                "Commande '%s' : GUI uniquement (panneaux/sélection interactive) — "
+                "non exécutable via CommandAPI. Utiliser l'interface FreeCAD." % name
+            ))
+            return _fail(event.message)
+
         doc = self.doc
         sel = None
         if targets:
@@ -90,8 +143,24 @@ class CommandAPI:
                 sel = selection.resolve_targets(doc, targets)
             except errors.SelectionError as exc:
                 event = errors.handle(exc)
-                return Result(False, [], event.message)
-        return cmd.run(doc, sel, params)
+                return _fail(event.message)
+
+        names_before = {o.Name for o in doc.Objects} if doc is not None else set()
+        result = spec.command.run(doc, sel, params)
+        names_after = {o.Name for o in doc.Objects} if doc is not None else set()
+
+        created = sorted(names_after - names_before)
+        modified = [n for n in result.obj_names if n in names_before]
+        events = errors.get_error_manager().get_events(since)
+        return RunReport(
+            ok=result.ok,
+            command=name,
+            message=result.message,
+            created_objects=created if result.ok else [],
+            modified_objects=modified if result.ok else [],
+            errors=[_event_dict(e) for e in events if e.level >= errors.Level.ERROR],
+            warnings=[_event_dict(e) for e in events if e.level == errors.Level.WARNING],
+        )
 
     def describe_document(self) -> dict:
         doc = self.doc
@@ -119,12 +188,6 @@ class CommandAPI:
 
     def get_errors(self, since: float = 0.0) -> List[dict]:
         return [
-            {
-                "level": e.level.name,
-                "message": e.message,
-                "obj": e.obj_name,
-                "ts": e.timestamp,
-                "type": e.error_type or None,
-            }
+            _event_dict(e)
             for e in errors.get_error_manager().get_events(since)
         ]

@@ -33,3 +33,13 @@ def _expose_automotive_core(mod_name="AdvancedSurface"):
 
 
 _expose_automotive_core("AdvancedSurface")
+
+# Exposition des commandes stables à CommandAPI (étape 4) — no-op sans socle.
+try:
+    import advanced_surface_api  # noqa: F401
+except ImportError:
+    pass
+except Exception as _exc:
+    FreeCAD.Console.PrintWarning(
+        f"[AdvancedSurface] exposition CommandAPI ignorée : {_exc}\n"
+    )

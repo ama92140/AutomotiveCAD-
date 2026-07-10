@@ -121,6 +121,36 @@ class BaseCommand:
         raise NotImplementedError("%s.build() non implémentée" % type(self).__name__)
 
 
+class SelfTransactionalCommand(BaseCommand):
+    """Commande dont build() appelle une factory legacy qui gère ELLE-MÊME
+    sa transaction (openTransaction/commit/abort internes, ex. makeVehicle) :
+    run() n'ouvre donc PAS de TransactionGuard — sinon imbrication interdite.
+    À réserver aux adaptations legacy ; le contrat Result reste identique.
+    """
+
+    def run(self, doc, sel=None, params: Optional[dict] = None) -> Result:
+        try:
+            params = self.validate_params(params)
+        except errors.UserInputError as exc:
+            event = errors.handle(exc)
+            return Result(False, [], event.message)
+        if doc is None:
+            event = errors.handle(
+                errors.UserInputError("Aucun document actif pour la commande %s" % self.name)
+            )
+            return Result(False, [], event.message)
+        try:
+            built = self.build(doc, sel, params)
+        except Exception as exc:  # frontière : classé et signalé, jamais relancé
+            event = errors.handle(exc)
+            return Result(False, [], event.message)
+        objs = built if isinstance(built, (list, tuple)) else [built]
+        names = [o.Name for o in objs if o is not None]
+        if not names:
+            return Result(False, [], "%s : la factory n'a rien créé" % self.name)
+        return Result(True, names, "%s : OK (%s)" % (self.name, ", ".join(names)))
+
+
 class FunctionCommand(BaseCommand):
     """Adaptateur legacy : expose une factory existante comme commande.
 

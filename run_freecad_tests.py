@@ -97,6 +97,8 @@ def main(argv: list[str] | None = None) -> int:
         str(repo_root / 'tests' / 'test_advancedsurface_stabilization.py'),
         # Durcissement AdvancedSurface (étape 3).
         str(repo_root / 'tests' / 'test_advancedsurface_hardening.py'),
+        # Exposition CommandAPI (étape 4).
+        str(repo_root / 'tests' / 'test_command_api_exposure.py'),
     ]
     # Socle commun (étape 2) : tests automotive_core découverts par motif.
     test_targets.extend(

@@ -14,8 +14,8 @@ Part = pytest.importorskip("Part")
 
 from automotive_core import commands as registry
 from automotive_core import errors
-from automotive_core.command_api import CommandAPI
-from automotive_core.commands import BaseCommand, Result
+from automotive_core.command_api import CommandAPI, RunReport
+from automotive_core.commands import BaseCommand
 
 pytestmark = pytest.mark.freecad
 
@@ -124,7 +124,7 @@ def test_run_command_and_describe(fc_doc, core_errors):
 
 def test_run_command_unknown(fc_doc, core_errors):
     result = CommandAPI(fc_doc).run_command("CORE_TEST_Inexistante")
-    assert isinstance(result, Result) and not result.ok
+    assert isinstance(result, RunReport) and not result.ok
     assert "inconnue" in result.message.lower()
 
 

@@ -100,6 +100,7 @@ def freecad_testbed(monkeypatch):
 _WORKBENCH_MODULE_PREFIXES = (
     "Automotive",
     "AdvancedSurface",
+    "ArchLaterale",
     "ColumnAI",
     "optimizer",
     "fem_analysis",
@@ -110,6 +111,12 @@ _WORKBENCH_MODULE_PREFIXES = (
     "ai",
     "core",
     "TaskPanel",
+    # Modules feature AdvancedSurface au nom propre (sans préfixe commun) :
+    "SweepFeature",
+    "BlendSurfaceFeature",
+    "FillFeature",
+    "OffsetSurfaceFeature",
+    "ThroughCurvesFeature",
 )
 
 

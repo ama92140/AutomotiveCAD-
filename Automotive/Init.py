@@ -41,3 +41,11 @@ try:
     App.Console.PrintMessage("[Automotive] Init.py loaded\n")
 except Exception as exc:
     App.Console.PrintError(f"[Automotive] Init.py failed: {exc}\n")
+
+# Exposition des commandes stables à CommandAPI (étape 4) — no-op sans socle.
+try:
+    import automotive_api  # noqa: F401
+except ImportError:
+    pass
+except Exception as exc:
+    App.Console.PrintWarning(f"[Automotive] exposition CommandAPI ignorée : {exc}\n")
