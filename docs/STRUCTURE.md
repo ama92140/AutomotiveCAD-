@@ -23,6 +23,15 @@ Mise à jour : 2026-07-10.
 - Chargés par les `Init.py` des workbenches (no-op si le socle est absent).
 - Aucun LLM/agent branché : CommandAPI est le POINT DE BRANCHEMENT futur.
 
+## Agent Bridge MVP (étape 5) — voir docs/AGENT_BRIDGE.md
+
+- `automotive_core/agent_bridge.py` : façade unique des futurs agents
+  (list_tools/describe_tool/plan/dry_run/execute/journal).
+- `automotive_core/agent_journal.py` : journal d'actions (mémoire + JSONL).
+- `scripts/agent_bridge_smoke.py` : smoke test du cycle agent complet.
+- Politique UndoMode : CommandAPI force `UndoMode=1` sur les documents
+  qu'elle pilote (annulabilité garantie, GUI inchangée).
+
 ## Archivé / désactivé
 
 | Élément | Statut |

@@ -40,6 +40,9 @@ class BaseCommand:
     description = ""
     transaction_label = ""
     params_schema: dict = {}
+    #: noms probables des objets créés (utilisé par le dry-run) ;
+    #: surcharger predict_created() pour un calcul dépendant des paramètres.
+    predicted_created: tuple = ()
 
     # -- paramètres -----------------------------------------------------------
 
@@ -85,6 +88,17 @@ class BaseCommand:
             out[key] = value
         return out
 
+    # -- validation des cibles / prédiction (dry-run) --------------------------
+
+    def check_targets(self, sel) -> None:
+        """Validation LÉGÈRE des cibles résolues (comptes, types) — lever
+        SelectionError. Appelée avant transaction ET par le dry-run :
+        ne doit RIEN modifier ni recomputer. Surcharger si besoin."""
+
+    def predict_created(self, params, sel) -> list:
+        """Noms probables des objets que build() créerait (dry-run)."""
+        return list(self.predicted_created)
+
     # -- exécution ---------------------------------------------------------------
 
     def run(self, doc, sel=None, params: Optional[dict] = None) -> Result:
@@ -96,6 +110,11 @@ class BaseCommand:
         try:
             params = self.validate_params(params)
         except errors.UserInputError as exc:
+            event = errors.handle(exc)
+            return Result(False, [], event.message)
+        try:
+            self.check_targets(sel)
+        except errors.SelectionError as exc:
             event = errors.handle(exc)
             return Result(False, [], event.message)
 
@@ -132,6 +151,11 @@ class SelfTransactionalCommand(BaseCommand):
         try:
             params = self.validate_params(params)
         except errors.UserInputError as exc:
+            event = errors.handle(exc)
+            return Result(False, [], event.message)
+        try:
+            self.check_targets(sel)
+        except errors.SelectionError as exc:
             event = errors.handle(exc)
             return Result(False, [], event.message)
         if doc is None:

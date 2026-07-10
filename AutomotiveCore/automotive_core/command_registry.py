@@ -37,6 +37,14 @@ class CommandSpec:
     headless_supported: bool = False
     tags: Tuple[str, ...] = ()
     command: Optional[BaseCommand] = field(default=None, compare=False)
+    #: description des cibles attendues, ex. {"spine": "edge ou wire", ...}
+    targets_schema: dict = field(default_factory=dict)
+    #: exemples d'appels prêts pour un mapping LLM tools/function-calling
+    examples: Tuple[dict, ...] = ()
+    #: risques connus à présenter à l'agent (texte court)
+    risks: Tuple[str, ...] = ()
+    #: pour une commande GUI : nom de l'équivalent headless s'il existe
+    headless_equivalent: str = ""
 
     @property
     def params_schema(self) -> dict:
@@ -52,6 +60,11 @@ class CommandSpec:
             "headless_supported": self.headless_supported,
             "tags": list(self.tags),
             "params": self.params_schema,
+            "params_schema": self.params_schema,
+            "targets_schema": dict(self.targets_schema),
+            "examples": [dict(e) for e in self.examples],
+            "risks": list(self.risks),
+            "headless_equivalent": self.headless_equivalent,
         }
 
 
@@ -76,7 +89,10 @@ def register_spec(spec: CommandSpec) -> CommandSpec:
 
 
 def register_headless(command: BaseCommand, workbench: str, label: str = "",
-                      description: str = "", tags: Tuple[str, ...] = ()) -> CommandSpec:
+                      description: str = "", tags: Tuple[str, ...] = (),
+                      targets_schema: Optional[dict] = None,
+                      examples: Tuple[dict, ...] = (),
+                      risks: Tuple[str, ...] = ()) -> CommandSpec:
     """Déclare ET rend exécutable une commande headless.
 
     Alimente aussi le registre historique (compat CommandAPI/tests).
@@ -92,6 +108,9 @@ def register_headless(command: BaseCommand, workbench: str, label: str = "",
         headless_supported=True,
         tags=tuple(tags),
         command=command,
+        targets_schema=dict(targets_schema or {}),
+        examples=tuple(examples),
+        risks=tuple(risks),
     ))
     if not _legacy_registry.is_registered(command.name):
         _legacy_registry.register(command)
@@ -99,8 +118,12 @@ def register_headless(command: BaseCommand, workbench: str, label: str = "",
 
 
 def register_gui_only(name: str, label: str, workbench: str,
-                      description: str = "", tags: Tuple[str, ...] = ()) -> CommandSpec:
-    """Déclare une commande GUI (inventaire seulement, jamais exécutée ici)."""
+                      description: str = "", tags: Tuple[str, ...] = (),
+                      headless_equivalent: str = "") -> CommandSpec:
+    """Déclare une commande GUI (inventaire seulement, jamais exécutée ici).
+
+    headless_equivalent : nom de la commande API équivalente, proposée à
+    l'agent quand il tente d'exécuter la version GUI."""
     return register_spec(CommandSpec(
         name=name,
         label=label,
@@ -110,6 +133,7 @@ def register_gui_only(name: str, label: str, workbench: str,
         headless_supported=False,
         tags=tuple(tags),
         command=None,
+        headless_equivalent=headless_equivalent,
     ))
 
 

@@ -25,17 +25,19 @@ except ImportError:  # socle absent (workbench installé seul) : pas d'API
 
 WORKBENCH = "Automotive"
 
-#: inventaire GUI-only (dialogues/panneaux/sélection interactive).
+#: inventaire GUI-only (dialogues/panneaux/sélection interactive) :
+#: (nom, label, tags, équivalent headless éventuel).
 _GUI_COMMANDS = [
-    ("Automotive_NewVehicle", "Nouveau véhicule", ("vehicle",)),
-    ("Automotive_SuspensionXZ", "Suspension XZ", ("vehicle",)),
-    ("Automotive_PlaceErgonomics", "Placement ergonomie", ("vehicle",)),
-    ("Automotive_CompareSections", "Comparaison de sections", ("vehicle",)),
-    ("Automotive_ConstructionPoint", "Point de construction", ("vehicle",)),
-    ("Automotive_ConstructionLine", "Ligne de construction", ("vehicle",)),
-    ("Automotive_AIAssistant_Toggle", "Assistant IA (dock)", ("vehicle", "debug")),
-    ("Automotive_AIQuery", "Requête IA", ("vehicle", "debug")),
-    ("Automotive_DebugPlaceH50", "Debug placement H50", ("debug",)),
+    ("Automotive_NewVehicle", "Nouveau véhicule", ("vehicle",), "AUTO_NewVehicle"),
+    ("Automotive_SuspensionXZ", "Suspension XZ", ("vehicle",), ""),
+    ("Automotive_PlaceErgonomics", "Placement ergonomie", ("vehicle",), ""),
+    ("Automotive_CompareSections", "Comparaison de sections", ("vehicle",), ""),
+    ("Automotive_ConstructionPoint", "Point de construction", ("vehicle",),
+     "AUTO_CreateConstructionPoint"),
+    ("Automotive_ConstructionLine", "Ligne de construction", ("vehicle",), ""),
+    ("Automotive_AIAssistant_Toggle", "Assistant IA (dock)", ("vehicle", "debug"), ""),
+    ("Automotive_AIQuery", "Requête IA", ("vehicle", "debug"), ""),
+    ("Automotive_DebugPlaceH50", "Debug placement H50", ("debug",), ""),
 ]
 
 _ARCHLAT_GUI_COMMANDS = [
@@ -62,6 +64,9 @@ class NewVehicleCommand(SelfTransactionalCommand):
         "track_rear_mm": {"type": "float", "default": 1520.0, "min": 800.0, "max": 2500.0},
     }
 
+    def predict_created(self, params, sel):
+        return [params.get("name", "Vehicle")]
+
     def build(self, doc, sel, params):
         from features.obj_vehicle import makeVehicle
 
@@ -87,6 +92,7 @@ class CreateConstructionPointCommand(BaseCommand):
     name = "AUTO_CreateConstructionPoint"
     description = "Point de construction en coordonnées (X, Y, Z mm)"
     transaction_label = "Créer point de construction"
+    predicted_created = ("ConstructionPoint",)
     params_schema = {
         "x": {"type": "float", "default": 0.0},
         "y": {"type": "float", "default": 0.0},
@@ -106,14 +112,30 @@ def register() -> None:
     """Enregistre l'exposition Automotive (idempotent)."""
     if not _CORE_OK:
         return
-    for command_cls in (NewVehicleCommand, CreateConstructionPointCommand):
+    entries = [
+        (NewVehicleCommand,
+         {},
+         ({"command": "AUTO_NewVehicle",
+           "params": {"name": "Berline1", "wheelbase_mm": 2800.0}},),
+         ("crée véhicule + schéma CDC ; transaction gérée par makeVehicle",)),
+        (CreateConstructionPointCommand,
+         {},
+         ({"command": "AUTO_CreateConstructionPoint",
+           "params": {"x": 100.0, "y": 0.0, "z": 250.0}},),
+         ()),
+    ]
+    for command_cls, targets_schema, examples, risks in entries:
         if not command_registry.is_registered(command_cls.name):
             command_registry.register_headless(
                 command_cls(), workbench=WORKBENCH, tags=("vehicle",),
+                targets_schema=targets_schema, examples=examples, risks=risks,
             )
-    for name, label, tags in _GUI_COMMANDS:
+    for name, label, tags, equivalent in _GUI_COMMANDS:
         if not command_registry.is_registered(name):
-            command_registry.register_gui_only(name, label, WORKBENCH, tags=tags)
+            command_registry.register_gui_only(
+                name, label, WORKBENCH, tags=tags,
+                headless_equivalent=equivalent,
+            )
     for name in _ARCHLAT_GUI_COMMANDS:
         if not command_registry.is_registered(name):
             command_registry.register_gui_only(

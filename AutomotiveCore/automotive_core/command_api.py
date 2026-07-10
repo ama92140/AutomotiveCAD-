@@ -64,7 +64,7 @@ def _event_dict(event) -> dict:
 
 @dataclass
 class RunReport:
-    """Résultat structuré de run_command."""
+    """Résultat structuré de run_command (exécution réelle ou dry-run)."""
 
     ok: bool
     command: str = ""
@@ -73,11 +73,25 @@ class RunReport:
     modified_objects: List[str] = field(default_factory=list)
     errors: List[dict] = field(default_factory=list)
     warnings: List[dict] = field(default_factory=list)
+    dry_run: bool = False
+    would_create: List[str] = field(default_factory=list)
+    would_modify: List[str] = field(default_factory=list)
 
     @property
     def obj_names(self) -> List[str]:
         """Alias de compatibilité (ancien Result.obj_names)."""
         return self.created_objects
+
+
+def _ensure_undo_enabled(doc) -> None:
+    """Politique API : tout document piloté par CommandAPI a l'undo ACTIF.
+
+    Sous FreeCADCmd, un document créé par script a UndoMode=0 par défaut :
+    les transactions ne seraient pas enregistrées et l'agent ne pourrait
+    pas être annulé par l'humain. En GUI, UndoMode vaut déjà 1 — aucun
+    changement de comportement. (Jamais appelé en dry-run.)"""
+    if doc is not None and getattr(doc, "UndoMode", 1) == 0:
+        doc.UndoMode = 1
 
 
 class CommandAPI:
@@ -105,19 +119,42 @@ class CommandAPI:
         ne lève pas)."""
         return command_registry.get_spec(name).to_dict()
 
-    def run_command(self, name: str, params: Optional[dict] = None,
-                    targets: Optional[list] = None) -> RunReport:
-        """Exécute une commande headless enregistrée. Ne lève pas : tout
-        échec devient un RunReport(ok=False) + événement ErrorManager.
+    # -- outils pour agents (mapping LLM tools/function-calling) ------------- #
 
-        targets : [(nom_objet, sub), …] ou ["nom", …] — résolus par Name
-        dans le document (jamais de références Python)."""
+    def list_tools(self, include_gui: bool = False) -> List[dict]:
+        """Schémas d'outils : par défaut, uniquement les commandes
+        exécutables (headless). include_gui=True ajoute l'inventaire GUI
+        (utile pour expliquer un refus ou suggérer un équivalent)."""
+        return [
+            spec.to_dict()
+            for _name, spec in sorted(command_registry.all_specs().items())
+            if include_gui or spec.headless_supported
+        ]
+
+    def describe_tool(self, name: str) -> dict:
+        """Alias de describe_command (vocabulaire agents)."""
+        return self.describe_command(name)
+
+    # -- exécution / dry-run --------------------------------------------------- #
+
+    def run_command(self, name: str, params: Optional[dict] = None,
+                    targets: Optional[list] = None,
+                    dry_run: bool = False) -> RunReport:
+        """Exécute (ou simule, dry_run=True) une commande headless.
+
+        Ne lève pas : tout échec devient un RunReport(ok=False) + événement
+        ErrorManager. targets : [(nom_objet, sub), …] ou ["nom", …] —
+        résolus par Name dans le document (jamais de références Python).
+
+        Dry-run : valide commande/params/cibles et prédit les objets créés
+        SANS transaction, SANS recompute, SANS modification du document.
+        """
         since = time.time()
 
         def _fail(message: str) -> RunReport:
             events = errors.get_error_manager().get_events(since)
             return RunReport(
-                ok=False, command=name, message=message,
+                ok=False, command=name, message=message, dry_run=dry_run,
                 errors=[_event_dict(e) for e in events if e.level >= errors.Level.ERROR],
                 warnings=[_event_dict(e) for e in events
                           if e.level == errors.Level.WARNING],
@@ -130,9 +167,11 @@ class CommandAPI:
             return _fail(event.message)
 
         if spec.gui_only or not spec.headless_supported:
+            hint = (" Équivalent headless : '%s'." % spec.headless_equivalent
+                    if spec.headless_equivalent else "")
             event = errors.handle(errors.UserInputError(
                 "Commande '%s' : GUI uniquement (panneaux/sélection interactive) — "
-                "non exécutable via CommandAPI. Utiliser l'interface FreeCAD." % name
+                "non exécutable via CommandAPI.%s" % (name, hint)
             ))
             return _fail(event.message)
 
@@ -145,6 +184,26 @@ class CommandAPI:
                 event = errors.handle(exc)
                 return _fail(event.message)
 
+        if dry_run:
+            # Validation pure : aucune transaction, aucun recompute, aucun
+            # objet ni propriété touchés, aucun appel OCCT constructif.
+            try:
+                validated = spec.command.validate_params(params)
+                spec.command.check_targets(sel)
+            except (errors.UserInputError, errors.SelectionError) as exc:
+                event = errors.handle(exc)
+                return _fail(event.message)
+            would_create = [str(n) for n in spec.command.predict_created(validated, sel)]
+            events = errors.get_error_manager().get_events(since)
+            return RunReport(
+                ok=True, command=name, dry_run=True,
+                message="dry-run : '%s' est exécutable avec ces paramètres" % name,
+                would_create=would_create, would_modify=[],
+                warnings=[_event_dict(e) for e in events
+                          if e.level == errors.Level.WARNING],
+            )
+
+        _ensure_undo_enabled(doc)
         names_before = {o.Name for o in doc.Objects} if doc is not None else set()
         result = spec.command.run(doc, sel, params)
         names_after = {o.Name for o in doc.Objects} if doc is not None else set()
@@ -161,6 +220,11 @@ class CommandAPI:
             errors=[_event_dict(e) for e in events if e.level >= errors.Level.ERROR],
             warnings=[_event_dict(e) for e in events if e.level == errors.Level.WARNING],
         )
+
+    def dry_run_command(self, name: str, params: Optional[dict] = None,
+                        targets: Optional[list] = None) -> RunReport:
+        """Raccourci : run_command(..., dry_run=True)."""
+        return self.run_command(name, params=params, targets=targets, dry_run=True)
 
     def describe_document(self) -> dict:
         doc = self.doc
