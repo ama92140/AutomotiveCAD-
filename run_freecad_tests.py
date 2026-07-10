@@ -93,6 +93,10 @@ def main(argv: list[str] | None = None) -> int:
         str(repo_root / 'tests' / 'test_workbench_imports.py'),
         str(repo_root / 'tests' / 'test_advancedsurface_freecadcmd.py'),
     ]
+    # Socle commun (étape 2) : tests automotive_core découverts par motif.
+    test_targets.extend(
+        str(path) for path in sorted((repo_root / 'tests').glob('test_automotive_core_*.py'))
+    )
     pytest_argv = ['-ra', '-q', *test_targets, *args.pytest_args]
 
     print('[run_freecad_tests] FreeCAD-compatible test runner')

@@ -48,6 +48,20 @@ class _BaseCommand:
         return App.ActiveDocument is not None
 
 
+def _report_command_failure(command_name, exc):
+    """Migration pilote étape 2 : route l'échec via ErrorManager quand le
+    socle automotive_core est présent (console + buffer d'événements,
+    exploitable par le futur dock Erreurs), sinon comportement historique."""
+    try:
+        from automotive_core import errors as core_errors
+    except ImportError:
+        App.Console.PrintError(
+            "[AdvancedSurface] %s:\n%s\n" % (command_name, traceback.format_exc())
+        )
+        return
+    core_errors.handle(exc)
+
+
 def _create_with_panel(doc, label, factory, panel_cls):
     session = begin_panel_transaction(doc, label)
     try:
@@ -182,10 +196,8 @@ class CmdOffsetSurface(_BaseCommand):
                 make_offset_surface_object,
                 TaskPanelOffsetSurface,
             )
-        except Exception:
-            App.Console.PrintError(
-                "[AdvancedSurface] CmdOffsetSurface:\n" + traceback.format_exc() + "\n"
-            )
+        except Exception as exc:
+            _report_command_failure("CmdOffsetSurface", exc)
 
 
 class CmdBlendSurface(_BaseCommand):

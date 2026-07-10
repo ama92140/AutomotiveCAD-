@@ -9,6 +9,11 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
+# Socle commun (étape 2) : AutomotiveCore/ contient le package automotive_core.
+_CORE_LIB = REPO_ROOT / "AutomotiveCore"
+if _CORE_LIB.is_dir() and str(_CORE_LIB) not in sys.path:
+    sys.path.insert(0, str(_CORE_LIB))
+
 
 class FakeConsole:
     def __init__(self) -> None:
@@ -136,6 +141,25 @@ def fresh_import_state():
         if name not in loaded_before and _is_workbench_module(name):
             sys.modules.pop(name, None)
     imported_workbench_modules.clear()
+
+
+@pytest.fixture()
+def fc_doc():
+    """Document FreeCAD neuf (undo activé), fermé en fin de test."""
+    App = pytest.importorskip("FreeCAD")
+    doc = App.newDocument("CoreTest")
+    doc.UndoMode = 1
+    yield doc
+    App.closeDocument(doc.Name)
+
+
+@pytest.fixture()
+def core_errors():
+    """ErrorManager du socle remis à zéro avant/après le test."""
+    errors = pytest.importorskip("automotive_core.errors")
+    errors.get_error_manager().reset()
+    yield errors
+    errors.get_error_manager().reset()
 
 
 def load_module_from_path(path: Path, module_name: str):

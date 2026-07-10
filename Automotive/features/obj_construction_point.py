@@ -169,27 +169,59 @@ class AutomotiveConstructionPoint:
 # Factory
 # ---------------------------------------------------------------------------
 
+# Migration pilote étape 2 : la factory passe par TransactionGuard quand le
+# socle automotive_core est présent, avec repli sur le chemin historique
+# (workbench installé seul, sans AutomotiveCore/).
+try:
+    from automotive_core.transactions import TransactionGuard as _TransactionGuard
+except ImportError:
+    _TransactionGuard = None
+
+
+def _build_construction_point(doc, name: str, params: Optional[dict]):
+    """Construction pure de l'objet — appelée SOUS transaction."""
+    obj = doc.addObject("Part::FeaturePython", name)
+    AutomotiveConstructionPoint(obj)
+
+    if FreeCAD.GuiUp:
+        try:
+            from viewproviders.vp_construction_point import ViewProviderConstructionPoint
+            ViewProviderConstructionPoint(obj.ViewObject)
+        except Exception as exc:
+            FreeCAD.Console.PrintWarning(f"[ConstructionPoint] ViewProvider: {exc}\n")
+
+    if params:
+        _apply_params(obj, params)
+    return obj
+
+
 def make_construction_point(
     name: str = "ConstructionPoint",
     params: Optional[dict] = None,
 ):
-    """Crée un AutomotiveConstructionPoint dans le document actif."""
+    """Crée un AutomotiveConstructionPoint dans le document actif.
+
+    Comportement identique dans les deux chemins : commit + recompute en
+    succès, abort + signalement + retour None en échec.
+    """
     doc = FreeCAD.ActiveDocument or FreeCAD.newDocument("Automotive")
+    if _TransactionGuard is None:
+        return _make_construction_point_legacy(doc, name, params)
+
+    obj = None
+    with _TransactionGuard(doc, "Créer point de construction") as guard:
+        obj = _build_construction_point(doc, name, params)
+    if guard.failed:
+        # L'événement est déjà émis (console + buffer) par ErrorManager.
+        return None
+    return obj
+
+
+def _make_construction_point_legacy(doc, name: str, params: Optional[dict]):
+    """Chemin historique conservé pour une installation sans automotive_core."""
     doc.openTransaction("Créer point de construction")
     try:
-        obj = doc.addObject("Part::FeaturePython", name)
-        AutomotiveConstructionPoint(obj)
-
-        if FreeCAD.GuiUp:
-            try:
-                from viewproviders.vp_construction_point import ViewProviderConstructionPoint
-                ViewProviderConstructionPoint(obj.ViewObject)
-            except Exception as exc:
-                FreeCAD.Console.PrintWarning(f"[ConstructionPoint] ViewProvider: {exc}\n")
-
-        if params:
-            _apply_params(obj, params)
-
+        obj = _build_construction_point(doc, name, params)
         doc.commitTransaction()
         doc.recompute()
         return obj
