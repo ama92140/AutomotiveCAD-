@@ -145,3 +145,7 @@ def register() -> None:
 
 
 register()
+
+# Vehicle Architecture Tools MVP (étape 6) — enregistrement à l'import.
+if _CORE_OK:
+    import vehicle_architecture_api  # noqa: F401, E402

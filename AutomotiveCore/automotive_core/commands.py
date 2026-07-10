@@ -43,6 +43,8 @@ class BaseCommand:
     #: noms probables des objets créés (utilisé par le dry-run) ;
     #: surcharger predict_created() pour un calcul dépendant des paramètres.
     predicted_created: tuple = ()
+    #: noms probables des objets modifiés (dry-run des commandes de mise à jour).
+    predicted_modified: tuple = ()
 
     # -- paramètres -----------------------------------------------------------
 
@@ -98,6 +100,10 @@ class BaseCommand:
     def predict_created(self, params, sel) -> list:
         """Noms probables des objets que build() créerait (dry-run)."""
         return list(self.predicted_created)
+
+    def predict_modified(self, params, sel) -> list:
+        """Noms probables des objets que build() modifierait (dry-run)."""
+        return list(self.predicted_modified)
 
     # -- exécution ---------------------------------------------------------------
 

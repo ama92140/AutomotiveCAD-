@@ -101,6 +101,8 @@ def main(argv: list[str] | None = None) -> int:
         str(repo_root / 'tests' / 'test_command_api_exposure.py'),
         # Agent Bridge MVP (étape 5).
         str(repo_root / 'tests' / 'test_agent_bridge.py'),
+        # Vehicle Architecture Tools MVP (étape 6).
+        str(repo_root / 'tests' / 'test_vehicle_architecture.py'),
     ]
     # Socle commun (étape 2) : tests automotive_core découverts par motif.
     test_targets.extend(

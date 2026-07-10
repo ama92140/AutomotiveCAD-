@@ -194,11 +194,12 @@ class CommandAPI:
                 event = errors.handle(exc)
                 return _fail(event.message)
             would_create = [str(n) for n in spec.command.predict_created(validated, sel)]
+            would_modify = [str(n) for n in spec.command.predict_modified(validated, sel)]
             events = errors.get_error_manager().get_events(since)
             return RunReport(
                 ok=True, command=name, dry_run=True,
                 message="dry-run : '%s' est exécutable avec ces paramètres" % name,
-                would_create=would_create, would_modify=[],
+                would_create=would_create, would_modify=would_modify,
                 warnings=[_event_dict(e) for e in events
                           if e.level == errors.Level.WARNING],
             )
