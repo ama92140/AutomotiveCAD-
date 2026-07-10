@@ -60,7 +60,7 @@ Aucun nom codé en dur.
 ```python
 from automotive_core.agent_bridge import AgentBridge
 bridge = AgentBridge(App.ActiveDocument, agent_name="ergo")
-bridge.list_tools()                     # 10 tools ergonomie
+bridge.list_tools()                     # 15 tools ergonomie après l'étape 9
 bridge.execute("AUTO_CreateDriverErgonomics", params={"percentile": "H50"})
 bridge.execute("AUTO_SyncDriverHPoint", params={"direction": "auto"})
 bridge.execute("AUTO_SyncDriverHeelPoint")     # talon heuristique marqué
@@ -69,6 +69,13 @@ bridge.execute("AUTO_PlaceMannequin", params={"resource_id": "H50/Mannequin_50_p
 import json; json.loads(bridge.execute("AUTO_ValidateErgonomics").message)
 ```
 
+## Extension étape 9
+
+La relation de confort, les points œil/sommet tête, l’enveloppe tête H95 et
+les lignes de vision sont décrits dans
+[`ERGO_REFERENCE_GEOMETRY.md`](ERGO_REFERENCE_GEOMETRY.md). Ils réutilisent
+le même `DriverHPoint` et ne créent aucun troisième modèle de coordonnées.
+
 ## Extension future
 
 - corps F05/H95 : déposer les STEP dans `mannequins/F05|H95/` → catalogue
@@ -76,4 +83,5 @@ import json; json.loads(bridge.execute("AUTO_ValidateErgonomics").message)
 - rang 2 : `Row=2`, points RG2 déjà présents dans ergo_data ;
 - point talon calibré : brancher une méthode dans `heel_point._METHODS`
   quand une donnée fiable est ajoutée ;
-- points œil/vision : exploitables depuis `reference_points()` (déjà lus).
+- validation normative des angles de vision : uniquement lorsqu'une source
+  réglementaire vérifiable et versionnée sera ajoutée.

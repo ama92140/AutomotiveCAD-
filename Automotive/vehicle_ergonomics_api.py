@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Commandes ergonomie headless (étape 8), exposées à CommandAPI/AgentBridge.
+"""Commandes ergonomie headless (étapes 8 et 9), exposées à CommandAPI/AgentBridge.
 
 Sources de vérité (docs/adr/ADR-ergonomics-source-of-truth.md) :
 - point H : AutomotiveVehicle.HxX/HxY/HxZ prioritaire ;
@@ -28,7 +28,7 @@ class _ReadOnlyCommand(BaseCommand):
 
     params_schema = {}
 
-    def summary(self, doc):
+    def summary(self, doc, params=None):
         raise NotImplementedError
 
     def run(self, doc, sel=None, params=None) -> Result:
@@ -40,7 +40,7 @@ class _ReadOnlyCommand(BaseCommand):
             return Result(False, [], errors.handle(errors.UserInputError(
                 "Aucun document actif pour %s" % self.name)).message)
         try:
-            data = self.summary(doc)
+            data = self.summary(doc, params)
         except errors.AutomotiveError as exc:
             return Result(False, [], errors.handle(exc).message)
         except Exception as exc:  # frontière lecture seule
@@ -57,7 +57,7 @@ class AuditErgoDataCommand(_ReadOnlyCommand):
     description = ("Inventaire des ressources ergo_data réellement présentes "
                    "(mannequins, points de référence, volumes) — lecture seule")
 
-    def summary(self, doc):
+    def summary(self, doc, params=None):
         from ergonomics.mannequin_catalog import list_mannequins, scan_ergo_data
 
         scan = scan_ergo_data()
@@ -76,7 +76,7 @@ class ListMannequinsCommand(_ReadOnlyCommand):
     description = ("Liste les mannequins plaçables (fichiers corps importables "
                    "réellement présents) — lecture seule")
 
-    def summary(self, doc):
+    def summary(self, doc, params=None):
         from ergonomics.mannequin_catalog import list_mannequins
 
         return {"mannequins": list_mannequins()}
@@ -134,13 +134,11 @@ class CompareErgonomicReferencesCommand(_ReadOnlyCommand):
                    "DriverHPoint de référence — lecture seule")
     params_schema = {"tolerance_mm": {"type": "float", "default": 0.1, "min": 0.0}}
 
-    def summary(self, doc):
+    def summary(self, doc, params=None):
         from ergonomics.hpoint_calibration import compare_hpoints, find_driver_hpoint
         from features.vehicle_context_sync import find_automotive_vehicle
 
-        # validate_params du parent ne tourne pas ici (run surchargé) : on
-        # relit la tolérance avec défaut.
-        tol = 0.1
+        tol = params["tolerance_mm"]
         return compare_hpoints(find_automotive_vehicle(doc),
                                find_driver_hpoint(doc), tolerance_mm=tol)
 
@@ -210,7 +208,7 @@ class ComputeDriverHeelPointCommand(_ReadOnlyCommand):
     description = ("Calcule le point talon depuis le point H (HEURISTIQUE "
                    "marquée : aucune donnée talon dans ergo_data) — lecture seule")
 
-    def summary(self, doc):
+    def summary(self, doc, params=None):
         from ergonomics.heel_point import compute_driver_heel_point
         from ergonomics.hpoint_calibration import (
             find_driver_hpoint,
@@ -378,6 +376,253 @@ class PlaceMannequinCommand(BaseCommand):
 
 
 # ---------------------------------------------------------------------------
+# Géométrie de référence ergonomique (étape 9)
+# ---------------------------------------------------------------------------
+
+class DescribeErgoReferenceGeometryCommand(_ReadOnlyCommand):
+    name = "AUTO_DescribeErgoReferenceGeometry"
+    description = ("Inventorie la relation de confort Hx, les points œil/sommet "
+                   "de tête RG1/RG2 et l'enveloppe tête H95 — lecture seule")
+
+    def summary(self, doc, params=None):
+        from ergonomics.comfort_relation import describe_comfort_relation
+        from ergonomics.vision import available_eye_points, describe_head_curve
+
+        warnings = []
+        try:
+            comfort = describe_comfort_relation()
+        except errors.AutomotiveError as exc:
+            comfort = None
+            warnings.append(str(exc))
+        try:
+            head = describe_head_curve()
+        except errors.AutomotiveError as exc:
+            head = None
+            warnings.append(str(exc))
+        points = available_eye_points()
+        return {
+            "status": "COMPLETE" if comfort and head and points else "PARTIAL",
+            "comfort_relation": comfort,
+            "reference_points": points,
+            "head_envelope_h95": head,
+            "warnings": warnings,
+            "disclaimer": ("géométries de référence locales ; aucune conformité "
+                           "SAE/réglementaire affirmée"),
+        }
+
+
+class EvaluateHPointComfortCommand(_ReadOnlyCommand):
+    name = "AUTO_EvaluateHPointComfort"
+    description = ("Projette le point H sur la relation de confort Hx réelle — "
+                   "diagnostic géométrique, repère talon hypothétique non certifié")
+    params_schema = {
+        "tolerance_mm": {"type": "float", "default": 5.0, "min": 0.0},
+        "near_tolerance_mm": {"type": "float", "default": 25.0, "min": 0.0},
+    }
+
+    def validate_params(self, params):
+        out = super().validate_params(params)
+        if out["near_tolerance_mm"] < out["tolerance_mm"]:
+            raise errors.UserInputError(
+                "near_tolerance_mm doit être >= tolerance_mm")
+        return out
+
+    def summary(self, doc, params=None):
+        from ergonomics.comfort_relation import (
+            evaluate_hpoint_comfort,
+            hpoint_relation_coords,
+        )
+        from ergonomics.hpoint_calibration import (
+            find_driver_hpoint,
+            find_legacy_hpoint,
+            hpoint_of,
+        )
+        from features.obj_vehicle_references import find_references
+        from features.vehicle_context_sync import find_automotive_vehicle
+        from features.vehicle_ergonomics import get_driver_ergonomics
+
+        vehicle = find_automotive_vehicle(doc)
+        hpoint = find_legacy_hpoint(vehicle) or hpoint_of(find_driver_hpoint(doc))
+        heels = find_references(doc, ["HeelPoint"])
+        heel = ([heels[0].X.Value, heels[0].Y.Value, heels[0].Z.Value]
+                if heels else None)
+        if hpoint is None or heel is None:
+            result = evaluate_hpoint_comfort(
+                None, tolerance_mm=params["tolerance_mm"],
+                near_tolerance_mm=params["near_tolerance_mm"])
+            if hpoint is None:
+                result["warnings"].append("point H absolu manquant")
+            if heel is None:
+                result["warnings"].append("point talon absolu manquant")
+        else:
+            rel = hpoint_relation_coords(hpoint, heel)
+            result = evaluate_hpoint_comfort(
+                rel, tolerance_mm=params["tolerance_mm"],
+                near_tolerance_mm=params["near_tolerance_mm"])
+            result["relation_coordinates"] = rel
+        ergo = get_driver_ergonomics(doc)
+        heuristic = bool(getattr(ergo, "IsHeelPointHeuristic", True)) if ergo else True
+        if heuristic:
+            result["warnings"].append(
+                "point talon heuristique : le résultat ne vaut pas calibration")
+        result["absolute_hpoint"] = hpoint
+        result["absolute_heel_point"] = heel
+        result["heel_is_heuristic"] = heuristic
+        result["disclaimer"] = ("diagnostic géométrique sur une interprétation de repère "
+                                "documentée mais non certifiée")
+        return result
+
+
+class CreateErgoReferencePointCommand(BaseCommand):
+    name = "AUTO_CreateErgoReferencePoint"
+    description = ("Crée un point œil ou sommet de tête depuis l'offset STEP réel "
+                   "RG1/RG2 ; le point suit DriverHPoint")
+    transaction_label = "Créer point ergonomique de référence"
+    params_schema = {
+        "profile": {"type": "str", "default": None},
+        "rg": {"type": "int", "default": None},
+        "kind": {"type": "str", "default": None},
+        "replace_existing": {"type": "bool", "default": False},
+    }
+
+    def validate_params(self, params):
+        out = super().validate_params(params)
+        if out["profile"] not in ("F05", "H50", "H95"):
+            raise errors.UserInputError("profile attendu : F05, H50 ou H95")
+        if out["rg"] not in (1, 2):
+            raise errors.UserInputError("rg attendu : 1 ou 2")
+        if out["kind"] not in ("Oeil", "SommetTete"):
+            raise errors.UserInputError("kind attendu : Oeil ou SommetTete")
+        return out
+
+    def predict_created(self, params, sel):
+        token = "Eye" if params["kind"] == "Oeil" else "HeadTop"
+        return ["Ergo%s_%s_RG%d" % (token, params["profile"], params["rg"])]
+
+    def dry_run_report(self, doc, params, sel):
+        from features.vehicle_ergonomics import find_ergo_offset_points
+
+        existing = find_ergo_offset_points(
+            doc, params["profile"], params["rg"], params["kind"])
+        if existing and params["replace_existing"]:
+            return {"would_create": self.predict_created(params, sel),
+                    "would_modify": [o.Name for o in existing]}
+        if existing:
+            raise errors.UserInputError("Ce point ergonomique existe déjà")
+        return {"would_create": self.predict_created(params, sel), "would_modify": []}
+
+    def build(self, doc, sel, params):
+        from ergonomics.hpoint_calibration import find_driver_hpoint
+        from ergonomics.vision import eye_offset
+        from features.vehicle_ergonomics import (
+            find_ergo_offset_points,
+            make_ergo_offset_point,
+        )
+
+        reference = find_driver_hpoint(doc)
+        if reference is None:
+            raise errors.UserInputError(
+                "Aucun DriverHPoint — synchroniser le point H d'abord")
+        existing = find_ergo_offset_points(
+            doc, params["profile"], params["rg"], params["kind"])
+        if existing and not params["replace_existing"]:
+            raise errors.UserInputError("Ce point ergonomique existe déjà")
+        for obj in existing:
+            doc.removeObject(obj.Name)
+        entry = eye_offset(params["profile"], params["rg"], params["kind"])
+        return make_ergo_offset_point(doc, reference, entry)
+
+
+class PlaceH95HeadEnvelopeCommand(BaseCommand):
+    name = "AUTO_PlaceH95HeadEnvelope"
+    description = ("Place le filaire tête H95 réel sur DriverHPoint ; "
+                   "géométrie de référence, pas un volume réglementaire")
+    transaction_label = "Placer enveloppe tête H95"
+    predicted_created = ("H95HeadEnvelope",)
+    params_schema = {
+        "replace_existing": {"type": "bool", "default": False},
+    }
+
+    def dry_run_report(self, doc, params, sel):
+        from features.vehicle_ergonomics import find_ergo_reference_shapes
+
+        existing = find_ergo_reference_shapes(doc, "HeadEnvelope")
+        if existing and not params["replace_existing"]:
+            raise errors.UserInputError("L'enveloppe tête H95 existe déjà")
+        return {"would_create": ["H95HeadEnvelope"],
+                "would_modify": [o.Name for o in existing]}
+
+    def build(self, doc, sel, params):
+        from ergonomics.hpoint_calibration import find_driver_hpoint
+        from ergonomics.vision import HEAD_CURVE_FILE, load_head_curve
+        from features.vehicle_ergonomics import (
+            find_ergo_reference_shapes,
+            make_head_envelope,
+        )
+
+        reference = find_driver_hpoint(doc)
+        if reference is None:
+            raise errors.UserInputError(
+                "Aucun DriverHPoint — synchroniser le point H d'abord")
+        existing = find_ergo_reference_shapes(doc, "HeadEnvelope")
+        if existing and not params["replace_existing"]:
+            raise errors.UserInputError("L'enveloppe tête H95 existe déjà")
+        for obj in existing:
+            doc.removeObject(obj.Name)
+        return make_head_envelope(
+            doc, reference, load_head_curve(), HEAD_CURVE_FILE.replace("\\", "/"))
+
+
+class CreateVisionLineCommand(BaseCommand):
+    name = "AUTO_CreateVisionLine"
+    description = ("Crée une ligne sagittale depuis un point œil sélectionné ; "
+                   "angle utilisateur obligatoire, aucune valeur normative")
+    transaction_label = "Créer ligne de vision"
+    params_schema = {
+        "angle_down_deg": {"type": "float", "default": None,
+                           "min": -90.0, "max": 90.0},
+        "length_mm": {"type": "float", "default": 5000.0, "min": 1.0},
+        "replace_existing": {"type": "bool", "default": False},
+    }
+
+    def check_targets(self, sel):
+        if not sel or len(sel) != 1:
+            raise errors.SelectionError(
+                "AUTO_CreateVisionLine requiert exactement un point œil cible")
+        eye = sel[0][0]
+        if (getattr(eye, "AutomotiveType", "") != "ErgoOffsetPoint"
+                or getattr(eye, "PointKind", "") != "Oeil"):
+            raise errors.SelectionError("La cible doit être un ErgoOffsetPoint de type Oeil")
+
+    def predict_created(self, params, sel):
+        if not sel:
+            return ["VisionLine"]
+        return ["VisionLine_%s" % sel[0][0].Name]
+
+    def dry_run_report(self, doc, params, sel):
+        from features.vehicle_ergonomics import find_vision_lines
+
+        eye = sel[0][0]
+        existing = [o for o in find_vision_lines(doc) if o.EyePoint == eye]
+        if existing and not params["replace_existing"]:
+            raise errors.UserInputError("Une ligne de vision existe déjà pour ce point œil")
+        return {"would_create": self.predict_created(params, sel),
+                "would_modify": [o.Name for o in existing]}
+
+    def build(self, doc, sel, params):
+        from features.vehicle_ergonomics import find_vision_lines, make_vision_line
+
+        eye = sel[0][0]
+        existing = [o for o in find_vision_lines(doc) if o.EyePoint == eye]
+        if existing and not params["replace_existing"]:
+            raise errors.UserInputError("Une ligne de vision existe déjà pour ce point œil")
+        for obj in existing:
+            doc.removeObject(obj.Name)
+        return make_vision_line(
+            doc, eye, params["angle_down_deg"], params["length_mm"])
+
+
+# ---------------------------------------------------------------------------
 # Description / validation (lecture seule)
 # ---------------------------------------------------------------------------
 
@@ -385,7 +630,7 @@ class DescribeErgonomicsCommand(_ReadOnlyCommand):
     name = "AUTO_DescribeErgonomics"
     description = "Résumé JSON de l'ergonomie du document — lecture seule"
 
-    def summary(self, doc):
+    def summary(self, doc, params=None):
         from ergonomics.hpoint_calibration import (
             find_driver_hpoint,
             find_legacy_hpoint,
@@ -393,7 +638,10 @@ class DescribeErgonomicsCommand(_ReadOnlyCommand):
         )
         from features.vehicle_context_sync import find_automotive_vehicle
         from features.vehicle_ergonomics import (
+            find_ergo_offset_points,
+            find_ergo_reference_shapes,
             find_mannequin_instances,
+            find_vision_lines,
             get_driver_ergonomics,
         )
         from features.obj_vehicle_references import find_references
@@ -413,6 +661,22 @@ class DescribeErgonomicsCommand(_ReadOnlyCommand):
                  "placement": list(m.Placement.Base)}
                 for m in find_mannequin_instances(doc)
             ],
+            "reference_points": [
+                {"name": p.Name, "kind": p.PointKind, "profile": p.Percentile,
+                 "rg": p.RG, "source_file": p.DataFile}
+                for p in find_ergo_offset_points(doc)
+            ],
+            "vision_lines": [
+                {"name": line.Name, "eye_point": line.EyePoint.Name,
+                 "angle_down_deg": line.AngleDownDeg,
+                 "length_mm": line.Length.Value}
+                for line in find_vision_lines(doc)
+            ],
+            "head_envelopes": [
+                {"name": shape.Name, "profile": shape.Percentile,
+                 "source_file": shape.DataFile}
+                for shape in find_ergo_reference_shapes(doc, "HeadEnvelope")
+            ],
         }
 
 
@@ -421,7 +685,7 @@ class ValidateErgonomicsCommand(_ReadOnlyCommand):
     description = ("Validation ergonomique MVP limitée aux données disponibles "
                    "— lecture seule (n'affirme aucune conformité normative)")
 
-    def summary(self, doc):
+    def summary(self, doc, params=None):
         from ergonomics.hpoint_calibration import (
             find_driver_hpoint,
             find_legacy_hpoint,
@@ -523,6 +787,31 @@ def register() -> None:
          ({"command": "AUTO_PlaceMannequin",
            "params": {"resource_id": "H50/Mannequin_50_pct", "use_hpoint": True}},),
          ("nécessite un DriverHPoint si use_hpoint=true ; ressource doit exister",)),
+        (DescribeErgoReferenceGeometryCommand,
+         ("ergonomics", "diagnostic", "reference"),
+         ({"command": "AUTO_DescribeErgoReferenceGeometry"},),
+         ("lecture seule ; aucune conformité normative",)),
+        (EvaluateHPointComfortCommand,
+         ("ergonomics", "hpoint", "comfort", "diagnostic"),
+         ({"command": "AUTO_EvaluateHPointComfort",
+           "params": {"tolerance_mm": 5.0, "near_tolerance_mm": 25.0}},),
+         ("repère relation interprété mais non certifié",
+          "point talon potentiellement heuristique",)),
+        (CreateErgoReferencePointCommand,
+         ("ergonomics", "vision", "reference"),
+         ({"command": "AUTO_CreateErgoReferencePoint",
+           "params": {"profile": "H50", "rg": 2, "kind": "Oeil"}},),
+         ("offset lu dans ergo_data ; DriverHPoint requis",)),
+        (PlaceH95HeadEnvelopeCommand,
+         ("ergonomics", "vision", "reference"),
+         ({"command": "AUTO_PlaceH95HeadEnvelope"},),
+         ("filaire H95 réel ; pas un volume réglementaire",)),
+        (CreateVisionLineCommand,
+         ("ergonomics", "vision"),
+         ({"command": "AUTO_CreateVisionLine",
+           "params": {"angle_down_deg": 0.0, "length_mm": 5000.0},
+           "targets": ["ErgoEye_H50_RG2"]},),
+         ("angle_down_deg est une entrée utilisateur, jamais une norme",)),
         (DescribeErgonomicsCommand, ("ergonomics", "diagnostic"),
          ({"command": "AUTO_DescribeErgonomics"},),
          ("lecture seule",)),
@@ -532,9 +821,11 @@ def register() -> None:
     ]
     for command_cls, tags, examples, risks in entries:
         if not command_registry.is_registered(command_cls.name):
+            targets_schema = ({"eye_point": "exactement un ErgoOffsetPoint de type Oeil"}
+                              if command_cls is CreateVisionLineCommand else {})
             command_registry.register_headless(
                 command_cls(), workbench=WORKBENCH, tags=tags,
-                examples=examples, risks=risks)
+                targets_schema=targets_schema, examples=examples, risks=risks)
 
 
 register()

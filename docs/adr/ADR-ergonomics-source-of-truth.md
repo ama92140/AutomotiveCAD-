@@ -39,6 +39,18 @@ listées dans le résultat (`missing_data`).
 - Géométrie stockée dans l'objet (`SourceShape`) → survit au save/reload
   sans le fichier source.
 
+## Géométries de référence (étape 9)
+
+- Les points œil et sommet de tête sont des offsets lus dans les fichiers
+  SYNTH et restent liés au même `DriverHPoint`.
+- L'enveloppe tête H95 est une géométrie filaire de référence, pas un volume
+  réglementaire.
+- La relation de confort peut être interrogée comme une courbe géométrique.
+  Son repère talon est une interprétation documentée non certifiée ; aucun
+  statut de distance n'est une conformité.
+- L'angle d'une ligne de vision est toujours une valeur utilisateur
+  explicite, jamais une constante anthropométrique cachée.
+
 ## Interdits
 
 - Présenter le point talon comme calibré.

@@ -40,3 +40,13 @@ serait fausse.
 & "<FreeCAD>\bin\FreeCADCmd.exe" -c "import Part; s=Part.Shape(); s.read(r'<path>.stp'); print(s.ShapeType, len(s.Vertexes), s.BoundBox)"
 ```
 ou `AUTO_AuditErgoData` via CommandAPI/AgentBridge.
+
+## Exploitation ajoutée à l'étape 9
+
+- `comfort_relation.py` sélectionne la courbe primaire par sa géométrie
+  (courbe non linéaire la plus longue du plan `Y=0`) et non par un numéro
+  d'arête figé ;
+- `vision.py` lit les douze offsets œil/sommet de tête et le filaire tête
+  H95 ;
+- les hypothèses de repère et les limites d'interprétation sont détaillées
+  dans `docs/ERGO_REFERENCE_GEOMETRY.md`.

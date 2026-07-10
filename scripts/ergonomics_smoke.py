@@ -4,7 +4,8 @@ r"""Smoke test ergonomie — via FreeCADCmd :
   & "<FreeCAD>\bin\FreeCADCmd.exe" <repo>\scripts\ergonomics_smoke.py
 
 Scénario complet : véhicule -> contexte -> ergonomie -> point H -> talon ->
-mannequins -> placement -> describe -> validate -> save/reload.
+mannequin -> relation de confort -> point œil -> ligne de vision -> enveloppe
+tête H95 -> describe -> validate -> save/reload.
 Sans mannequin valide, produit un résultat explicite (pas d'invention).
 """
 
@@ -49,30 +50,62 @@ def main():
           % (heel["point"], heel["method"], heel["is_heuristic"]))
     bridge.execute("AUTO_SyncDriverHeelPoint")
 
+    refs = json.loads(
+        bridge.execute("AUTO_DescribeErgoReferenceGeometry").message)
+    print("[2] références ergo : status=%s points=%d"
+          % (refs["status"], len(refs["reference_points"])))
+    comfort = json.loads(bridge.execute("AUTO_EvaluateHPointComfort").message)
+    print("[3] relation confort : status=%s distance=%s heel_heuristic=%s"
+          % (comfort["status"], comfort["distance_mm"],
+             comfort["heel_is_heuristic"]))
+
+    eye = bridge.execute(
+        "AUTO_CreateErgoReferencePoint",
+        params={"profile": "H50", "rg": 2, "kind": "Oeil"})
+    if not eye.ok:
+        raise RuntimeError(eye.message)
+    eye_name = eye.created_objects[0]
+    sight = bridge.execute(
+        "AUTO_CreateVisionLine",
+        params={"angle_down_deg": 0.0, "length_mm": 5000.0},
+        targets=[eye_name])
+    head = bridge.execute("AUTO_PlaceH95HeadEnvelope")
+    print("[4] vision : eye=%s line_ok=%s head_ok=%s"
+          % (eye_name, sight.ok, head.ok))
+
     mans = json.loads(bridge.execute("AUTO_ListMannequins").message)["mannequins"]
-    print("[2] mannequins disponibles : %d" % len(mans))
+    print("[5] mannequins disponibles : %d" % len(mans))
     if mans:
         rid = mans[0]["id"]
         placed = bridge.execute("AUTO_PlaceMannequin", params={"resource_id": rid})
-        print("[3] placement %s : ok=%s -> %s"
+        print("[6] placement %s : ok=%s -> %s"
               % (rid, placed.ok, placed.created_objects))
     else:
-        print("[3] aucun mannequin corps valide dans ergo_data (placement saute)")
+        print("[6] aucun mannequin corps valide dans ergo_data (placement saute)")
 
     desc = json.loads(bridge.execute("AUTO_DescribeErgonomics").message)
     val = json.loads(bridge.execute("AUTO_ValidateErgonomics").message)
-    print("[4] describe: hpoint_ref=%s heel_heuristic=%s mannequins=%d"
+    print("[7] describe: hpoint_ref=%s heel_heuristic=%s mannequins=%d"
           % (desc["reference_hpoint"], desc["heel_is_heuristic"],
              len(desc["mannequins"])))
-    print("[5] validate: status=%s missing=%s" % (val["status"], val["missing_data"]))
+    print("[8] validate: status=%s missing=%s" % (val["status"], val["missing_data"]))
 
     path = os.path.join(tempfile.gettempdir(), "ergo_smoke.FCStd")
     doc.saveAs(path)
     App.closeDocument(doc.Name)
     reopened = App.openDocument(path)
-    from features.vehicle_ergonomics import find_mannequin_instances
+    from features.vehicle_ergonomics import (
+        find_ergo_offset_points,
+        find_ergo_reference_shapes,
+        find_mannequin_instances,
+        find_vision_lines,
+    )
     n = len(find_mannequin_instances(reopened))
-    print("[6] reload OK : %d mannequin(s) persistant(s)" % n)
+    n_eye = len(find_ergo_offset_points(reopened))
+    n_line = len(find_vision_lines(reopened))
+    n_head = len(find_ergo_reference_shapes(reopened, "HeadEnvelope"))
+    print("[9] reload OK : mannequins=%d points=%d lignes=%d enveloppes=%d"
+          % (n, n_eye, n_line, n_head))
     App.closeDocument(reopened.Name)
 
     print("\nERGO_SMOKE_OK")

@@ -23,9 +23,13 @@ calibrée, ni affirmer une conformité normative non démontrée.
 
 - Aucune conformité SAE J1100 / réglementaire (le rapport
   `AUTO_ValidateErgonomics` porte un `disclaimer` explicite).
-- Aucune loi de confort appliquée (la « Relation confort Hx » est présente
-  dans ergo_data mais n'est pas encore exploitée comme contrainte).
-- Aucune vérification d'angles articulaires, de vision, d'accessibilité.
+- La « Relation confort Hx » peut être évaluée géométriquement (étape 9),
+  mais son repère reste une interprétation documentée non certifiée. Le
+  résultat est un diagnostic de distance, jamais une conformité normative ;
+  avec un talon heuristique il ne vaut pas calibration.
+- Les points œil et lignes de vision peuvent être construits, mais aucun
+  angle n'est validé comme normatif. Aucune vérification d'angles
+  articulaires ou d'accessibilité n'est encore réalisée.
 - Orientation du mannequin supposée alignée sur ISO 4130 (rotation nulle) ;
   ajustable via `MannequinInstance.CalibrationOffset` mais non calibrée.
 
