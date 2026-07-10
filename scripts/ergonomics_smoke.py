@@ -90,6 +90,17 @@ def main():
              len(desc["mannequins"])))
     print("[8] validate: status=%s missing=%s" % (val["status"], val["missing_data"]))
 
+    report_dir = os.path.join(tempfile.gettempdir(), "Automotive", "ReportsSmoke")
+    exported = json.loads(bridge.execute(
+        "AUTO_ExportErgonomicsReport",
+        params={"folder": report_dir, "basename": "ergo_smoke"}).message)
+    if not (os.path.isfile(exported["files"]["json"])
+            and os.path.isfile(exported["files"]["html"])):
+        raise RuntimeError("bundle rapport ergonomique absent")
+    print("[9] rapport : status=%s json=%s html=%s"
+          % (exported["report_status"], exported["files"]["json"],
+             exported["files"]["html"]))
+
     path = os.path.join(tempfile.gettempdir(), "ergo_smoke.FCStd")
     doc.saveAs(path)
     App.closeDocument(doc.Name)
@@ -104,7 +115,7 @@ def main():
     n_eye = len(find_ergo_offset_points(reopened))
     n_line = len(find_vision_lines(reopened))
     n_head = len(find_ergo_reference_shapes(reopened, "HeadEnvelope"))
-    print("[9] reload OK : mannequins=%d points=%d lignes=%d enveloppes=%d"
+    print("[10] reload OK : mannequins=%d points=%d lignes=%d enveloppes=%d"
           % (n, n_eye, n_line, n_head))
     App.closeDocument(reopened.Name)
 

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Commandes ergonomie headless (étapes 8 et 9), exposées à CommandAPI/AgentBridge.
+"""Commandes ergonomie headless (étapes 8 à 10), exposées à CommandAPI/AgentBridge.
 
 Sources de vérité (docs/adr/ADR-ergonomics-source-of-truth.md) :
 - point H : AutomotiveVehicle.HxX/HxY/HxZ prioritaire ;
@@ -623,6 +623,48 @@ class CreateVisionLineCommand(BaseCommand):
 
 
 # ---------------------------------------------------------------------------
+# Bilan et export traçable (étape 10)
+# ---------------------------------------------------------------------------
+
+class BuildErgonomicsReportCommand(_ReadOnlyCommand):
+    name = "AUTO_BuildErgonomicsReport"
+    description = ("Construit le bilan ergonomique JSON complet sans modifier "
+                   "le document — aucune conformité normative affirmée")
+
+    def summary(self, doc, params=None):
+        from ergonomics.reporting import build_ergonomics_report
+
+        return build_ergonomics_report(doc)
+
+
+class ExportErgonomicsReportCommand(_ReadOnlyCommand):
+    name = "AUTO_ExportErgonomicsReport"
+    description = ("Exporte le bilan ergonomique en JSON + HTML dans le dossier "
+                   "demandé ; aucune transaction document")
+    params_schema = {
+        "folder": {"type": "str", "default": ""},
+        "basename": {"type": "str", "default": ""},
+    }
+
+    def summary(self, doc, params=None):
+        from ergonomics.reporting import build_ergonomics_report, write_report_bundle
+
+        report = build_ergonomics_report(doc)
+        paths = write_report_bundle(
+            report, folder=params["folder"] or None,
+            basename=params["basename"] or None)
+        return {
+            "status": "EXPORTED",
+            "report_status": report["status"],
+            "normative_status": report["normative_status"],
+            "schema": report["schema"],
+            "schema_version": report["schema_version"],
+            "files": paths,
+            "disclaimer": report["disclaimer"],
+        }
+
+
+# ---------------------------------------------------------------------------
 # Description / validation (lecture seule)
 # ---------------------------------------------------------------------------
 
@@ -812,6 +854,16 @@ def register() -> None:
            "params": {"angle_down_deg": 0.0, "length_mm": 5000.0},
            "targets": ["ErgoEye_H50_RG2"]},),
          ("angle_down_deg est une entrée utilisateur, jamais une norme",)),
+        (BuildErgonomicsReportCommand,
+         ("ergonomics", "report", "diagnostic"),
+         ({"command": "AUTO_BuildErgonomicsReport"},),
+         ("lecture seule ; normative_status reste NOT_ASSESSED",)),
+        (ExportErgonomicsReportCommand,
+         ("ergonomics", "report", "export"),
+         ({"command": "AUTO_ExportErgonomicsReport",
+           "params": {"folder": "", "basename": ""}},),
+         ("écrit deux fichiers externes JSON/HTML ; ne modifie pas le document",
+          "aucun PDF sans moteur vérifié",)),
         (DescribeErgonomicsCommand, ("ergonomics", "diagnostic"),
          ({"command": "AUTO_DescribeErgonomics"},),
          ("lecture seule",)),

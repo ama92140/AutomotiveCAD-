@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Couche ergonomique automobile (étapes 8 et 9).
+"""Couche ergonomique automobile (étapes 8 à 10).
 
 Logique PURE, sans FreeCADGui (vérifié par test AST) :
 - ergo_paths       : localisation robuste du dossier ergo_data ;
@@ -11,6 +11,8 @@ Logique PURE, sans FreeCADGui (vérifié par test AST) :
                      avec hypothèse de repère explicitement non certifiée ;
 - vision           : offsets œil/sommet tête, enveloppe H95 et construction
                      de lignes de vision à angle utilisateur.
+- reporting        : bilan JSON-safe et export JSON/HTML, sans affirmation
+                     normative et sans donnée anthropométrique inventée.
 
 Règle absolue : aucune valeur anthropométrique inventée. Toute coordonnée
 indique sa source (propriété véhicule, fichier ergo_data, formule

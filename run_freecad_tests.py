@@ -109,6 +109,8 @@ def main(argv: list[str] | None = None) -> int:
         str(repo_root / 'tests' / 'test_vehicle_ergonomics.py'),
         # Géométries ergonomiques de référence (étape 9).
         str(repo_root / 'tests' / 'test_ergo_reference_geometry.py'),
+        # Bilan ergonomique JSON/HTML traçable (étape 10).
+        str(repo_root / 'tests' / 'test_ergonomics_reporting.py'),
     ]
     # Socle commun (étape 2) : tests automotive_core découverts par motif.
     test_targets.extend(

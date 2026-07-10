@@ -60,7 +60,7 @@ Aucun nom codé en dur.
 ```python
 from automotive_core.agent_bridge import AgentBridge
 bridge = AgentBridge(App.ActiveDocument, agent_name="ergo")
-bridge.list_tools()                     # 15 tools ergonomie après l'étape 9
+bridge.list_tools()                     # 17 tools ergonomie après l'étape 10
 bridge.execute("AUTO_CreateDriverErgonomics", params={"percentile": "H50"})
 bridge.execute("AUTO_SyncDriverHPoint", params={"direction": "auto"})
 bridge.execute("AUTO_SyncDriverHeelPoint")     # talon heuristique marqué
@@ -75,6 +75,14 @@ La relation de confort, les points œil/sommet tête, l’enveloppe tête H95 et
 les lignes de vision sont décrits dans
 [`ERGO_REFERENCE_GEOMETRY.md`](ERGO_REFERENCE_GEOMETRY.md). Ils réutilisent
 le même `DriverHPoint` et ne créent aucun troisième modèle de coordonnées.
+
+## Bilan étape 10
+
+`ergonomics/reporting.py` consolide les objets et diagnostics dans le schéma
+`automotive.ergonomics.report` puis peut produire un bundle JSON/HTML. Voir
+[`ERGONOMICS_REPORTING.md`](ERGONOMICS_REPORTING.md). Les commandes
+`AUTO_BuildErgonomicsReport` et `AUTO_ExportErgonomicsReport` ne modifient
+pas le document ni la pile undo.
 
 ## Extension future
 

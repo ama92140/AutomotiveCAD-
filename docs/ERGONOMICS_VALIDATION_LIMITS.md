@@ -46,5 +46,10 @@ calibrée, ni affirmer une conformité normative non démontrée.
 - `INVALID` : incohérence détectée (ex. point H véhicule ≠ référence) ;
 - `INCOMPLETE` : données insuffisantes pour toute vérification.
 
-Le rapport liste toujours `checks`, `missing_data`, `warnings`,
+Le rapport de validation liste toujours `checks`, `missing_data`, `warnings`,
 `tolerances` et un `disclaimer`.
+
+Le bilan consolidé de l'étape 10 (`automotive.ergonomics.report`) conserve
+en plus `normative_status=NOT_ASSESSED`. Les angles articulaires et volumes
+alloués restent `NOT_AVAILABLE` tant qu'aucune donnée vérifiable ne les
+définit dans le dépôt.
