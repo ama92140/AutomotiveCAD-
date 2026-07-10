@@ -64,6 +64,19 @@ def validate_shape(shape: Any, expected_types: tuple[str, ...] = (), require_vol
     return status
 
 
+def collect_validation_metrics(shape: Any, expected_types: tuple[str, ...] = (), require_volume: bool = False) -> dict[str, Any]:
+    """Métriques de validation avec drapeau global ``is_valid``.
+
+    API attendue par tests/test_advancedsurface_freecadcmd.py (CAO-AS-0001) —
+    restaurée après une dérive : c'est validate_shape() plus le booléen agrégé.
+    """
+    status = validate_shape(shape, expected_types=expected_types, require_volume=require_volume)
+    status["is_valid"] = bool(
+        status["non_null_shape"] and status["expected_type"] and status["valid_brep"]
+    )
+    return status
+
+
 def finalize_result(shape: Any, expected_types: tuple[str, ...], warnings: list[str] | None = None, errors: list[str] | None = None, require_volume: bool = False) -> OperationResult:
     warnings = list(warnings or [])
     errors = list(errors or [])

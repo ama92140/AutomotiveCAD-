@@ -92,27 +92,48 @@ def freecad_testbed(monkeypatch):
     yield app, gui, console
 
 
+_WORKBENCH_MODULE_PREFIXES = (
+    "Automotive",
+    "AdvancedSurface",
+    "ColumnAI",
+    "optimizer",
+    "fem_analysis",
+    "commands",
+    "features",
+    "viewproviders",
+    "ui",
+    "ai",
+    "core",
+    "TaskPanel",
+)
+
+
+def _is_workbench_module(name: str) -> bool:
+    return name.startswith(_WORKBENCH_MODULE_PREFIXES)
+
+
+def _purge_workbench_modules() -> None:
+    for name in list(sys.modules):
+        if _is_workbench_module(name):
+            sys.modules.pop(name, None)
+
+
 @pytest.fixture()
 def fresh_import_state():
+    # Purge AVANT le test : des modules workbench peuvent déjà être dans
+    # sys.modules, liés au VRAI FreeCADGui — soit importés au démarrage de
+    # FreeCADCmd (workbenches installés dans Mod/), soit importés pendant la
+    # COLLECTE pytest (imports au niveau module de
+    # tests/test_advancedsurface_freecadcmd.py). Sans cette purge, les tests
+    # à fakes réutilisent ces modules empoisonnés et n'enregistrent rien
+    # dans le FakeGui.
+    _purge_workbench_modules()
     loaded_before = set(sys.modules)
     yield
     for name in list(imported_workbench_modules):
         sys.modules.pop(name, None)
     for name in list(sys.modules):
-        if name not in loaded_before and (
-            name.startswith("Automotive")
-            or name.startswith("AdvancedSurface")
-            or name.startswith("ColumnAI")
-            or name.startswith("optimizer")
-            or name.startswith("fem_analysis")
-            or name.startswith("commands")
-            or name.startswith("features")
-            or name.startswith("viewproviders")
-            or name.startswith("ui")
-            or name.startswith("ai")
-            or name.startswith("core")
-            or name.startswith("TaskPanel")
-        ):
+        if name not in loaded_before and _is_workbench_module(name):
             sys.modules.pop(name, None)
     imported_workbench_modules.clear()
 

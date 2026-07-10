@@ -36,6 +36,15 @@ from advanced_surface_core.validation import collect_validation_metrics
 
 pytestmark = pytest.mark.freecad
 
+# Sous FreeCADCmd, FreeCADGui s'importe mais est un stub sans addCommand ni
+# Control : la capacité GUI se détecte sur l'API, pas sur l'import. La
+# variable d'environnement du runner reste un override explicite.
+_GUI_CAPABLE = Gui is not None and hasattr(Gui, 'addCommand')
+_SKIP_GUI = (
+    not _GUI_CAPABLE
+    or os.environ.get('ADVANCEDSURFACE_FREECADGUI_AVAILABLE') == '0'
+)
+
 
 def _fresh_doc() -> object:
     name = f'AdvancedSurface_{uuid.uuid4().hex[:8]}'
@@ -129,7 +138,9 @@ def _configure_all_features(doc):
     offset = make_offset_surface_object(doc)
     blend = make_blend_surface_object(doc)
 
-    loft.Sections = [(refs['lower'], []), (refs['upper'], [])]
+    # Lien "objet entier" : FreeCAD 1.1 exige ('',) — (obj, []) est
+    # silencieusement ignoré à l'assignation d'une PropertyLinkSubList.
+    loft.Sections = [(refs['lower'], ['']), (refs['upper'], [''])]
     loft.Solid = False
 
     sweep.Guide1 = (refs['spine'], ['Edge1'])
@@ -142,7 +153,11 @@ def _configure_all_features(doc):
     if hasattr(fill, 'BoundaryFaces'):
         fill.BoundaryFaces = []
     if hasattr(fill, 'BoundaryOrder'):
-        fill.BoundaryOrder = [0, 1, 2, 3]
+        # Ordres de continuité par bord : 0=C0, 1=G1, 2=G2. Les ordres >= 1
+        # exigent une face support dans BoundaryFaces ; sans support, un
+        # ordre non nul rend le recompute de Surface::Filling Invalid
+        # (et 3 n'est pas un ordre valide).
+        fill.BoundaryOrder = [0, 0, 0, 0]
 
     through_curves.NSections = [(obj, 'Edge1') for obj in refs['tc_sections']]
 
@@ -184,7 +199,9 @@ def _assert_valid_shape(obj):
 
 def test_workbench_loads_and_registers_commands_once(monkeypatch):
     recorded = []
-    monkeypatch.setattr(commands.Gui, 'addCommand', lambda name, command: recorded.append(name))
+    # raising=False : le FreeCADGui headless de FreeCADCmd n'a pas addCommand.
+    monkeypatch.setattr(commands.Gui, 'addCommand',
+                        lambda name, command: recorded.append(name), raising=False)
     commands._REGISTERED = False
     commands.register_commands()
     commands.register_commands()
@@ -238,7 +255,7 @@ def test_recompute_does_not_duplicate_objects(doc):
     assert len(after) == len(set(after))
 
 
-@pytest.mark.skipif(Gui is None or os.environ.get('ADVANCEDSURFACE_FREECADGUI_AVAILABLE') == '0', reason='FreeCADGui unavailable in this runtime')
+@pytest.mark.skipif(_SKIP_GUI, reason='FreeCADGui sans API de commandes dans ce runtime (mode console)')
 def test_cancel_task_panel_leaves_no_residual_object(doc, monkeypatch):
     captured = {}
     monkeypatch.setattr(commands.Gui.Control, 'showDialog', lambda panel: captured.setdefault('panel', panel))
@@ -250,7 +267,7 @@ def test_cancel_task_panel_leaves_no_residual_object(doc, monkeypatch):
     assert doc.getObject(obj_name) is None
 
 
-@pytest.mark.skipif(Gui is None or os.environ.get('ADVANCEDSURFACE_FREECADGUI_AVAILABLE') == '0', reason='FreeCADGui unavailable in this runtime')
+@pytest.mark.skipif(_SKIP_GUI, reason='FreeCADGui sans API de commandes dans ce runtime (mode console)')
 def test_command_transaction_supports_undo_redo(doc, monkeypatch):
     refs = _make_reference_geometry(doc)
     captured = {}

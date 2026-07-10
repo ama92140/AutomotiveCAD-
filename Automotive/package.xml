@@ -12,6 +12,13 @@
       <classname>AutomotiveWorkbench</classname>
       <subdirectory>./</subdirectory>
     </workbench>
+    <!-- Second workbench enregistré par le même InitGui.py : déclaré ici
+         pour que le gestionnaire d'addons et l'activation/désactivation
+         des workbenches le connaissent. -->
+    <workbench>
+      <classname>ArchLateraleWorkbench</classname>
+      <subdirectory>./</subdirectory>
+    </workbench>
   </content>
   <freecadmin>0.21.0</freecadmin>
 </package>

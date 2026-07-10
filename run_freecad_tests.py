@@ -17,6 +17,9 @@ def _running_under_freecad() -> bool:
 
 
 def _ensure_repo_on_path(repo_root: Path) -> None:
+    # Le site-packages de FreeCAD peut contenir des paquets tiers (Jupyter...)
+    # dont les plugins pytest s'auto-chargent et cassent la collecte.
+    os.environ.setdefault('PYTEST_DISABLE_PLUGIN_AUTOLOAD', '1')
     repo_root_str = str(repo_root)
     if repo_root_str not in sys.path:
         sys.path.insert(0, repo_root_str)
@@ -46,8 +49,13 @@ def _import_required_modules():
     gui_available = False
     gui_error = None
     try:
-        import FreeCADGui  # noqa: F401
-        gui_available = True
+        import FreeCADGui
+        # Sous FreeCADCmd, FreeCADGui s'importe mais est un stub sans
+        # addCommand/Control : ne déclarer la GUI disponible que si l'API
+        # de commandes existe réellement.
+        gui_available = hasattr(FreeCADGui, 'addCommand')
+        if not gui_available:
+            gui_error = 'FreeCADGui importé mais sans addCommand (mode console)'
     except Exception as exc:
         gui_error = str(exc)
 
@@ -112,5 +120,33 @@ def main(argv: list[str] | None = None) -> int:
     return exit_code
 
 
-if __name__ == '__main__':
-    raise SystemExit(main())
+def _script_cli_args() -> list[str] | None:
+    """Arguments CLI si ce fichier est exécuté directement, sinon None.
+
+    PIÈGE FreeCAD : FreeCADCmd exécute les scripts avec ``__name__`` égal au
+    nom du fichier (jamais ``"__main__"``) — l'ancien garde ``__main__`` ne se
+    déclenchait donc JAMAIS sous FreeCADCmd : exit 0 sans lancer un seul test.
+    FreeCADCmd passe en revanche le chemin du script dans sys.argv ; on
+    détecte l'exécution directe par là, sans déclencher main() sur un simple
+    ``import run_freecad_tests``.
+    """
+    if __name__ == '__main__':
+        return sys.argv[1:]
+    try:
+        this_file = Path(__file__).resolve()
+    except Exception:
+        return None
+    for index, arg in enumerate(sys.argv):
+        if not arg.endswith('.py'):
+            continue
+        try:
+            if Path(arg).resolve() == this_file:
+                return sys.argv[index + 1:]
+        except Exception:
+            continue
+    return None
+
+
+_cli_args = _script_cli_args()
+if _cli_args is not None:
+    raise SystemExit(main(_cli_args))

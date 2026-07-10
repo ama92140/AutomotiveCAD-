@@ -301,7 +301,8 @@ def make_blend_surface_object(doc, name="BlendSurface"):
     ensure_result_properties(obj)
 
     BlendSurfaceProxy(obj)
-    ViewProviderBlendSurface(obj.ViewObject)
+    if obj.ViewObject is not None:  # headless (FreeCADCmd) : pas de ViewProvider
+        ViewProviderBlendSurface(obj.ViewObject)
 
     try:
         obj.ViewObject.ShapeColor  = (1.0, 0.75, 0.5)

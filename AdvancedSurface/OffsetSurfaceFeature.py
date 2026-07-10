@@ -209,7 +209,8 @@ def make_offset_surface_object(doc, name="OffsetSurface"):
     ensure_result_properties(obj)
 
     OffsetSurfaceProxy(obj)
-    ViewProviderOffsetSurface(obj.ViewObject)
+    if obj.ViewObject is not None:  # headless (FreeCADCmd) : pas de ViewProvider
+        ViewProviderOffsetSurface(obj.ViewObject)
 
     try:
         obj.ViewObject.ShapeColor  = (0.5, 0.8, 1.0)

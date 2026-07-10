@@ -1072,7 +1072,8 @@ def make_sweep_object(doc, name="AdvancedSweep"):
     ensure_result_properties(obj)
 
     SweepProxy(obj)
-    ViewProviderSweep(obj.ViewObject)
+    if obj.ViewObject is not None:  # headless (FreeCADCmd) : pas de ViewProvider
+        ViewProviderSweep(obj.ViewObject)
 
     try:
         obj.ViewObject.ShapeColor = (0.6, 0.9, 0.75)

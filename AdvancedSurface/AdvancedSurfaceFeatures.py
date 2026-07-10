@@ -37,7 +37,11 @@ def _shape_from_linksub(link_or_sub):
 
     if isinstance(link_or_sub, (tuple, list)) and len(link_or_sub) >= 1 and hasattr(link_or_sub[0], "Shape"):
         obj = link_or_sub[0]
-        names = list(link_or_sub[1]) if len(link_or_sub) > 1 and link_or_sub[1] else []
+        # Filtre les subnames vides : FreeCAD 1.1 stocke un lien "objet
+        # entier" sous la forme (obj, ('',)) — un (obj, []) est silencieusement
+        # ignoré à l'assignation d'une PropertyLinkSubList.
+        raw_names = link_or_sub[1] if len(link_or_sub) > 1 and link_or_sub[1] else []
+        names = [name for name in raw_names if name]
         shape = _shape_from_object(obj)
 
         if not names:
@@ -203,7 +207,8 @@ def make_loft_object(doc, name="AdvancedLoft"):
     ensure_result_properties(obj)
 
     LoftProxy(obj)
-    ViewProviderLoft(obj.ViewObject)
+    if obj.ViewObject is not None:  # headless (FreeCADCmd) : pas de ViewProvider
+        ViewProviderLoft(obj.ViewObject)
 
     try:
         obj.ViewObject.ShapeColor = (0.7, 0.85, 1.0)

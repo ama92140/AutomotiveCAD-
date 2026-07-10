@@ -85,7 +85,9 @@ class TaskPanelLoft:
             if not getattr(s, "Object", None):
                 continue
             names = list(getattr(s, "SubElementNames", []) or [])
-            out.append((s.Object, names))
+            # Objet entier sélectionné (arbre) : FreeCAD 1.1 exige ('',)
+            # dans une PropertyLinkSubList — (obj, []) serait perdu en silence.
+            out.append((s.Object, names or [""]))
         return out
 
     def _load_from_object(self):
