@@ -92,6 +92,9 @@ def main(argv: list[str] | None = None) -> int:
         str(repo_root / 'tests' / 'test_workbench_bootstrap.py'),
         str(repo_root / 'tests' / 'test_workbench_imports.py'),
         str(repo_root / 'tests' / 'test_advancedsurface_freecadcmd.py'),
+        # Historiquement absent de la liste (5 tests) : le runner et un
+        # `pytest tests/` complet donnaient des totaux différents (72 vs 77).
+        str(repo_root / 'tests' / 'test_advancedsurface_stabilization.py'),
     ]
     # Socle commun (étape 2) : tests automotive_core découverts par motif.
     test_targets.extend(
