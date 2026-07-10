@@ -105,6 +105,8 @@ def main(argv: list[str] | None = None) -> int:
         str(repo_root / 'tests' / 'test_vehicle_architecture.py'),
         # Convergence AutomotiveVehicle ↔ VehicleContext (étape 7).
         str(repo_root / 'tests' / 'test_vehicle_convergence.py'),
+        # Ergonomie calibrée depuis ergo_data (étape 8).
+        str(repo_root / 'tests' / 'test_vehicle_ergonomics.py'),
     ]
     # Socle commun (étape 2) : tests automotive_core découverts par motif.
     test_targets.extend(

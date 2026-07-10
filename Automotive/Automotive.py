@@ -55,6 +55,7 @@ def registerTypes():
     from features import obj_construction_line   # noqa: F401
     from features import obj_vehicle_context     # noqa: F401
     from features import obj_vehicle_references  # noqa: F401
+    from features import vehicle_ergonomics       # noqa: F401
     import viewproviders  # noqa: F401  — force l'enregistrement des VP
     FreeCAD.Console.PrintLog("[Automotive] Python types registered\n")
 

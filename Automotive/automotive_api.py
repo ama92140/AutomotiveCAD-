@@ -183,3 +183,5 @@ register()
 # Vehicle Architecture Tools MVP (étape 6) — enregistrement à l'import.
 if _CORE_OK:
     import vehicle_architecture_api  # noqa: F401, E402
+    # Ergonomie calibrée (étape 8).
+    import vehicle_ergonomics_api  # noqa: F401, E402
