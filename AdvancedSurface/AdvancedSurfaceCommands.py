@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-2.1-or-later
+﻿# SPDX-License-Identifier: LGPL-2.1-or-later
 # -*- coding: utf-8 -*-
 
 import os
@@ -49,9 +49,10 @@ class _BaseCommand:
 
 
 def _report_command_failure(command_name, exc):
-    """Migration pilote étape 2 : route l'échec via ErrorManager quand le
-    socle automotive_core est présent (console + buffer d'événements,
-    exploitable par le futur dock Erreurs), sinon comportement historique."""
+    """Chemin d'erreur unique des commandes AdvancedSurface (étape 3) :
+    route l'échec via ErrorManager quand le socle automotive_core est
+    présent (console + buffer d'événements, exploitable par le futur dock
+    Erreurs), sinon comportement historique (traceback console)."""
     try:
         from automotive_core import errors as core_errors
     except ImportError:
@@ -93,10 +94,8 @@ class CmdAdvancedLoft(_BaseCommand):
 
         try:
             _create_with_panel(doc, "AdvancedSurface Loft", make_loft_object, TaskPanelLoft)
-        except Exception:
-            App.Console.PrintError(
-                "[AdvancedSurface] CmdAdvancedLoft:\n" + traceback.format_exc() + "\n"
-            )
+        except Exception as exc:
+            _report_command_failure("CmdAdvancedLoft", exc)
 
 
 class CmdAdvancedSweep(_BaseCommand):
@@ -115,10 +114,8 @@ class CmdAdvancedSweep(_BaseCommand):
 
         try:
             _create_with_panel(doc, "AdvancedSurface Sweep", make_sweep_object, TaskPanelSweep)
-        except Exception:
-            App.Console.PrintError(
-                "[AdvancedSurface] CmdAdvancedSweep:\n" + traceback.format_exc() + "\n"
-            )
+        except Exception as exc:
+            _report_command_failure("CmdAdvancedSweep", exc)
 
 
 class CmdAdvancedFill(_BaseCommand):
@@ -137,10 +134,8 @@ class CmdAdvancedFill(_BaseCommand):
 
         try:
             _create_with_panel(doc, "AdvancedSurface Fill", make_fill_object, TaskPanelFill)
-        except Exception:
-            App.Console.PrintError(
-                "[AdvancedSurface] CmdAdvancedFill:\n" + traceback.format_exc() + "\n"
-            )
+        except Exception as exc:
+            _report_command_failure("CmdAdvancedFill", exc)
 
 
 class CmdAdvancedThroughCurves(_BaseCommand):
@@ -167,12 +162,8 @@ class CmdAdvancedThroughCurves(_BaseCommand):
                 make_through_curves_object,
                 TaskPanelThroughCurves,
             )
-        except Exception:
-            App.Console.PrintError(
-                "[AdvancedSurface] CmdAdvancedThroughCurves:\n"
-                + traceback.format_exc()
-                + "\n"
-            )
+        except Exception as exc:
+            _report_command_failure("CmdAdvancedThroughCurves", exc)
 
 
 class CmdOffsetSurface(_BaseCommand):
@@ -224,10 +215,8 @@ class CmdBlendSurface(_BaseCommand):
                 make_blend_surface_object,
                 TaskPanelBlendSurface,
             )
-        except Exception:
-            App.Console.PrintError(
-                "[AdvancedSurface] CmdBlendSurface:\n" + traceback.format_exc() + "\n"
-            )
+        except Exception as exc:
+            _report_command_failure("CmdBlendSurface", exc)
 
 
 class CmdConstructionPoint(_BaseCommand):
@@ -252,10 +241,8 @@ class CmdConstructionPoint(_BaseCommand):
         try:
             from TaskPanelConstructionPoint import open_dialog
             open_dialog()
-        except Exception:
-            App.Console.PrintError(
-                "[AdvancedSurface] CmdConstructionPoint:\n" + traceback.format_exc() + "\n"
-            )
+        except Exception as exc:
+            _report_command_failure("CmdConstructionPoint", exc)
 
 
 class CmdConstructionLine(_BaseCommand):
@@ -282,10 +269,8 @@ class CmdConstructionLine(_BaseCommand):
         try:
             from TaskPanelConstructionLine import open_dialog
             open_dialog()
-        except Exception:
-            App.Console.PrintError(
-                "[AdvancedSurface] CmdConstructionLine:\n" + traceback.format_exc() + "\n"
-            )
+        except Exception as exc:
+            _report_command_failure("CmdConstructionLine", exc)
 
 
 _REGISTERED = False

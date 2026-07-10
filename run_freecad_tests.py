@@ -95,6 +95,8 @@ def main(argv: list[str] | None = None) -> int:
         # Historiquement absent de la liste (5 tests) : le runner et un
         # `pytest tests/` complet donnaient des totaux différents (72 vs 77).
         str(repo_root / 'tests' / 'test_advancedsurface_stabilization.py'),
+        # Durcissement AdvancedSurface (étape 3).
+        str(repo_root / 'tests' / 'test_advancedsurface_hardening.py'),
     ]
     # Socle commun (étape 2) : tests automotive_core découverts par motif.
     test_targets.extend(

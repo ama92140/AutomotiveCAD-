@@ -80,6 +80,10 @@ def edges_from_selection_entry(sel_obj, sub_names):
     shape = sel_obj.Shape
     result = []
 
+    # Filtre les subnames vides : (obj, ('',)) = « objet entier » sous
+    # FreeCAD 1.1 → doit suivre la branche d'expansion de toutes les edges.
+    sub_names = [sn for sn in (sub_names or []) if sn]
+
     if not sub_names:
         for i in range(len(shape.Edges)):
             result.append((sel_obj, f"Edge{i + 1}"))

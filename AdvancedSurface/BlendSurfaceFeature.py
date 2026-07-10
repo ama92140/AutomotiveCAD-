@@ -142,13 +142,21 @@ def _execute_blend(obj):
     if cont1 == "G1" and supp1_ref and not (isinstance(supp1_ref, (tuple, list)) and not supp1_ref[0]):
         try:
             supp1 = _shape_from_linksub(supp1_ref)
-        except Exception:
-            pass
+        except Exception as exc:
+            # Support optionnel : la continuité dégrade en G0, mais
+            # l'utilisateur doit le savoir (pas d'échec silencieux).
+            App.Console.PrintWarning(
+                f"[AdvancedSurface] Blend : Support1 illisible ({exc}) — "
+                "tangence côté Curve1 ignorée (G0).\n"
+            )
     if cont2 == "G1" and supp2_ref and not (isinstance(supp2_ref, (tuple, list)) and not supp2_ref[0]):
         try:
             supp2 = _shape_from_linksub(supp2_ref)
-        except Exception:
-            pass
+        except Exception as exc:
+            App.Console.PrintWarning(
+                f"[AdvancedSurface] Blend : Support2 illisible ({exc}) — "
+                "tangence côté Curve2 ignorée (G0).\n"
+            )
 
     try:
         pts1, tans1 = _sample_wire_with_tangents(w1, n)

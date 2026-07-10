@@ -86,6 +86,10 @@ def _wire_from_linksub(linksub):
     if isinstance(linksub, (tuple, list)) and len(linksub) >= 1 and hasattr(linksub[0], "Shape"):
         obj, subs = linksub[0], linksub[1]
         names = [subs] if isinstance(subs, str) else list(subs or [])
+        # Filtre les subnames vides : une sélection « objet entier » est
+        # stockée (obj, ['']) par PropertyLinkSub sous FreeCAD 1.1 —
+        # sans filtre, getElement('') fait échouer Sweep/Blend.
+        names = [n for n in names if n]
         shape = obj.Shape
         if not names:
             return _first_wire(shape)
