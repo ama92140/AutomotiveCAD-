@@ -22,18 +22,24 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Vérification du bundle échouée" }
     & python (Join-Path $RepoRoot "scripts\windows_release.py") $Bundle $Install --clean
     if ($LASTEXITCODE -ne 0) { throw "Préparation de la copie isolée échouée" }
-    $OldAppData=$env:APPDATA;$OldMod=$env:AUTOMOTIVE_INSTALLED_MOD
+    $OldAppData=$env:APPDATA;$OldMod=$env:AUTOMOTIVE_INSTALLED_MOD;$OldStamp=$env:AUTOMOTIVE_SMOKE_STAMP
     try {
         $env:APPDATA=$WorkRoot
         $env:AUTOMOTIVE_INSTALLED_MOD=(Join-Path $Install "Mod")
+        $SmokeStamp=Join-Path $WorkRoot "installed-copy-smoke.ok"
+        if (Test-Path $SmokeStamp) { Remove-Item -Force $SmokeStamp }
+        $env:AUTOMOTIVE_SMOKE_STAMP=$SmokeStamp
         $SmokeOutput = & $FreeCADCmd (Join-Path $RepoRoot "scripts\installed_copy_smoke.py") 2>&1
         $SmokeExitCode = $LASTEXITCODE
         $SmokeOutput | ForEach-Object { Write-Host $_ }
         if ($SmokeExitCode -ne 0) { throw "Smoke de la copie installée échoué (code $SmokeExitCode)" }
-        if (($SmokeOutput -join "`n") -notmatch "WINDOWS_INSTALLED_COPY_SMOKE_OK") {
-            throw "Smoke de la copie installée sans marqueur de succès"
+        if (-not (Test-Path $SmokeStamp -PathType Leaf)) {
+            throw "Smoke de la copie installée sans fichier témoin"
         }
-    } finally {$env:APPDATA=$OldAppData;$env:AUTOMOTIVE_INSTALLED_MOD=$OldMod}
+        if ((Get-Content $SmokeStamp -Raw).Trim() -ne "WINDOWS_INSTALLED_COPY_SMOKE_OK") {
+            throw "Fichier témoin du smoke invalide"
+        }
+    } finally {$env:APPDATA=$OldAppData;$env:AUTOMOTIVE_INSTALLED_MOD=$OldMod;$env:AUTOMOTIVE_SMOKE_STAMP=$OldStamp}
     Write-Host "WINDOWS_RELEASE_VALIDATION_OK"
 } finally {
     if (-not $Keep -and (Test-Path $WorkRoot)) { Remove-Item -Recurse -Force $WorkRoot }

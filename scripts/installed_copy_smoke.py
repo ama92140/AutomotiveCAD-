@@ -36,6 +36,9 @@ def main():
         if not required.issubset(tools):raise RuntimeError("Commandes absentes : %s"%sorted(required-tools))
         result=CommandAPI(doc).run_command("AUTO_CreateConstructionPoint",{"x":1,"y":2,"z":3})
         if not result.ok:raise RuntimeError(result.message)
+        stamp=os.environ.get("AUTOMOTIVE_SMOKE_STAMP","")
+        if stamp:
+            Path(stamp).write_text("WINDOWS_INSTALLED_COPY_SMOKE_OK\n",encoding="utf-8")
         print("components=Automotive,AutomotiveCore,AdvancedSurface")
         print("installed_mod=%s"%mod)
         print("WINDOWS_INSTALLED_COPY_SMOKE_OK");return 0
@@ -45,6 +48,6 @@ def _inside(entry,root):
         path=Path(entry or ".").resolve()
         return path==root or root in path.parents
     except Exception:return False
-# FreeCADCmd peut exécuter un fichier sans __main__ et sans conserver son
-# chemin dans sys.argv. Ce module est un smoke dédié, jamais une bibliothèque.
-raise SystemExit(main())
+# FreeCADCmd intercepte SystemExit et peut perdre la sortie Python. Ce module
+# est un smoke dédié, jamais une bibliothèque : appel direct, comme release_smoke.
+main()
