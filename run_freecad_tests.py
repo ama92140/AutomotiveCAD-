@@ -111,6 +111,8 @@ def main(argv: list[str] | None = None) -> int:
         str(repo_root / 'tests' / 'test_ergo_reference_geometry.py'),
         # Bilan ergonomique JSON/HTML traçable (étape 10).
         str(repo_root / 'tests' / 'test_ergonomics_reporting.py'),
+        # Runtime sécurisé des agents pilotes (étape 11).
+        str(repo_root / 'tests' / 'test_safe_agent_runtime.py'),
     ]
     # Socle commun (étape 2) : tests automotive_core découverts par motif.
     test_targets.extend(

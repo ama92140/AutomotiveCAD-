@@ -1,13 +1,14 @@
 # AgentBridge — couche d'accès des agents IA à FreeCAD
 
-Mise à jour : 2026-07-10 (étape 5). Aucun LLM n'est branché : ce document
-décrit le POINT D'ANCRAGE que les futurs agents utiliseront.
+Mise à jour : 2026-07-10 (étape 11). Deux agents pilotes déterministes sont
+branchés par `SafeAgentRuntime`. Aucun fournisseur LLM externe n'est connecté.
 
 ## Pourquoi cette architecture
 
 ```
-Agent IA futur (DeepSeek/Claude/GPT — étape 6+)
-  → AgentBridge          (plan, dry-run, execute, journal)
+Agent pilote pur (Diagnostic / Ergonomie)
+  → SafeAgentRuntime     (liste blanche, empreinte, confirmation humaine)
+    → AgentBridge        (plan, dry-run, execute, journal)
     → CommandAPI         (validation, refus GUI-only, RunReport)
       → command_registry (specs : workbench, schémas, gui_only/headless)
         → adaptateurs    (advanced_surface_api.py, automotive_api.py)
@@ -93,7 +94,7 @@ bridge.export_journal("session.jsonl")
  "undo_stack": ["Créer point de construction"]}
 ```
 
-## Brancher AutomotiveDeepSeekAgents plus tard (étape 6+)
+## Brancher un fournisseur LLM plus tard
 
 1. L'agent construit ses tools LLM depuis `bridge.list_tools()` (déjà
    JSON-sérialisable) ; 1 tool = 1 commande headless.
@@ -106,16 +107,15 @@ bridge.export_journal("session.jsonl")
    le code agent ; pas d'exécution silencieuse (dry-run d'abord) ; pas de
    commande GUI-only.
 
-## Limites actuelles (MVP)
+## Limites actuelles
 
-- 7 commandes headless exposées (5 AdvancedSurface + 2 Automotive) —
-  extension progressive prévue (ThroughCurves, lignes de construction…).
+- Les agents pilotes utilisent une liste blanche ergonomique volontairement
+  plus petite que l'inventaire complet des commandes headless.
 - `would_create` = prédiction déclarative (noms probables), pas une
   simulation géométrique : un dry-run OK peut encore échouer à
   l'exécution sur une géométrie pathologique (l'échec est alors abort +
   journalisé).
-- `would_modify` toujours vide (aucune commande de modification exposée).
 - Journal en mémoire process (export JSONL manuel) — pas de persistance
   automatique.
-- Pas de serveur, pas de multi-process : l'agent devra tourner DANS le
-  process FreeCAD (console Python / FreeCADCmd) à l'étape 6.
+- Pas de serveur ni de fournisseur LLM : le runtime déterministe tourne dans
+  le process FreeCAD. Voir `docs/SAFE_AGENT_RUNTIME.md`.

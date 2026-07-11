@@ -29,10 +29,10 @@ if _AUTOMOTIVE_ROOT not in sys.path:
     sys.path.insert(0, _AUTOMOTIVE_ROOT)
 
 from ai import cdc_store, vehicle_prompt_library
-from services import ai_service
+from services import agent_runtime_service, ai_service
 
 _DOCK_OBJECT_NAME = "AutomotiveAIDomainDock"
-_DOMAINS = ["Ergonomie", "Architecture", "Design", "Simulation", "BIW", "Ouvrants"]
+_DOMAINS = ["Ergonomie", "Diagnostic", "Architecture", "Design", "Simulation", "BIW", "Ouvrants"]
 
 
 def _main_window():
@@ -195,6 +195,7 @@ class AIDomainDock(QtWidgets.QDockWidget):
         self.setAllowedAreas(QtCore.Qt.RightDockWidgetArea | QtCore.Qt.LeftDockWidgetArea)
         self.setMinimumWidth(560)
         self.active_domain = "Ergonomie"
+        self._pending_plan = None
         self.quick_prompts = vehicle_prompt_library.prompt_examples()
         self._build_ui()
 
@@ -245,12 +246,18 @@ class AIDomainDock(QtWidgets.QDockWidget):
 
         self.arch_panel = ArchitecturePanel(self.apply_domain_data)
         self.ergo_panel = ErgonomiePanel(self.apply_domain_data)
+        self.diagnostic_panel = PlaceholderPanel("Diagnostic", self.apply_domain_data)
+        self.diagnostic_panel.info.setText(
+            "Diagnostic — lecture seule via AgentBridge (utilisez la zone IA)")
+        self.diagnostic_panel.brief.hide()
+        self.diagnostic_panel.apply_btn.hide()
         self.design_panel = PlaceholderPanel("Design", self.apply_domain_data)
         self.sim_panel = PlaceholderPanel("Simulation", self.apply_domain_data)
         self.biw_panel = PlaceholderPanel("BIW", self.apply_domain_data)
         self.ouvrants_panel = PlaceholderPanel("Ouvrants", self.apply_domain_data)
         self._panels = {
             "Ergonomie": self.ergo_panel,
+            "Diagnostic": self.diagnostic_panel,
             "Architecture": self.arch_panel,
             "Design": self.design_panel,
             "Simulation": self.sim_panel,
@@ -314,6 +321,17 @@ class AIDomainDock(QtWidgets.QDockWidget):
         prompt_buttons.addWidget(self.clear_history_btn)
         prompt_buttons.addStretch(1)
         bottom_layout.addLayout(prompt_buttons)
+
+        confirmation_row = QtWidgets.QHBoxLayout()
+        self.confirm_plan_btn = QtWidgets.QPushButton("Confirmer et exécuter")
+        self.confirm_plan_btn.clicked.connect(self.confirm_pending_plan)
+        self.reject_plan_btn = QtWidgets.QPushButton("Rejeter le plan")
+        self.reject_plan_btn.clicked.connect(self.reject_pending_plan)
+        confirmation_row.addWidget(self.confirm_plan_btn)
+        confirmation_row.addWidget(self.reject_plan_btn)
+        confirmation_row.addStretch(1)
+        bottom_layout.addLayout(confirmation_row)
+        self._set_confirmation_visible(False)
 
         history_label = QtWidgets.QLabel("Réponse / historique IA")
         history_label.setStyleSheet("font-weight:600;")
@@ -403,6 +421,19 @@ class AIDomainDock(QtWidgets.QDockWidget):
         self.prompt.clear()
 
         vehicle = self._vehicle()
+        if self.active_domain in ("Ergonomie", "Diagnostic"):
+            result = agent_runtime_service.propose(
+                self.active_domain, text, FreeCAD.ActiveDocument)
+            if not result.get("ok"):
+                self.append_output("[Plan refusé] %s" % result.get("error", "Erreur inconnue"))
+                self._pending_plan = None
+                self._set_confirmation_visible(False)
+                return
+            self._pending_plan = result["plan"]
+            self._display_plan(self._pending_plan)
+            self._set_confirmation_visible(
+                self._pending_plan.get("status") == "CONFIRMATION_REQUIRED")
+            return
         response = ai_service.run_ai_loop(self.active_domain, text, vehicle)
 
         if response.message:
@@ -416,6 +447,56 @@ class AIDomainDock(QtWidgets.QDockWidget):
             if response.data.get("refresh_ergonomie"):
                 self.ergo_panel.load_from_vehicle(vehicle)
         self.refresh_context()
+
+    def _display_plan(self, plan):
+        self.append_output("[Plan %s] %s" % (plan.get("plan_id"), plan.get("summary")))
+        for index, action in enumerate(plan.get("actions", []), 1):
+            line = "%d. %s" % (index, action.get("command"))
+            if action.get("params"):
+                line += " params=%s" % action.get("params")
+            if action.get("targets"):
+                line += " cibles=%s" % action.get("targets")
+            self.append_output(line + " — " + action.get("reason", ""))
+        for report in plan.get("dry_runs", []):
+            state = "OK" if report.get("ok") else "ÉCHEC"
+            self.append_output("[Dry-run %s] %s" % (state, report.get("message", "")))
+        if plan.get("status") == "CONFIRMATION_REQUIRED":
+            self.append_output("[Sécurité] Aucune action exécutée. Confirmation humaine requise.")
+
+    def _set_confirmation_visible(self, visible):
+        for button_name in ("confirm_plan_btn", "reject_plan_btn"):
+            button = getattr(self, button_name, None)
+            if button is not None:
+                button.setVisible(bool(visible))
+
+    def confirm_pending_plan(self):
+        plan = self._pending_plan
+        if not plan:
+            return
+        result = agent_runtime_service.confirm_and_execute(
+            plan["plan_id"], plan["digest"], FreeCAD.ActiveDocument)
+        if result.get("ok"):
+            plan = result["plan"]
+            self.append_output("[Exécution %s] plan %s" % (plan["status"], plan["plan_id"]))
+            for report in plan.get("executions", []):
+                self.append_output("- %s : %s" % (report.get("command"), report.get("message", "")))
+        else:
+            self.append_output("[Erreur runtime] %s" % result.get("error", "Erreur inconnue"))
+        self._pending_plan = None
+        self._set_confirmation_visible(False)
+        self.refresh_all_panels()
+
+    def reject_pending_plan(self):
+        plan = self._pending_plan
+        if not plan:
+            return
+        result = agent_runtime_service.reject(plan["plan_id"], FreeCAD.ActiveDocument)
+        if result.get("ok"):
+            self.append_output("[Plan rejeté] %s — aucune action exécutée." % plan["plan_id"])
+        else:
+            self.append_output("[Erreur runtime] %s" % result.get("error", "Erreur inconnue"))
+        self._pending_plan = None
+        self._set_confirmation_visible(False)
 
 
 def _safe_float(text: str, none_if_empty: bool = False):

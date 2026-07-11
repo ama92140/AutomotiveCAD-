@@ -1,4 +1,4 @@
-# Structure du dépôt freecad-automotive (après étape 4)
+# Structure du dépôt freecad-automotive (après étape 11)
 
 Mise à jour : 2026-07-10.
 
@@ -21,7 +21,8 @@ Mise à jour : 2026-07-10.
   AUTO_CreateConstructionPoint (headless) + inventaire gui_only
   (Automotive et Architecture Latérale).
 - Chargés par les `Init.py` des workbenches (no-op si le socle est absent).
-- Aucun LLM/agent branché : CommandAPI est le POINT DE BRANCHEMENT futur.
+- Deux agents pilotes déterministes sont branchés via le runtime sécurisé ;
+  aucun fournisseur LLM externe n'est connecté.
 
 ## Agent Bridge MVP (étape 5) — voir docs/AGENT_BRIDGE.md
 
@@ -32,6 +33,14 @@ Mise à jour : 2026-07-10.
 - Politique UndoMode : CommandAPI force `UndoMode=1` sur les documents
   qu'elle pilote (annulabilité garantie, GUI inchangée).
 
+## Runtime agents pilotes (étape 11) — voir docs/SAFE_AGENT_RUNTIME.md
+
+- `Automotive/ai/runtime.py` : plan, dry-run, confirmation, empreinte et
+  exécution unique.
+- `Automotive/ai/pilot_agents/` : Diagnostic et Ergonomie, sans import FreeCAD.
+- `Automotive/services/agent_runtime_service.py` : façade du dock.
+- `scripts/agent_runtime_smoke.py` : validation bout en bout sous FreeCADCmd.
+
 ## Archivé / désactivé
 
 | Élément | Statut |
@@ -39,7 +48,7 @@ Mise à jour : 2026-07-10.
 | `ColumnAIWorkbench/` | CONSERVÉ dans le dépôt mais NON INSTALLÉ (hors périmètre CAO automobile — prototype colonne/FEM). Ses tests bootstrap restent verts. Ne pas l'installer dans Mod/. |
 | `AdvancedSurface/legacy_automotive/` | Copie historique de la migration Automotive→AdvancedSurface. Référence seulement — ne pas importer (pas les correctifs 1.1). |
 | `archive/automotive_adv_legacy/` | Doublons morts `cmd_adv_*` / `obj_adv_*` retirés d'`Automotive/` à l'étape 4 (zéro référence vérifiée). |
-| `Automotive/_legacy/`, `Automotive/ai/`, `Automotive/services/ai_service.py`, `ui/docks/ai_domain_dock.py` | Gelés — dans l'attente de la couche agents (ne pas brancher sans décision). |
+| `Automotive/_legacy/`, ancien `ai/orchestrator.py`, `ai/agents/`, `services/ai_service.py` | Héritage conservé pour les domaines non pilotes ; ne pas utiliser comme runtime sécurisé. |
 | `Automotive/App|Gui/ (C++)`, `AdvancedSurface/App|Gui/ (C++)` | Non compilés, non chargés — cible d'industrialisation future. |
 | `src.zip` | Ne pas toucher (consigne projet). |
 
