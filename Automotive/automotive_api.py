@@ -196,3 +196,11 @@ if _CORE_OK:
     import section_validation_api  # noqa: F401, E402
     # Détection, import neutre et audit des fichiers CAO (étape 21).
     import cad_interoperability_api  # noqa: F401, E402
+    # Fédération MBD/FEM/CFD/système et inspection FMI (étape 23).
+    import simulation_federation_api  # noqa: F401, E402
+    # Baselines, changements et porte de diffusion (étape 24).
+    import digital_thread_api  # noqa: F401, E402
+    # Articles, révisions, verrous et jalons PDM locaux (étape 25).
+    import pdm_api  # noqa: F401, E402
+    # Golden masters et non-régression géométrique (étape 27).
+    import geometry_regression_api  # noqa: F401, E402

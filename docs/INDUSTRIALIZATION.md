@@ -119,5 +119,17 @@ ses archives dans le dossier temporaire système.
    l'étape 20 (voir `SECTION_VALIDATION.md`) ;
 8. sécuriser l'interopérabilité CAO et expliciter les limites des formats
    propriétaires — réalisé à l'étape 21 (voir `CAD_INTEROPERABILITY.md`) ;
-9. automatiser la release Windows et la validation sur copie installée ;
-10. préparer la distribution `v1.0` seulement après ces preuves.
+9. mise en plan et cotation TechDraw — étape 22 différée ;
+10. décrire les fédérations MBD/FEM/CFD/système et inspecter FMI — réalisé à
+    l'étape 23 (voir `SIMULATION_FEDERATION.md`) ;
+11. établir le fil numérique, les baselines et la porte de diffusion — réalisé
+    à l'étape 24 (voir `DIGITAL_THREAD.md`) ;
+12. ajouter le PDM/PLM local (articles, révisions, verrous et jalons) — réalisé
+    à l'étape 25 (voir `PDM_LIGHT.md`) ;
+13. mesurer la qualité B-Rep et les continuités G0/G1/G2 — réalisé à l'étape
+    26 (voir `SURFACE_QUALITY.md`) ;
+14. figer des golden masters et détecter les régressions géométriques — réalisé
+    à l'étape 27 (voir `GEOMETRY_REGRESSION.md`) ;
+15. automatiser la release Windows et la validation sur copie installée —
+    réalisé à l'étape 28 (voir `WINDOWS_RELEASE.md`) ;
+16. préparer la distribution `v1.0` seulement après ces preuves.

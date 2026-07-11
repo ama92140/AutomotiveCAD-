@@ -1,4 +1,4 @@
-# Structure du dépôt freecad-automotive (après étape 21)
+# Structure du dépôt freecad-automotive (après étape 26 ; étape 22 différée)
 
 Mise à jour : 2026-07-11.
 
@@ -109,6 +109,47 @@ Mise à jour : 2026-07-11.
   import neutre/maillage, provenance SHA-256 et audit géométrique.
 - `Automotive/cad_interoperability_api.py` : quatre commandes headless.
 - `scripts/cad_interoperability_smoke.py` : imports BREP/STL et persistance.
+
+## Simulation fédérée (étape 23) — voir docs/SIMULATION_FEDERATION.md
+
+- `Automotive/simulation/fmu.py` : inspection sûre FMI 2/3 sans exécution.
+- `Automotive/simulation/federation.py` : études, participants, couplages,
+  audit et manifeste multi-domaines.
+- `Automotive/simulation_federation_api.py` : six commandes headless.
+
+## Fil numérique (étape 24) — voir docs/DIGITAL_THREAD.md
+
+- `Automotive/governance/digital_thread.py` : snapshots SHA-256, baselines,
+  ECR, dérive et porte de diffusion.
+- `Automotive/digital_thread_api.py` : six commandes headless.
+- `scripts/digital_thread_smoke.py` : baseline, gate, diffusion et persistance.
+
+## PDM/PLM léger (étape 25) — voir docs/PDM_LIGHT.md
+
+- `Automotive/governance/pdm.py` : référentiel, articles/révisions, verrous,
+  historique, BOM et jalons.
+- `Automotive/pdm_api.py` : dix commandes headless.
+- `scripts/pdm_smoke.py` : article diffusé, jalon et persistance.
+
+## Qualité des surfaces (étape 26) — voir docs/SURFACE_QUALITY.md
+
+- `AdvancedSurface/advanced_surface_core/continuity.py` : mesures G0/G1/G2 et audit B-Rep.
+- `AdvancedSurface/surface_quality_api.py` : quatre commandes headless.
+- `scripts/surface_quality_smoke.py` : continuité, audit, exports et persistance.
+
+## Non-régression géométrique (étape 27) — voir docs/GEOMETRY_REGRESSION.md
+
+- `Automotive/quality/geometry_regression.py` : signatures déterministes,
+  golden masters et comparaisons tolérancées.
+- `Automotive/geometry_regression_api.py` : six commandes headless.
+- `scripts/geometry_regression_smoke.py` : référence, suite et persistance FCStd.
+
+## Release Windows vérifiée (étape 28) — voir docs/WINDOWS_RELEASE.md
+
+- `scripts/windows_release.py` : extraction sûre et audit d'une copie isolée.
+- `scripts/validate_windows_release.ps1` : pipeline Windows reproductible complet.
+- `scripts/installed_copy_smoke.py` : preuve FreeCADCmd que les modules chargés
+  proviennent de la copie distribuée.
 
 ## Archivé / désactivé
 

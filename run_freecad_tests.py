@@ -131,6 +131,18 @@ def main(argv: list[str] | None = None) -> int:
         str(repo_root / 'tests' / 'test_section_validation.py'),
         # Interopérabilité et audit des imports CAO (étape 21).
         str(repo_root / 'tests' / 'test_cad_interoperability.py'),
+        # Simulation fédérée multi-domaines et FMI (étape 23 ; étape 22 différée).
+        str(repo_root / 'tests' / 'test_simulation_federation.py'),
+        # Fil numérique et gestion de configuration (étape 24).
+        str(repo_root / 'tests' / 'test_digital_thread.py'),
+        # PDM/PLM léger local (étape 25).
+        str(repo_root / 'tests' / 'test_pdm.py'),
+        # Qualité géométrique et continuité des surfaces (étape 26).
+        str(repo_root / 'tests' / 'test_surface_quality.py'),
+        # Golden masters et non-régression géométrique (étape 27).
+        str(repo_root / 'tests' / 'test_geometry_regression.py'),
+        # Bundle Windows et validation sur copie installée (étape 28).
+        str(repo_root / 'tests' / 'test_windows_release.py'),
     ]
     # Socle commun (étape 2) : tests automotive_core découverts par motif.
     test_targets.extend(

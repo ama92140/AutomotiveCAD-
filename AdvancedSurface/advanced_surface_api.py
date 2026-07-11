@@ -239,3 +239,7 @@ def register() -> None:
 
 
 register()
+
+# Analyse de qualité et continuité G0/G1/G2 (étape 26).
+if _CORE_OK:
+    import surface_quality_api  # noqa: F401, E402
