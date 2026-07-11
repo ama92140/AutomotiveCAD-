@@ -148,12 +148,23 @@ def make_section_feature(
     spec: SectionPlaneSpec,
     color: Optional[Tuple[float, float, float]] = None,
     line_width: float = 3.0,
+    doc=None,
 ):
-    """Crée un Part::Feature contenant la section extraite."""
-    doc = App.ActiveDocument or App.newDocument("Automotive")
+    """Crée un Part::Feature contenant la section extraite.
+
+    Builder pur si ``doc`` est fourni (CommandAPI). Le repli sur le document
+    actif est conservé pour le panneau GUI historique.
+    """
+    doc = doc or App.ActiveDocument or App.newDocument("Automotive")
     section, _plane = extract_section_from_object(source_obj, spec)
     obj = doc.addObject("Part::Feature", name)
     obj.Shape = section
+    if not section_has_geometry(section):
+        doc.removeObject(obj.Name)
+        raise ValueError(
+            "Le plan %s=%s mm ne coupe pas l'objet %s"
+            % (spec.normalized_axis(), spec.position, getattr(source_obj, "Name", "source"))
+        )
 
     # Métadonnées simples, lisibles par les agents/rapports.
     try:

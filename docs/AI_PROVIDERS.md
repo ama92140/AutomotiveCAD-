@@ -1,6 +1,6 @@
-# Fournisseurs IA Claude + DeepSeek — étape 12
+# Fournisseurs IA Claude + DeepSeek — étape 13
 
-L'étape 12 ajoute deux planificateurs distants interchangeables au dock :
+L'étape 13 ajoute deux planificateurs distants interchangeables au dock :
 
 - **Claude / Anthropic**, via l'API Messages native ;
 - **DeepSeek**, via Chat Completions et son mode JSON Output.

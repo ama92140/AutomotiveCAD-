@@ -1,6 +1,6 @@
 # AgentBridge — couche d'accès des agents IA à FreeCAD
 
-Mise à jour : 2026-07-11 (étape 12). Deux agents pilotes déterministes et deux
+Mise à jour : 2026-07-11 (étape 13). Deux agents pilotes déterministes et deux
 planificateurs distants interchangeables (Claude, DeepSeek) passent tous par
 `SafeAgentRuntime`.
 

@@ -29,6 +29,7 @@ if _AUTOMOTIVE_ROOT not in sys.path:
     sys.path.insert(0, _AUTOMOTIVE_ROOT)
 
 from ai import cdc_store, vehicle_prompt_library
+from i18n import tr
 from services import agent_runtime_service, ai_service
 
 _DOCK_OBJECT_NAME = "AutomotiveAIDomainDock"
@@ -48,17 +49,19 @@ class PlaceholderPanel(QtWidgets.QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
 
-        self.info = QtWidgets.QLabel(f"{domain_name} — module en préparation")
+        self.info = QtWidgets.QLabel(tr(
+            "AIDomainDock", "{domain} — module en préparation",
+            domain=tr("AIDomainDock", domain_name)))
         self.info.setWordWrap(True)
         layout.addWidget(self.info)
 
         self.brief = QtWidgets.QPlainTextEdit()
-        self.brief.setPlaceholderText("Saisir ici le CDC du domaine…")
+        self.brief.setPlaceholderText(tr("AIDomainDock", "Saisir ici le CDC du domaine…"))
         self.brief.setMinimumHeight(110)
         self.brief.setMaximumBlockCount(300)
         layout.addWidget(self.brief, 1)
 
-        self.apply_btn = QtWidgets.QPushButton("MAJ CDC")
+        self.apply_btn = QtWidgets.QPushButton(tr("AIDomainDock", "MAJ CDC"))
         self.apply_btn.clicked.connect(self._apply)
         layout.addWidget(self.apply_btn)
 
@@ -79,19 +82,19 @@ class ArchitecturePanel(QtWidgets.QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
 
-        title = QtWidgets.QLabel("CDC Architecture")
+        title = QtWidgets.QLabel(tr("AIDomainDock", "CDC Architecture"))
         title.setStyleSheet("font-weight:600;")
         layout.addWidget(title)
 
         form = QtWidgets.QFormLayout()
         form.setLabelAlignment(QtCore.Qt.AlignLeft)
         for key, label in [
-            ("L0", "L0 — longueur hors tout"),
-            ("Ed", "Ed — empattement"),
-            ("PV", "PV — porte-à-faux avant"),
-            ("PR", "PR — porte-à-faux arrière"),
-            ("HT", "HT — hauteur hors tout"),
-            ("SolAVideZ", "Sol à vide"),
+            ("L0", tr("AIDomainDock", "L0 — longueur hors tout")),
+            ("Ed", tr("AIDomainDock", "Ed — empattement")),
+            ("PV", tr("AIDomainDock", "PV — porte-à-faux avant")),
+            ("PR", tr("AIDomainDock", "PR — porte-à-faux arrière")),
+            ("HT", tr("AIDomainDock", "HT — hauteur hors tout")),
+            ("SolAVideZ", tr("AIDomainDock", "Sol à vide")),
         ]:
             edit = QtWidgets.QLineEdit()
             edit.setPlaceholderText("mm")
@@ -99,20 +102,20 @@ class ArchitecturePanel(QtWidgets.QWidget):
             form.addRow(label, edit)
         layout.addLayout(form)
 
-        self.coherence = QtWidgets.QLabel("Relation : L0 = PV + Ed + PR")
+        self.coherence = QtWidgets.QLabel(tr("AIDomainDock", "Relation : L0 = PV + Ed + PR"))
         self.coherence.setWordWrap(True)
         layout.addWidget(self.coherence)
 
         self.brief = QtWidgets.QPlainTextEdit()
-        self.brief.setPlaceholderText("Zone de saisie CDC Architecture…")
+        self.brief.setPlaceholderText(tr("AIDomainDock", "Zone de saisie CDC Architecture…"))
         self.brief.setMaximumBlockCount(300)
         self.brief.setMinimumHeight(110)
         layout.addWidget(self.brief, 1)
 
         btns = QtWidgets.QHBoxLayout()
-        self.apply_btn = QtWidgets.QPushButton("MAJ CDC")
+        self.apply_btn = QtWidgets.QPushButton(tr("AIDomainDock", "MAJ CDC"))
         self.apply_btn.clicked.connect(self._apply)
-        self.coherence_btn = QtWidgets.QPushButton("Vérifier cohérence")
+        self.coherence_btn = QtWidgets.QPushButton(tr("AIDomainDock", "Vérifier cohérence"))
         self.coherence_btn.clicked.connect(self._apply)
         btns.addWidget(self.apply_btn)
         btns.addWidget(self.coherence_btn)
@@ -141,7 +144,7 @@ class ErgonomiePanel(QtWidgets.QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
 
-        title = QtWidgets.QLabel("CDC Ergonomie")
+        title = QtWidgets.QLabel(tr("AIDomainDock", "CDC Ergonomie"))
         title.setStyleSheet("font-weight:600;")
         layout.addWidget(title)
 
@@ -151,11 +154,11 @@ class ErgonomiePanel(QtWidgets.QWidget):
             ("HxX", "Hx X"),
             ("HxY", "Hx Y"),
             ("HxZ", "Hx Z"),
-            ("Rx", "Point R X"),
-            ("Ry", "Point R Y"),
-            ("Rz", "Point R Z"),
-            ("VisionHigh", "Vision haute"),
-            ("VisionLow", "Vision basse"),
+            ("Rx", tr("AIDomainDock", "Point R X")),
+            ("Ry", tr("AIDomainDock", "Point R Y")),
+            ("Rz", tr("AIDomainDock", "Point R Z")),
+            ("VisionHigh", tr("AIDomainDock", "Vision haute")),
+            ("VisionLow", tr("AIDomainDock", "Vision basse")),
             ("AA10", "AA10"),
             ("AA22", "AA22"),
             ("AA20", "AA20"),
@@ -167,12 +170,12 @@ class ErgonomiePanel(QtWidgets.QWidget):
         layout.addLayout(form)
 
         self.brief = QtWidgets.QPlainTextEdit()
-        self.brief.setPlaceholderText("Zone de saisie CDC Ergonomie…")
+        self.brief.setPlaceholderText(tr("AIDomainDock", "Zone de saisie CDC Ergonomie…"))
         self.brief.setMaximumBlockCount(300)
         self.brief.setMinimumHeight(110)
         layout.addWidget(self.brief, 1)
 
-        self.apply_btn = QtWidgets.QPushButton("MAJ CDC")
+        self.apply_btn = QtWidgets.QPushButton(tr("AIDomainDock", "MAJ CDC"))
         self.apply_btn.clicked.connect(self._apply)
         layout.addWidget(self.apply_btn)
 
@@ -190,7 +193,7 @@ class ErgonomiePanel(QtWidgets.QWidget):
 
 class AIDomainDock(QtWidgets.QDockWidget):
     def __init__(self):
-        super().__init__("Assistant IA", _main_window())
+        super().__init__(tr("AIDomainDock", "Assistant IA"), _main_window())
         self.setObjectName(_DOCK_OBJECT_NAME)
         self.setAllowedAreas(QtCore.Qt.RightDockWidgetArea | QtCore.Qt.LeftDockWidgetArea)
         self.setMinimumWidth(560)
@@ -206,7 +209,7 @@ class AIDomainDock(QtWidgets.QDockWidget):
         root_layout.setContentsMargins(8, 8, 8, 8)
         root_layout.setSpacing(8)
 
-        self.header = QtWidgets.QLabel("Assistant IA Automotive")
+        self.header = QtWidgets.QLabel(tr("AIDomainDock", "Assistant IA Automotive"))
         self.header.setStyleSheet("font-weight:600; font-size:16px;")
         root_layout.addWidget(self.header)
 
@@ -220,13 +223,13 @@ class AIDomainDock(QtWidgets.QDockWidget):
         top_layout.setSpacing(8)
         root_layout.addWidget(top, 1)
 
-        nav_box = QtWidgets.QGroupBox("Domaines")
+        nav_box = QtWidgets.QGroupBox(tr("AIDomainDock", "Domaines"))
         nav_layout = QtWidgets.QVBoxLayout(nav_box)
         nav_layout.setContentsMargins(8, 10, 8, 8)
         nav_layout.setSpacing(6)
         self.domain_buttons = {}
         for name in _DOMAINS:
-            btn = QtWidgets.QPushButton(name)
+            btn = QtWidgets.QPushButton(tr("AIDomainDock", name))
             btn.clicked.connect(lambda checked=False, n=name: self.set_domain(n))
             btn.setCheckable(True)
             btn.setMinimumHeight(34)
@@ -236,7 +239,7 @@ class AIDomainDock(QtWidgets.QDockWidget):
         nav_box.setMinimumWidth(145)
         top_layout.addWidget(nav_box, 0)
 
-        edit_box = QtWidgets.QGroupBox("Zone CDC")
+        edit_box = QtWidgets.QGroupBox(tr("AIDomainDock", "Zone CDC"))
         edit_layout = QtWidgets.QVBoxLayout(edit_box)
         edit_layout.setContentsMargins(8, 10, 8, 8)
         edit_layout.setSpacing(6)
@@ -248,7 +251,7 @@ class AIDomainDock(QtWidgets.QDockWidget):
         self.ergo_panel = ErgonomiePanel(self.apply_domain_data)
         self.diagnostic_panel = PlaceholderPanel("Diagnostic", self.apply_domain_data)
         self.diagnostic_panel.info.setText(
-            "Diagnostic — lecture seule via AgentBridge (utilisez la zone IA)")
+            tr("AIDomainDock", "Diagnostic — lecture seule via AgentBridge (utilisez la zone IA)"))
         self.diagnostic_panel.brief.hide()
         self.diagnostic_panel.apply_btn.hide()
         self.design_panel = PlaceholderPanel("Design", self.apply_domain_data)
@@ -267,13 +270,13 @@ class AIDomainDock(QtWidgets.QDockWidget):
         for name in _DOMAINS:
             self.stack.addWidget(self._panels[name])
 
-        self.bottom_box = QtWidgets.QGroupBox("Zone IA")
+        self.bottom_box = QtWidgets.QGroupBox(tr("AIDomainDock", "Zone IA"))
         self.bottom_box.setMinimumHeight(430)
         bottom_layout = QtWidgets.QVBoxLayout(self.bottom_box)
         bottom_layout.setContentsMargins(8, 10, 8, 8)
         bottom_layout.setSpacing(8)
 
-        quick_label = QtWidgets.QLabel("Prompts rapides véhicules")
+        quick_label = QtWidgets.QLabel(tr("AIDomainDock", "Prompts rapides véhicules"))
         quick_label.setStyleSheet("font-weight:600;")
         bottom_layout.addWidget(quick_label)
 
@@ -289,49 +292,49 @@ class AIDomainDock(QtWidgets.QDockWidget):
         quick_row.addStretch(1)
         bottom_layout.addLayout(quick_row)
 
-        examples = QtWidgets.QLabel(
-            "Exemples : ‘Créer un véhicule catégorie B…’, ‘Créer un véhicule catégorie C…’, ‘Créer un SUV compact…’"
-        )
+        examples = QtWidgets.QLabel(tr(
+            "AIDomainDock",
+            "Exemples : créer un véhicule catégorie B, catégorie C ou un SUV compact."))
         examples.setWordWrap(True)
         bottom_layout.addWidget(examples)
 
-        prompt_label = QtWidgets.QLabel("Saisie prompt IA")
+        prompt_label = QtWidgets.QLabel(tr("AIDomainDock", "Saisie prompt IA"))
         prompt_label.setStyleSheet("font-weight:600;")
         bottom_layout.addWidget(prompt_label)
 
         provider_row = QtWidgets.QHBoxLayout()
-        provider_row.addWidget(QtWidgets.QLabel("Planificateur :"))
+        provider_row.addWidget(QtWidgets.QLabel(tr("AIDomainDock", "Planificateur :")))
         self.provider_combo = QtWidgets.QComboBox()
-        self.provider_combo.addItem("Local sécurisé (sans API)", "local")
+        self.provider_combo.addItem(tr("AIDomainDock", "Local sécurisé (sans API)"), "local")
         status = agent_runtime_service.provider_status()
-        for label, name in (("Claude / Anthropic", "anthropic"),
-                            ("DeepSeek", "deepseek")):
+        for label, name in ((tr("AIDomainDock", "Claude / Anthropic"), "anthropic"),
+                            (tr("AIDomainDock", "DeepSeek"), "deepseek")):
             configured = status.get(name, {}).get("configured", False)
-            text = label if configured else label + " — clé absente"
+            text = label if configured else tr(
+                "AIDomainDock", "{provider} — clé absente", provider=label)
             self.provider_combo.addItem(text, name)
-        self.provider_combo.setToolTip(
-            "Le fournisseur propose uniquement un plan JSON. "
-            "Dry-run et confirmation humaine restent obligatoires.")
+        self.provider_combo.setToolTip(tr(
+            "AIDomainDock",
+            "Le fournisseur propose uniquement un plan JSON. Dry-run et confirmation humaine restent obligatoires."))
         provider_row.addWidget(self.provider_combo, 1)
         bottom_layout.addLayout(provider_row)
 
         self.prompt = QtWidgets.QPlainTextEdit()
-        self.prompt.setPlaceholderText(
-            "Décrivez ici le véhicule ou donnez une instruction à l’IA.\n"
-            "Ex. : Créer un véhicule catégorie B, 5 portes, usage urbain."
-        )
+        self.prompt.setPlaceholderText(tr(
+            "AIDomainDock",
+            "Décrivez ici le véhicule ou donnez une instruction à l’IA.\nEx. : créer un véhicule catégorie B, 5 portes, usage urbain."))
         self.prompt.setTabChangesFocus(True)
         self.prompt.setMinimumHeight(120)
         self.prompt.setMaximumBlockCount(400)
         bottom_layout.addWidget(self.prompt, 0)
 
         prompt_buttons = QtWidgets.QHBoxLayout()
-        self.send_btn = QtWidgets.QPushButton("Envoyer")
+        self.send_btn = QtWidgets.QPushButton(tr("AIDomainDock", "Envoyer"))
         self.send_btn.setMinimumHeight(34)
         self.send_btn.clicked.connect(self.handle_prompt)
-        self.clear_prompt_btn = QtWidgets.QPushButton("Effacer saisie")
+        self.clear_prompt_btn = QtWidgets.QPushButton(tr("AIDomainDock", "Effacer saisie"))
         self.clear_prompt_btn.clicked.connect(self.prompt.clear)
-        self.clear_history_btn = QtWidgets.QPushButton("Effacer historique")
+        self.clear_history_btn = QtWidgets.QPushButton(tr("AIDomainDock", "Effacer historique"))
         prompt_buttons.addWidget(self.send_btn)
         prompt_buttons.addWidget(self.clear_prompt_btn)
         prompt_buttons.addWidget(self.clear_history_btn)
@@ -339,9 +342,9 @@ class AIDomainDock(QtWidgets.QDockWidget):
         bottom_layout.addLayout(prompt_buttons)
 
         confirmation_row = QtWidgets.QHBoxLayout()
-        self.confirm_plan_btn = QtWidgets.QPushButton("Confirmer et exécuter")
+        self.confirm_plan_btn = QtWidgets.QPushButton(tr("AIDomainDock", "Confirmer et exécuter"))
         self.confirm_plan_btn.clicked.connect(self.confirm_pending_plan)
-        self.reject_plan_btn = QtWidgets.QPushButton("Rejeter le plan")
+        self.reject_plan_btn = QtWidgets.QPushButton(tr("AIDomainDock", "Rejeter le plan"))
         self.reject_plan_btn.clicked.connect(self.reject_pending_plan)
         confirmation_row.addWidget(self.confirm_plan_btn)
         confirmation_row.addWidget(self.reject_plan_btn)
@@ -349,14 +352,14 @@ class AIDomainDock(QtWidgets.QDockWidget):
         bottom_layout.addLayout(confirmation_row)
         self._set_confirmation_visible(False)
 
-        history_label = QtWidgets.QLabel("Réponse / historique IA")
+        history_label = QtWidgets.QLabel(tr("AIDomainDock", "Réponse / historique IA"))
         history_label.setStyleSheet("font-weight:600;")
         bottom_layout.addWidget(history_label)
 
         self.output = QtWidgets.QPlainTextEdit()
         self.output.setObjectName("AutomotiveAIDomainDockOutput")
         self.output.setReadOnly(True)
-        self.output.setPlaceholderText("Historique IA et réponses du domaine actif…")
+        self.output.setPlaceholderText(tr("AIDomainDock", "Historique IA et réponses du domaine actif…"))
         self.output.setMinimumHeight(140)
         bottom_layout.addWidget(self.output, 1)
         self.clear_history_btn.clicked.connect(self.output.clear)
@@ -374,7 +377,11 @@ class AIDomainDock(QtWidgets.QDockWidget):
         vehicle = self._vehicle()
         doc_name = doc.Name if doc else "—"
         veh_name = vehicle.Label if vehicle else "—"
-        self.context.setText(f"Document : {doc_name} | Véhicule : {veh_name} | Domaine actif : {self.active_domain}")
+        self.context.setText(tr(
+            "AIDomainDock",
+            "Document : {document} | Véhicule : {vehicle} | Domaine actif : {domain}",
+            document=doc_name, vehicle=veh_name,
+            domain=tr("AIDomainDock", self.active_domain)))
 
     def inject_quick_prompt(self, key: str):
         """Injecte un prompt rapide (B / C / SUV) et l'envoie immédiatement."""
@@ -382,7 +389,8 @@ class AIDomainDock(QtWidgets.QDockWidget):
         if not text:
             return
         self.prompt.setPlainText(text)
-        self.append_output(f"[Prompt rapide] {key} → envoi automatique.")
+        self.append_output(tr(
+            "AIDomainDock", "[Prompt rapide] {key} → envoi automatique.", key=key))
         self.handle_prompt()
 
     def set_domain(self, domain_name: str):
@@ -395,7 +403,9 @@ class AIDomainDock(QtWidgets.QDockWidget):
         panel = self._panels[self.active_domain]
         if hasattr(panel, "load_from_vehicle"):
             panel.load_from_vehicle(self._vehicle())
-        self.append_output(f"[Contexte] Domaine activé : {self.active_domain}")
+        self.append_output(tr(
+            "AIDomainDock", "[Contexte] Domaine activé : {domain}",
+            domain=tr("AIDomainDock", self.active_domain)))
 
     def append_output(self, text: str):
         output = getattr(self, "output", None)
@@ -415,7 +425,7 @@ class AIDomainDock(QtWidgets.QDockWidget):
     def apply_domain_data(self, domain_name: str, data):
         vehicle = self._vehicle()
         if vehicle is None:
-            self.append_output("[Erreur] Aucun véhicule actif.")
+            self.append_output(tr("AIDomainDock", "[Erreur] Aucun véhicule actif."))
             return
         if domain_name == "Architecture":
             status = cdc_store.apply_architecture_cdc(vehicle, data)
@@ -442,7 +452,9 @@ class AIDomainDock(QtWidgets.QDockWidget):
                 self.active_domain, text, FreeCAD.ActiveDocument,
                 provider_name=self.provider_combo.currentData())
             if not result.get("ok"):
-                self.append_output("[Plan refusé] %s" % result.get("error", "Erreur inconnue"))
+                self.append_output(tr(
+                    "AIDomainDock", "[Plan refusé] {error}",
+                    error=result.get("error", "Erreur inconnue")))
                 self._pending_plan = None
                 self._set_confirmation_visible(False)
                 return
@@ -469,8 +481,9 @@ class AIDomainDock(QtWidgets.QDockWidget):
         self.append_output("[Plan %s] %s" % (plan.get("plan_id"), plan.get("summary")))
         metadata = plan.get("metadata", {})
         if metadata.get("provider"):
-            self.append_output("[Fournisseur] %s — modèle %s" % (
-                metadata.get("provider"), metadata.get("model", "—")))
+            self.append_output(tr(
+                "AIDomainDock", "[Fournisseur] {provider} — modèle {model}",
+                provider=metadata.get("provider"), model=metadata.get("model", "—")))
         for index, action in enumerate(plan.get("actions", []), 1):
             line = "%d. %s" % (index, action.get("command"))
             if action.get("params"):
@@ -479,10 +492,14 @@ class AIDomainDock(QtWidgets.QDockWidget):
                 line += " cibles=%s" % action.get("targets")
             self.append_output(line + " — " + action.get("reason", ""))
         for report in plan.get("dry_runs", []):
-            state = "OK" if report.get("ok") else "ÉCHEC"
-            self.append_output("[Dry-run %s] %s" % (state, report.get("message", "")))
+            state = "OK" if report.get("ok") else tr("AIDomainDock", "ÉCHEC")
+            self.append_output(tr(
+                "AIDomainDock", "[Dry-run {state}] {message}",
+                state=state, message=report.get("message", "")))
         if plan.get("status") == "CONFIRMATION_REQUIRED":
-            self.append_output("[Sécurité] Aucune action exécutée. Confirmation humaine requise.")
+            self.append_output(tr(
+                "AIDomainDock",
+                "[Sécurité] Aucune action exécutée. Confirmation humaine requise."))
 
     def _set_confirmation_visible(self, visible):
         for button_name in ("confirm_plan_btn", "reject_plan_btn"):
@@ -498,11 +515,15 @@ class AIDomainDock(QtWidgets.QDockWidget):
             plan["plan_id"], plan["digest"], FreeCAD.ActiveDocument)
         if result.get("ok"):
             plan = result["plan"]
-            self.append_output("[Exécution %s] plan %s" % (plan["status"], plan["plan_id"]))
+            self.append_output(tr(
+                "AIDomainDock", "[Exécution {status}] plan {plan_id}",
+                status=plan["status"], plan_id=plan["plan_id"]))
             for report in plan.get("executions", []):
                 self.append_output("- %s : %s" % (report.get("command"), report.get("message", "")))
         else:
-            self.append_output("[Erreur runtime] %s" % result.get("error", "Erreur inconnue"))
+            self.append_output(tr(
+                "AIDomainDock", "[Erreur runtime] {error}",
+                error=result.get("error", "Erreur inconnue")))
         self._pending_plan = None
         self._set_confirmation_visible(False)
         self.refresh_all_panels()
@@ -513,9 +534,13 @@ class AIDomainDock(QtWidgets.QDockWidget):
             return
         result = agent_runtime_service.reject(plan["plan_id"], FreeCAD.ActiveDocument)
         if result.get("ok"):
-            self.append_output("[Plan rejeté] %s — aucune action exécutée." % plan["plan_id"])
+            self.append_output(tr(
+                "AIDomainDock", "[Plan rejeté] {plan_id} — aucune action exécutée.",
+                plan_id=plan["plan_id"]))
         else:
-            self.append_output("[Erreur runtime] %s" % result.get("error", "Erreur inconnue"))
+            self.append_output(tr(
+                "AIDomainDock", "[Erreur runtime] {error}",
+                error=result.get("error", "Erreur inconnue")))
         self._pending_plan = None
         self._set_confirmation_visible(False)
 

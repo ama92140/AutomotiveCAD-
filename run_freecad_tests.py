@@ -117,6 +117,20 @@ def main(argv: list[str] | None = None) -> int:
         str(repo_root / 'tests' / 'test_ai_providers.py'),
         # Packaging runtime reproductible et vérifiable (étape 14).
         str(repo_root / 'tests' / 'test_release_bundle.py'),
+        # Infrastructure i18n FR/EN du dock IA (étape 15).
+        str(repo_root / 'tests' / 'test_i18n.py'),
+        # Télémétrie locale anonymisée + performances (étape 16).
+        str(repo_root / 'tests' / 'test_telemetry.py'),
+        # Santé, récupération et migrations des documents (étape 17).
+        str(repo_root / 'tests' / 'test_document_lifecycle.py'),
+        # Assemblages industriels, BOM et propriétés de masse (étape 18).
+        str(repo_root / 'tests' / 'test_assembly.py'),
+        # Extraction et benchmark de sections automobiles (étape 19).
+        str(repo_root / 'tests' / 'test_section_comparison.py'),
+        # Règles métier et verdicts de sections (étape 20).
+        str(repo_root / 'tests' / 'test_section_validation.py'),
+        # Interopérabilité et audit des imports CAO (étape 21).
+        str(repo_root / 'tests' / 'test_cad_interoperability.py'),
     ]
     # Socle commun (étape 2) : tests automotive_core découverts par motif.
     test_targets.extend(

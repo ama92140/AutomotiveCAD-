@@ -57,5 +57,5 @@ Exemples :
 
 Le smoke doit finir par `AGENT_RUNTIME_SMOKE_OK`.
 
-L'étape 12 ajoute les planificateurs Claude et DeepSeek sans modifier cette
+L'étape 13 ajoute les planificateurs Claude et DeepSeek sans modifier cette
 barrière. Voir `docs/AI_PROVIDERS.md`.

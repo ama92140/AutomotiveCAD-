@@ -24,7 +24,7 @@ from typing import List, Optional
 
 import FreeCAD as App
 
-from automotive_core import command_registry, errors, selection
+from automotive_core import command_registry, errors, selection, telemetry
 
 #: propriétés jamais sérialisées (lourdes ou non pertinentes pour un agent)
 _SKIPPED_PROPS = {"Shape", "Proxy"}
@@ -140,6 +140,21 @@ class CommandAPI:
     def run_command(self, name: str, params: Optional[dict] = None,
                     targets: Optional[list] = None,
                     dry_run: bool = False) -> RunReport:
+        """Exécute une commande et mesure anonymement sa durée si opt-in."""
+        started = time.perf_counter()
+        report = None
+        try:
+            report = self._run_command_impl(
+                name, params=params, targets=targets, dry_run=dry_run)
+            return report
+        finally:
+            duration_ms = (time.perf_counter() - started) * 1000.0
+            telemetry.get_telemetry().record_command(
+                name, report, duration_ms, dry_run=dry_run)
+
+    def _run_command_impl(self, name: str, params: Optional[dict] = None,
+                          targets: Optional[list] = None,
+                          dry_run: bool = False) -> RunReport:
         """Exécute (ou simule, dry_run=True) une commande headless.
 
         Ne lève pas : tout échec devient un RunReport(ok=False) + événement

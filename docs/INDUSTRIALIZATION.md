@@ -103,8 +103,21 @@ ses archives dans le dossier temporaire système.
 
 ## Suite de la Phase 8
 
-1. introduire un catalogue i18n Qt sans modifier la logique métier ;
-2. ajouter une télémétrie locale opt-in, sans prompt ni géométrie ;
-3. mesurer les temps GeomKit/OCCT avant de choisir les fonctions à migrer ;
-4. automatiser la release Windows et la validation sur copie installée ;
-5. préparer la distribution `v1.0` seulement après ces preuves.
+1. introduire un catalogue i18n Qt sans modifier la logique métier — réalisé
+   à l'étape 15 pour le dock IA (FR/EN, repli JSON) ;
+2. ajouter une télémétrie locale opt-in, sans prompt ni géométrie — réalisé à
+   l'étape 16 au niveau CommandAPI ;
+3. mesurer les temps GeomKit/OCCT avant de choisir les fonctions à migrer —
+   socle p50/p95 et benchmark smoke réalisé à l'étape 16 ;
+4. versionner, auditer et migrer les documents avec copie de récupération —
+   réalisé à l'étape 17 (voir `DOCUMENT_LIFECYCLE.md`) ;
+5. introduire les assemblages industriels, variantes, BOM et propriétés de
+   masse — réalisé à l'étape 18 (voir `ASSEMBLIES.md`) ;
+6. industrialiser le benchmark de sections concurrentes et ses rapports —
+   réalisé à l'étape 19 (voir `SECTION_COMPARISON.md`) ;
+7. appliquer des règles métier sourcées aux zones de sections — réalisé à
+   l'étape 20 (voir `SECTION_VALIDATION.md`) ;
+8. sécuriser l'interopérabilité CAO et expliciter les limites des formats
+   propriétaires — réalisé à l'étape 21 (voir `CAD_INTEROPERABILITY.md`) ;
+9. automatiser la release Windows et la validation sur copie installée ;
+10. préparer la distribution `v1.0` seulement après ces preuves.

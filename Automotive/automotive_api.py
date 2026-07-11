@@ -31,7 +31,8 @@ _GUI_COMMANDS = [
     ("Automotive_NewVehicle", "Nouveau véhicule", ("vehicle",), "AUTO_NewVehicle"),
     ("Automotive_SuspensionXZ", "Suspension XZ", ("vehicle",), ""),
     ("Automotive_PlaceErgonomics", "Placement ergonomie", ("vehicle",), ""),
-    ("Automotive_CompareSections", "Comparaison de sections", ("vehicle",), ""),
+    ("Automotive_CompareSections", "Comparaison de sections", ("vehicle",),
+     "AUTO_CompareSections"),
     ("Automotive_ConstructionPoint", "Point de construction", ("vehicle",),
      "AUTO_CreateConstructionPoint"),
     ("Automotive_ConstructionLine", "Ligne de construction", ("vehicle",), ""),
@@ -185,3 +186,13 @@ if _CORE_OK:
     import vehicle_architecture_api  # noqa: F401, E402
     # Ergonomie calibrée (étape 8).
     import vehicle_ergonomics_api  # noqa: F401, E402
+    # Audit, récupération et migrations de documents (étape 17).
+    import document_lifecycle_api  # noqa: F401, E402
+    # Assemblages industriels, variantes, BOM et masse (étape 18).
+    import assembly_api  # noqa: F401, E402
+    # Extraction, benchmark et rapports de sections (étape 19).
+    import section_comparison_api  # noqa: F401, E402
+    # Zones, règles sourcées et verdicts de sections (étape 20).
+    import section_validation_api  # noqa: F401, E402
+    # Détection, import neutre et audit des fichiers CAO (étape 21).
+    import cad_interoperability_api  # noqa: F401, E402

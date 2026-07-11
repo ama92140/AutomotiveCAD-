@@ -1,6 +1,6 @@
-# Structure du dépôt freecad-automotive (après étape 14)
+# Structure du dépôt freecad-automotive (après étape 21)
 
-Mise à jour : 2026-07-10.
+Mise à jour : 2026-07-11.
 
 ## Composants actifs
 
@@ -55,6 +55,60 @@ Mise à jour : 2026-07-10.
   validation défensive.
 - `scripts/build_release.py`, `verify_release.py`, `release_smoke.py` : CLI et
   preuve hors dépôt.
+
+## Internationalisation (étape 15) — voir docs/I18N.md
+
+- `Automotive/i18n.py` : Qt d'abord, catalogues JSON sûrs en repli.
+- `Automotive/translations/Automotive_{fr,en}.json` : catalogues à clés
+  strictement symétriques.
+- `scripts/i18n_smoke.py` : validation FR/EN headless.
+
+## Télémétrie locale (étape 16) — voir docs/TELEMETRY_PERFORMANCE.md
+
+- `automotive_core/telemetry.py` : opt-in, JSONL local, schéma anonyme fermé,
+  rotation et agrégation p50/p95.
+- `CommandAPI.run_command()` : mesure uniforme de toutes les commandes sans
+  altérer leur résultat.
+- `scripts/performance_smoke.py`, `telemetry_report.py` : benchmark OCCT et
+  rapport local.
+
+## Cycle de vie des documents (étape 17) — voir docs/DOCUMENT_LIFECYCLE.md
+
+- `Automotive/document_lifecycle.py` : audit en lecture seule, métadonnées de
+  schéma, migration conservatrice et copie de récupération SHA-256.
+- `Automotive/document_lifecycle_api.py` : trois commandes CommandAPI
+  (`AuditDocumentHealth`, `CreateRecoverySnapshot`, `MigrateDocumentSchema`).
+- `scripts/document_lifecycle_smoke.py` : migration legacy, sauvegarde et
+  réouverture sous FreeCADCmd.
+
+## Assemblages industriels (étape 18) — voir docs/ASSEMBLIES.md
+
+- `Automotive/features/assembly.py` : `App::Part`, occurrences `App::Link`,
+  contraintes, configurations, BOM récursive, masse/CdG/inertie et audit.
+- `Automotive/assembly_api.py` : cinq commandes headless CommandAPI.
+- `scripts/assembly_smoke.py` : structure, calculs et persistance FCStd.
+
+## Benchmark de sections (étape 19) — voir docs/SECTION_COMPARISON.md
+
+- `Automotive/core/geometry/section_{extractor,metrics,compare}.py` : coupe
+  OCCT, mesures, distances symétriques et rapports JSON/HTML.
+- `Automotive/section_comparison_api.py` : quatre commandes headless et
+  résultat `SectionComparison` persistant.
+- `scripts/section_comparison_smoke.py` : comparaison et réouverture FCStd.
+
+## Validation métier des sections (étape 20) — voir docs/SECTION_VALIDATION.md
+
+- `Automotive/core/geometry/section_validation.py` : catalogue des zones,
+  schéma fermé de règles sourcées, verdicts PASS/WARN/FAIL/INCOMPLETE et exports.
+- `Automotive/section_validation_api.py` : cinq commandes headless.
+- `scripts/section_validation_smoke.py` : règles, verdict et persistance FCStd.
+
+## Interopérabilité CAO (étape 21) — voir docs/CAD_INTEROPERABILITY.md
+
+- `Automotive/core/io/cad_import.py` : catalogue de formats, préflight,
+  import neutre/maillage, provenance SHA-256 et audit géométrique.
+- `Automotive/cad_interoperability_api.py` : quatre commandes headless.
+- `scripts/cad_interoperability_smoke.py` : imports BREP/STL et persistance.
 
 ## Archivé / désactivé
 

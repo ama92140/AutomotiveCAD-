@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import json
 import os
 from dataclasses import dataclass, asdict
 from datetime import datetime
@@ -65,6 +66,79 @@ def _delta_metrics(a: Dict, b: Dict) -> Dict:
     return out
 
 
+def compare_section_shapes(internal_shape, competitor_shape, samples: int = 600):
+    """Comparaison géométrique pure de deux sections déjà extraites."""
+    samples = max(20, int(samples))
+    m_a = compute_section_metrics(internal_shape, total_samples=samples).to_dict()
+    m_b = compute_section_metrics(competitor_shape, total_samples=samples).to_dict()
+    pts_a = sample_shape_points(internal_shape, total_samples=samples)
+    pts_b = sample_shape_points(competitor_shape, total_samples=samples)
+    return m_a, m_b, _delta_metrics(m_a, m_b), point_cloud_distances(pts_a, pts_b)
+
+
+def _add(obj, ptype, name, group, description):
+    if name not in obj.PropertiesList:
+        obj.addProperty(ptype, name, group, description)
+
+
+def build_section_comparison(doc, internal_obj, competitor_obj, axis="X",
+                             position=0.0, plane_size=10000.0, samples=600):
+    """Builder pur : sections + objet de résultat persistant, sans transaction."""
+    if doc is None:
+        raise ValueError("Document manquant")
+    if internal_obj is None or competitor_obj is None or internal_obj is competitor_obj:
+        raise ValueError("Deux objets source différents sont requis")
+    samples = max(20, int(samples))
+    spec = SectionPlaneSpec(axis=axis, position=float(position), size=float(plane_size))
+    suffix = ("_%s%.1f" % (spec.normalized_axis(), float(position))).replace(".", "_").replace("-", "m")
+    sec_a = make_section_feature("Section_Internal" + suffix, internal_obj, spec,
+                                 color=(0.0, 0.25, 1.0), line_width=4.0, doc=doc)
+    sec_b = make_section_feature("Section_Reference" + suffix, competitor_obj, spec,
+                                 color=(1.0, 0.05, 0.02), line_width=4.0, doc=doc)
+    metrics_a, metrics_b, deltas, distances = compare_section_shapes(
+        sec_a.Shape, sec_b.Shape, samples=samples)
+    result = SectionComparisonResult(
+        axis=spec.normalized_axis(), position=float(position),
+        internal_name=_name(internal_obj), competitor_name=_name(competitor_obj),
+        section_internal_name=_name(sec_a), section_competitor_name=_name(sec_b),
+        metrics_internal=metrics_a, metrics_competitor=metrics_b,
+        deltas=deltas, distances=distances)
+
+    comparison = doc.addObject("App::FeaturePython", "SectionComparison")
+    _add(comparison, "App::PropertyString", "AutomotiveType", "Automotive", "Type interne")
+    _add(comparison, "App::PropertyLink", "InternalSource", "Sources", "Objet interne")
+    _add(comparison, "App::PropertyLink", "ReferenceSource", "Sources", "Objet de référence")
+    _add(comparison, "App::PropertyLink", "InternalSection", "Sections", "Section interne")
+    _add(comparison, "App::PropertyLink", "ReferenceSection", "Sections", "Section référence")
+    _add(comparison, "App::PropertyString", "SectionAxis", "Cut", "Axe de coupe")
+    _add(comparison, "App::PropertyFloat", "SectionPosition", "Cut", "Position mm")
+    _add(comparison, "App::PropertyInteger", "SampleCount", "Metrics", "Échantillons")
+    _add(comparison, "App::PropertyString", "ResultJSON", "Metrics", "Résultat JSON complet")
+    _add(comparison, "App::PropertyString", "Status", "Metrics", "État")
+    comparison.AutomotiveType = "SectionComparison"
+    comparison.InternalSource = internal_obj
+    comparison.ReferenceSource = competitor_obj
+    comparison.InternalSection = sec_a
+    comparison.ReferenceSection = sec_b
+    comparison.SectionAxis = result.axis
+    comparison.SectionPosition = result.position
+    comparison.SampleCount = samples
+    comparison.ResultJSON = json.dumps(result.to_dict(), sort_keys=True)
+    comparison.Status = "VALID"
+    comparison.Label = "Comparaison sections %s = %.1f mm" % (result.axis, result.position)
+    return comparison, sec_a, sec_b, result
+
+
+def result_from_comparison_object(obj):
+    if str(getattr(obj, "AutomotiveType", "")) != "SectionComparison":
+        raise ValueError("L'objet cible n'est pas une comparaison de sections")
+    try:
+        data = json.loads(str(obj.ResultJSON))
+        return SectionComparisonResult(**data)
+    except Exception as exc:
+        raise ValueError("Résultat de comparaison absent ou corrompu") from exc
+
+
 def create_section_comparison(
     internal_obj,
     competitor_obj,
@@ -78,58 +152,22 @@ def create_section_comparison(
     Crée deux sections, calcule les métriques et génère optionnellement un rapport HTML.
     """
     doc = App.ActiveDocument or App.newDocument("Automotive")
-    spec = SectionPlaneSpec(axis=axis, position=float(position), size=float(plane_size))
-
     doc.openTransaction("Comparer sections Automotive")
     try:
-        suffix = f"_{spec.normalized_axis()}{float(position):.1f}".replace(".", "_").replace("-", "m")
-        sec_a = make_section_feature(
-            "Section_Interne" + suffix,
-            internal_obj,
-            spec,
-            color=(0.0, 0.25, 1.0),
-            line_width=4.0,
-        )
-        sec_b = make_section_feature(
-            "Section_Concurrent" + suffix,
-            competitor_obj,
-            spec,
-            color=(1.0, 0.05, 0.02),
-            line_width=4.0,
-        )
-
-        m_a = compute_section_metrics(sec_a.Shape, total_samples=samples).to_dict()
-        m_b = compute_section_metrics(sec_b.Shape, total_samples=samples).to_dict()
-        pts_a = sample_shape_points(sec_a.Shape, total_samples=samples)
-        pts_b = sample_shape_points(sec_b.Shape, total_samples=samples)
-        distances = point_cloud_distances(pts_a, pts_b)
-        deltas = _delta_metrics(m_a, m_b)
-
-        result = SectionComparisonResult(
-            axis=spec.normalized_axis(),
-            position=float(position),
-            internal_name=_name(internal_obj),
-            competitor_name=_name(competitor_obj),
-            section_internal_name=_name(sec_a),
-            section_competitor_name=_name(sec_b),
-            metrics_internal=m_a,
-            metrics_competitor=m_b,
-            deltas=deltas,
-            distances=distances,
-        )
-
-        if create_report:
-            result.report_path = write_html_report(result)
-
+        _comparison, _sec_a, _sec_b, result = build_section_comparison(
+            doc, internal_obj, competitor_obj, axis=axis, position=position,
+            plane_size=plane_size, samples=samples)
         doc.commitTransaction()
-        doc.recompute()
-        return result
     except Exception:
         try:
             doc.abortTransaction()
         except Exception:
             pass
         raise
+    doc.recompute()
+    if create_report:
+        result.report_path = write_html_report(result)
+    return result
 
 
 def _fmt(v, digits: int = 3) -> str:
@@ -200,7 +238,7 @@ def write_html_report(result: SectionComparisonResult, folder: Optional[str] = N
         folder = os.path.join(App.getUserAppDataDir(), "Automotive", "Reports")
     os.makedirs(folder, exist_ok=True)
 
-    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     filename = f"section_compare_{result.axis}_{result.position:.1f}_{ts}.html".replace("-", "m")
     path = os.path.join(folder, filename)
 
@@ -249,4 +287,17 @@ th {{ background: #f2f2f2; }}
 """
     with open(path, "w", encoding="utf-8") as f:
         f.write(html_doc)
+    return path
+
+
+def write_json_report(result: SectionComparisonResult, folder: Optional[str] = None) -> str:
+    if folder is None:
+        folder = os.path.join(App.getUserAppDataDir(), "Automotive", "Reports")
+    os.makedirs(folder, exist_ok=True)
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    filename = ("section_compare_%s_%.1f_%s.json" %
+                (result.axis, result.position, ts)).replace("-", "m")
+    path = os.path.join(folder, filename)
+    with open(path, "w", encoding="utf-8") as stream:
+        json.dump(result.to_dict(), stream, indent=2, sort_keys=True, ensure_ascii=False)
     return path

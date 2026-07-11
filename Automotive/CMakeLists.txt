@@ -38,6 +38,7 @@ set(Automotive_RuntimeDirs
     features
     services
     tests
+    translations
     ui
     viewproviders
     _legacy

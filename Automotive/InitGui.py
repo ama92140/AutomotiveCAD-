@@ -76,6 +76,14 @@ AUTOMOTIVE_DIR = _find_mod_dir("Automotive")
 if AUTOMOTIVE_DIR and AUTOMOTIVE_DIR not in sys.path:
     sys.path.insert(0, AUTOMOTIVE_DIR)
 
+# Catalogues Qt .qm futurs + catalogues JSON de repli (Automotive/i18n.py).
+try:
+    _translations_dir = os.path.join(AUTOMOTIVE_DIR, "translations")
+    if os.path.isdir(_translations_dir) and hasattr(Gui, "addLanguagePath"):
+        Gui.addLanguagePath(_translations_dir)
+except Exception:
+    pass
+
 
 def _find_icon(*relative_parts):
     """Retourne un chemin d'icone si disponible, sinon chaine vide."""

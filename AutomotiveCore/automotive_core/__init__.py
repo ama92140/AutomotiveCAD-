@@ -10,6 +10,7 @@ Latérale et AdvancedSurface (aucune obligation de migration immédiate) :
 - selection     : helpers sélection / PropertyLinkSubList (compat FreeCAD 1.1) ;
 - geomkit       : helpers géométriques Part purs ;
 - command_api   : façade programmatique (future connexion agents IA).
+- telemetry     : mesures locales opt-in, anonymisées et sans réseau.
 
 RÈGLE ABSOLUE : aucun module de ce package n'importe FreeCADGui ni Qt
 (vérifié par tests/test_automotive_core_errors.py, scan AST).
