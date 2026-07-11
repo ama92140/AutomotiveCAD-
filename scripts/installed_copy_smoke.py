@@ -3,9 +3,23 @@
 from __future__ import annotations
 import os,sys
 from pathlib import Path
+def _purge_source_modules(repo):
+    """Retire les modules préchargés depuis le checkout par FreeCAD startup."""
+    removed=[]
+    for name,module in list(sys.modules.items()):
+        filename=getattr(module,"__file__",None)
+        if not filename:continue
+        try:path=Path(filename).resolve()
+        except Exception:continue
+        if repo in path.parents and name not in {"__main__"}:
+            sys.modules.pop(name,None);removed.append(name)
+    return removed
 def main():
     mod=Path(os.environ.get("AUTOMOTIVE_INSTALLED_MOD","")).resolve()
     if not mod.is_dir():raise RuntimeError("AUTOMOTIVE_INSTALLED_MOD invalide")
+    repo=Path(__file__).resolve().parents[1]
+    _purge_source_modules(repo)
+    sys.path[:]=[entry for entry in sys.path if not _inside(entry,repo)]
     for component in ("AutomotiveCore","Automotive","AdvancedSurface"):
         path=mod/component
         if not path.is_dir():raise RuntimeError("Composant absent : %s"%component)
@@ -26,4 +40,9 @@ def main():
         print("installed_mod=%s"%mod)
         print("WINDOWS_INSTALLED_COPY_SMOKE_OK");return 0
     finally:App.closeDocument(doc.Name)
+def _inside(entry,root):
+    try:
+        path=Path(entry or ".").resolve()
+        return path==root or root in path.parents
+    except Exception:return False
 if __name__=="__main__" or any(str(a).endswith("installed_copy_smoke.py") for a in sys.argv):raise SystemExit(main())

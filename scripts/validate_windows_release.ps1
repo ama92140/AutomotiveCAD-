@@ -26,8 +26,13 @@ try {
     try {
         $env:APPDATA=$WorkRoot
         $env:AUTOMOTIVE_INSTALLED_MOD=(Join-Path $Install "Mod")
-        & $FreeCADCmd (Join-Path $RepoRoot "scripts\installed_copy_smoke.py")
-        if ($LASTEXITCODE -ne 0) { throw "Smoke de la copie installée échoué" }
+        $SmokeOutput = & $FreeCADCmd (Join-Path $RepoRoot "scripts\installed_copy_smoke.py") 2>&1
+        $SmokeExitCode = $LASTEXITCODE
+        $SmokeOutput | ForEach-Object { Write-Host $_ }
+        if ($SmokeExitCode -ne 0) { throw "Smoke de la copie installée échoué (code $SmokeExitCode)" }
+        if (($SmokeOutput -join "`n") -notmatch "WINDOWS_INSTALLED_COPY_SMOKE_OK") {
+            throw "Smoke de la copie installée sans marqueur de succès"
+        }
     } finally {$env:APPDATA=$OldAppData;$env:AUTOMOTIVE_INSTALLED_MOD=$OldMod}
     Write-Host "WINDOWS_RELEASE_VALIDATION_OK"
 } finally {
