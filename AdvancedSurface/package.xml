@@ -3,14 +3,15 @@
   <name>Advanced Surface Workbench</name>
   <description>Workbench de surfaces avancées CATIA-like : Loft, Sweep, Fill, ThroughCurves, Offset, Blend.</description>
   <version>0.1.0</version>
-  <date>2025-01-01</date>
+  <date>2026-07-11</date>
   <maintainer email="dev@advancedsurface-wb.org">AdvancedSurface Team</maintainer>
   <license>LGPL-2.1-or-later</license>
+  <url type="repository">https://github.com/ama92140/AutomotiveCAD-</url>
   <content>
     <workbench>
       <classname>AdvancedSurfaceWorkbench</classname>
       <subdirectory>./</subdirectory>
     </workbench>
   </content>
-  <freecadmin>0.21.0</freecadmin>
+  <freecadmin>1.1.0</freecadmin>
 </package>

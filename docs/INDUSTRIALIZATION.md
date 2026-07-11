@@ -1,0 +1,110 @@
+# Industrialisation — étape 14
+
+L'étape 14 ouvre la Phase 8 de la feuille de route d'origine. Ce premier lot
+industrialise la distribution runtime avant les chantiers i18n, télémétrie et
+migration ciblée de GeomKit en C++/pybind11.
+
+## Contrat de release
+
+`release/release.json` est la référence contrôlée pour :
+
+- version applicative : `0.1.0` ;
+- FreeCAD minimal : `1.1.0` ;
+- licence : `LGPL-2.1-or-later` ;
+- dépôt : `https://github.com/ama92140/AutomotiveCAD-` ;
+- composants distribués : `Automotive`, `AutomotiveCore`, `AdvancedSurface`.
+
+Le build refuse toute divergence avec `Automotive.py`,
+`automotive_core.__version__` et les deux `package.xml`.
+
+## Bundle runtime
+
+La commande suivante construit une archive installable :
+
+```powershell
+python scripts\build_release.py
+```
+
+Sortie par défaut :
+
+```text
+dist/freecad-automotive-0.1.0.zip
+```
+
+L'archive contient :
+
+```text
+Mod/
+├── Automotive/
+├── AutomotiveCore/
+└── AdvancedSurface/
+LICENSE
+release-manifest.json
+```
+
+Elle exclut automatiquement tests, documentation de développement, caches,
+legacy, sources C++ optionnelles, `.env`, fichiers temporaires et
+`ColumnAIWorkbench`.
+
+Chaque fichier est listé dans `release-manifest.json` avec sa taille et son
+SHA-256. Les chemins sont triés, les dates ZIP fixées et la compression stable :
+deux builds du même arbre produisent exactement les mêmes octets.
+
+## Traçabilité Git
+
+Le manifest enregistre le commit et l'état propre/modifié du dépôt. Pour une
+release officielle, utiliser :
+
+```powershell
+python scripts\build_release.py --strict
+```
+
+Le mode strict refuse tout arbre Git modifié. Dans le dépôt de travail actuel,
+la suppression locale non commitée de `ColumnAIWorkbench/init.py` doit donc
+être résolue séparément avant une release officielle ; elle n'entre jamais
+dans le bundle Automotive.
+
+## Vérification indépendante
+
+```powershell
+python scripts\verify_release.py dist\freecad-automotive-0.1.0.zip
+```
+
+La vérification refuse : chemin absolu ou traversée `..`, doublon, fichier
+sensible, composant requis absent, taille ou empreinte modifiée et contenu non
+déclaré dans le manifest.
+
+## Installation manuelle Windows
+
+Après vérification, extraire le bundle dans le dossier FreeCAD utilisateur afin
+que le dossier `Mod` de l'archive fusionne avec celui-ci :
+
+```text
+%APPDATA%\FreeCAD\v1-1\
+```
+
+Le résultat doit notamment contenir :
+
+```text
+%APPDATA%\FreeCAD\v1-1\Mod\Automotive\Init.py
+%APPDATA%\FreeCAD\v1-1\Mod\AutomotiveCore\automotive_core\__init__.py
+%APPDATA%\FreeCAD\v1-1\Mod\AdvancedSurface\Init.py
+```
+
+## Validation
+
+```powershell
+& "$fc\FreeCADCmd.exe" "$repo\run_freecad_tests.py"
+& "$fc\FreeCADCmd.exe" "$repo\scripts\release_smoke.py"
+```
+
+Le smoke doit finir par `RELEASE_SMOKE_OK`. Il ne modifie pas le dépôt et écrit
+ses archives dans le dossier temporaire système.
+
+## Suite de la Phase 8
+
+1. introduire un catalogue i18n Qt sans modifier la logique métier ;
+2. ajouter une télémétrie locale opt-in, sans prompt ni géométrie ;
+3. mesurer les temps GeomKit/OCCT avant de choisir les fonctions à migrer ;
+4. automatiser la release Windows et la validation sur copie installée ;
+5. préparer la distribution `v1.0` seulement après ces preuves.

@@ -1,0 +1,14 @@
+{
+  "schema": "freecad-automotive-release",
+  "schema_version": 1,
+  "version": "0.1.0",
+  "freecad_min": "1.1.0",
+  "components": [
+    "Automotive",
+    "AutomotiveCore",
+    "AdvancedSurface"
+  ],
+  "bundle_prefix": "Mod",
+  "license": "LGPL-2.1-or-later",
+  "repository": "https://github.com/ama92140/AutomotiveCAD-"
+}

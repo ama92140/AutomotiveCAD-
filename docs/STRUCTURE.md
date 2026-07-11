@@ -1,4 +1,4 @@
-# Structure du dépôt freecad-automotive (après étape 12)
+# Structure du dépôt freecad-automotive (après étape 14)
 
 Mise à jour : 2026-07-10.
 
@@ -41,12 +41,20 @@ Mise à jour : 2026-07-10.
 - `Automotive/services/agent_runtime_service.py` : façade du dock.
 - `scripts/agent_runtime_smoke.py` : validation bout en bout sous FreeCADCmd.
 
-## Fournisseurs IA (étape 12) — voir docs/AI_PROVIDERS.md
+## Fournisseurs IA (étape 13) — voir docs/AI_PROVIDERS.md
 
 - `Automotive/ai/providers/` : HTTP natif Anthropic + DeepSeek, configuration
   par variables d'environnement, aucune clé sérialisée.
 - `Automotive/ai/provider_agent.py` : schéma JSON strict et liste blanche.
 - `scripts/provider_runtime_smoke.py` : validation hors ligne des deux formats.
+
+## Industrialisation (étape 14) — voir docs/INDUSTRIALIZATION.md
+
+- `release/release.json` : contrat version/composants/FreeCAD/licence/dépôt.
+- `scripts/release_bundle.py` : bundle reproductible, manifest SHA-256 et
+  validation défensive.
+- `scripts/build_release.py`, `verify_release.py`, `release_smoke.py` : CLI et
+  preuve hors dépôt.
 
 ## Archivé / désactivé
 
