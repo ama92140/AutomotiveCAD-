@@ -45,4 +45,6 @@ def _inside(entry,root):
         path=Path(entry or ".").resolve()
         return path==root or root in path.parents
     except Exception:return False
-if __name__=="__main__" or any(str(a).endswith("installed_copy_smoke.py") for a in sys.argv):raise SystemExit(main())
+# FreeCADCmd peut exécuter un fichier sans __main__ et sans conserver son
+# chemin dans sys.argv. Ce module est un smoke dédié, jamais une bibliothèque.
+raise SystemExit(main())
