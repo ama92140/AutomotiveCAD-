@@ -1,12 +1,13 @@
 # AgentBridge — couche d'accès des agents IA à FreeCAD
 
-Mise à jour : 2026-07-10 (étape 11). Deux agents pilotes déterministes sont
-branchés par `SafeAgentRuntime`. Aucun fournisseur LLM externe n'est connecté.
+Mise à jour : 2026-07-11 (étape 12). Deux agents pilotes déterministes et deux
+planificateurs distants interchangeables (Claude, DeepSeek) passent tous par
+`SafeAgentRuntime`.
 
 ## Pourquoi cette architecture
 
 ```
-Agent pilote pur (Diagnostic / Ergonomie)
+Agent pilote pur ou fournisseur Claude / DeepSeek
   → SafeAgentRuntime     (liste blanche, empreinte, confirmation humaine)
     → AgentBridge        (plan, dry-run, execute, journal)
     → CommandAPI         (validation, refus GUI-only, RunReport)
@@ -94,7 +95,7 @@ bridge.export_journal("session.jsonl")
  "undo_stack": ["Créer point de construction"]}
 ```
 
-## Brancher un fournisseur LLM plus tard
+## Contrat des fournisseurs LLM
 
 1. L'agent construit ses tools LLM depuis `bridge.list_tools()` (déjà
    JSON-sérialisable) ; 1 tool = 1 commande headless.
@@ -117,5 +118,6 @@ bridge.export_journal("session.jsonl")
   journalisé).
 - Journal en mémoire process (export JSONL manuel) — pas de persistance
   automatique.
-- Pas de serveur ni de fournisseur LLM : le runtime déterministe tourne dans
-  le process FreeCAD. Voir `docs/SAFE_AGENT_RUNTIME.md`.
+- Pas de serveur intermédiaire : les adaptateurs HTTP tournent dans le process
+  FreeCAD, sans SDK externe. Voir `docs/SAFE_AGENT_RUNTIME.md` et
+  `docs/AI_PROVIDERS.md`.

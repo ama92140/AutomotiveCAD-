@@ -113,6 +113,8 @@ def main(argv: list[str] | None = None) -> int:
         str(repo_root / 'tests' / 'test_ergonomics_reporting.py'),
         # Runtime sécurisé des agents pilotes (étape 11).
         str(repo_root / 'tests' / 'test_safe_agent_runtime.py'),
+        # Fournisseurs Claude + DeepSeek, validation locale (étape 12).
+        str(repo_root / 'tests' / 'test_ai_providers.py'),
     ]
     # Socle commun (étape 2) : tests automotive_core découverts par motif.
     test_targets.extend(

@@ -30,6 +30,10 @@ class SafeAgentRuntime:
             actions = agent.propose(prompt)
         except ValueError as exc:
             raise RuntimeError(str(exc))
+        except Exception as exc:
+            # Les adaptateurs fournisseurs garantissent des messages sans clé.
+            # La frontière empêche toute exception réseau de remonter dans Qt.
+            raise RuntimeError("Planificateur IA indisponible : %s" % exc)
         if not actions:
             raise RuntimeError("L'agent n'a proposé aucune action")
         for action in actions:
@@ -41,7 +45,9 @@ class SafeAgentRuntime:
                     action.command, "; ".join(planned.get("issues", []))))
         plan = ExecutionPlan(
             agent=agent.name, prompt=str(prompt), actions=list(actions),
-            summary="%d action(s) proposée(s) par l'agent %s" % (len(actions), agent.name),
+            summary=(getattr(agent, "last_summary", "")
+                     or "%d action(s) proposée(s) par l'agent %s" % (len(actions), agent.name)),
+            metadata=dict(getattr(agent, "last_metadata", {}) or {}),
         )
         self._plans[plan.plan_id] = plan
         self._dry_run(plan)

@@ -1,4 +1,4 @@
-# Structure du dépôt freecad-automotive (après étape 11)
+# Structure du dépôt freecad-automotive (après étape 12)
 
 Mise à jour : 2026-07-10.
 
@@ -21,8 +21,8 @@ Mise à jour : 2026-07-10.
   AUTO_CreateConstructionPoint (headless) + inventaire gui_only
   (Automotive et Architecture Latérale).
 - Chargés par les `Init.py` des workbenches (no-op si le socle est absent).
-- Deux agents pilotes déterministes sont branchés via le runtime sécurisé ;
-  aucun fournisseur LLM externe n'est connecté.
+- Deux agents pilotes déterministes et les fournisseurs Claude/DeepSeek sont
+  branchés via le même runtime sécurisé.
 
 ## Agent Bridge MVP (étape 5) — voir docs/AGENT_BRIDGE.md
 
@@ -40,6 +40,13 @@ Mise à jour : 2026-07-10.
 - `Automotive/ai/pilot_agents/` : Diagnostic et Ergonomie, sans import FreeCAD.
 - `Automotive/services/agent_runtime_service.py` : façade du dock.
 - `scripts/agent_runtime_smoke.py` : validation bout en bout sous FreeCADCmd.
+
+## Fournisseurs IA (étape 12) — voir docs/AI_PROVIDERS.md
+
+- `Automotive/ai/providers/` : HTTP natif Anthropic + DeepSeek, configuration
+  par variables d'environnement, aucune clé sérialisée.
+- `Automotive/ai/provider_agent.py` : schéma JSON strict et liste blanche.
+- `scripts/provider_runtime_smoke.py` : validation hors ligne des deux formats.
 
 ## Archivé / désactivé
 

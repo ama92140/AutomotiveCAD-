@@ -299,6 +299,22 @@ class AIDomainDock(QtWidgets.QDockWidget):
         prompt_label.setStyleSheet("font-weight:600;")
         bottom_layout.addWidget(prompt_label)
 
+        provider_row = QtWidgets.QHBoxLayout()
+        provider_row.addWidget(QtWidgets.QLabel("Planificateur :"))
+        self.provider_combo = QtWidgets.QComboBox()
+        self.provider_combo.addItem("Local sécurisé (sans API)", "local")
+        status = agent_runtime_service.provider_status()
+        for label, name in (("Claude / Anthropic", "anthropic"),
+                            ("DeepSeek", "deepseek")):
+            configured = status.get(name, {}).get("configured", False)
+            text = label if configured else label + " — clé absente"
+            self.provider_combo.addItem(text, name)
+        self.provider_combo.setToolTip(
+            "Le fournisseur propose uniquement un plan JSON. "
+            "Dry-run et confirmation humaine restent obligatoires.")
+        provider_row.addWidget(self.provider_combo, 1)
+        bottom_layout.addLayout(provider_row)
+
         self.prompt = QtWidgets.QPlainTextEdit()
         self.prompt.setPlaceholderText(
             "Décrivez ici le véhicule ou donnez une instruction à l’IA.\n"
@@ -423,7 +439,8 @@ class AIDomainDock(QtWidgets.QDockWidget):
         vehicle = self._vehicle()
         if self.active_domain in ("Ergonomie", "Diagnostic"):
             result = agent_runtime_service.propose(
-                self.active_domain, text, FreeCAD.ActiveDocument)
+                self.active_domain, text, FreeCAD.ActiveDocument,
+                provider_name=self.provider_combo.currentData())
             if not result.get("ok"):
                 self.append_output("[Plan refusé] %s" % result.get("error", "Erreur inconnue"))
                 self._pending_plan = None
@@ -450,6 +467,10 @@ class AIDomainDock(QtWidgets.QDockWidget):
 
     def _display_plan(self, plan):
         self.append_output("[Plan %s] %s" % (plan.get("plan_id"), plan.get("summary")))
+        metadata = plan.get("metadata", {})
+        if metadata.get("provider"):
+            self.append_output("[Fournisseur] %s — modèle %s" % (
+                metadata.get("provider"), metadata.get("model", "—")))
         for index, action in enumerate(plan.get("actions", []), 1):
             line = "%d. %s" % (index, action.get("command"))
             if action.get("params"):

@@ -4,51 +4,97 @@
 from __future__ import annotations
 
 from automotive_core.agent_bridge import AgentBridge
+from ai.pilot_agents import DiagnosticPilotAgent, ErgonomicsPilotAgent
+from ai.provider_agent import ProviderBackedAgent
+from ai.providers import create_provider, provider_status as _provider_status
 from ai.runtime import RuntimeError, SafeAgentRuntime
 
-_runtime = None
-_document = None
+_runtimes = {}
+_plan_runtimes = {}
 
 
-def _get_runtime(doc=None):
-    global _runtime, _document
+def _get_runtime(doc=None, provider_name="local", transport=None):
     if doc is None:
         import FreeCAD as App
         doc = App.ActiveDocument
     if doc is None:
         raise RuntimeError("Aucun document actif")
-    if _runtime is None or _document is not doc:
-        _document = doc
-        _runtime = SafeAgentRuntime(
-            AgentBridge(doc, agent_name="automotive-pilot-runtime",
-                        metadata={"safety_flow": "plan-dry-run-confirm-execute"})
-        )
-    return _runtime
+    name = str(provider_name or "local").strip().lower()
+    cache_key = (id(doc), name, id(transport) if transport is not None else 0)
+    if cache_key not in _runtimes:
+        bridge = AgentBridge(
+            doc, agent_name="automotive-pilot-runtime",
+            metadata={"safety_flow": "plan-dry-run-confirm-execute",
+                      "provider": name})
+        agents = None
+        if name != "local":
+            provider = create_provider(name, transport=transport)
+            tools = bridge.list_tools()
+            agents = [
+                ProviderBackedAgent(
+                    "diagnostic", provider,
+                    DiagnosticPilotAgent.allowed_tools, tools),
+                ProviderBackedAgent(
+                    "ergonomics", provider,
+                    ErgonomicsPilotAgent.allowed_tools, tools),
+            ]
+        _runtimes[cache_key] = SafeAgentRuntime(bridge, agents=agents)
+    return _runtimes[cache_key]
 
 
-def propose(domain: str, prompt: str, doc=None) -> dict:
+def propose(domain: str, prompt: str, doc=None, provider_name="local",
+            transport=None) -> dict:
     agent = "diagnostic" if str(domain).lower().startswith("diagn") else "ergonomics"
     try:
-        return {"ok": True, "plan": _get_runtime(doc).propose(agent, prompt)}
-    except RuntimeError as exc:
+        if doc is None:
+            import FreeCAD as App
+            doc = App.ActiveDocument
+        runtime = _get_runtime(doc, provider_name, transport=transport)
+        plan = runtime.propose(agent, prompt)
+        _plan_runtimes[plan["plan_id"]] = (runtime, doc)
+        return {"ok": True, "plan": plan}
+    except Exception as exc:
         return {"ok": False, "error": str(exc)}
 
 
 def confirm_and_execute(plan_id: str, digest: str, doc=None) -> dict:
     try:
-        return {"ok": True, "plan": _get_runtime(doc).confirm_and_execute(plan_id, digest)}
-    except RuntimeError as exc:
+        runtime = _runtime_for_plan(plan_id, doc)
+        result = runtime.confirm_and_execute(plan_id, digest)
+        _plan_runtimes.pop(plan_id, None)
+        return {"ok": True, "plan": result}
+    except Exception as exc:
         return {"ok": False, "error": str(exc)}
 
 
 def reject(plan_id: str, doc=None) -> dict:
     try:
-        return {"ok": True, "plan": _get_runtime(doc).reject(plan_id)}
-    except RuntimeError as exc:
+        runtime = _runtime_for_plan(plan_id, doc)
+        result = runtime.reject(plan_id)
+        _plan_runtimes.pop(plan_id, None)
+        return {"ok": True, "plan": result}
+    except Exception as exc:
         return {"ok": False, "error": str(exc)}
 
 
+def provider_status() -> dict:
+    return _provider_status()
+
+
+def _runtime_for_plan(plan_id: str, doc=None):
+    entry = _plan_runtimes.get(plan_id)
+    if entry is None:
+        raise RuntimeError("Plan inconnu ou session FreeCAD redémarrée")
+    runtime, planned_doc = entry
+    if doc is None:
+        import FreeCAD as App
+        doc = App.ActiveDocument
+    if doc is not planned_doc:
+        raise RuntimeError(
+            "Le document actif a changé depuis le dry-run ; créez un nouveau plan")
+    return runtime
+
+
 def reset_for_tests():
-    global _runtime, _document
-    _runtime = None
-    _document = None
+    _runtimes.clear()
+    _plan_runtimes.clear()

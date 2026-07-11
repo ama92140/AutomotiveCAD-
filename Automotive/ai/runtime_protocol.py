@@ -43,6 +43,7 @@ class ExecutionPlan:
     prompt: str
     actions: List[PlannedAction]
     summary: str
+    metadata: Dict[str, Any] = field(default_factory=dict)
     plan_id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
     created_at: float = field(default_factory=time.time)
     status: PlanStatus = PlanStatus.PLANNED
@@ -62,6 +63,7 @@ class ExecutionPlan:
             "agent": self.agent,
             "prompt": self.prompt,
             "summary": self.summary,
+            "metadata": dict(self.metadata),
             "status": self.status.value,
             "created_at": self.created_at,
             "digest": self.action_digest(),
