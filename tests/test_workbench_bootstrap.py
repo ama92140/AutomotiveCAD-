@@ -60,6 +60,13 @@ def test_automotive_initgui_registers_workbenches_and_commands(freecad_testbed, 
     assert hasattr(module, "AutomotiveWorkbench")
     assert hasattr(module, "ArchLateraleWorkbench")
 
+    # Reproduit FreeCAD 1.1 : exec() avec globals et locals distincts.
+    gui._workbenches.clear()
+    source = (REPO_ROOT / "Automotive" / "InitGui.py").read_text(encoding="utf-8")
+    exec(compile(source, "Automotive/InitGui.py", "exec"),
+         {"__builtins__": __builtins__}, {"__name__": "automotive_split_exec"})
+    assert _names(gui._workbenches) == ["AutomotiveWorkbench", "ArchLateraleWorkbench"]
+
 
 def test_advancedsurface_initgui_registers_workbench_and_commands(freecad_testbed, fresh_import_state):
     _app, gui, _console = freecad_testbed
@@ -87,6 +94,12 @@ def test_advancedsurface_initgui_registers_workbench_and_commands(freecad_testbe
     assert line_cmd.GetResources()["Pixmap"]
     point_cmd.Activated()
     line_cmd.Activated()
+
+    gui._workbenches.clear()
+    source = (REPO_ROOT / "AdvancedSurface" / "InitGui.py").read_text(encoding="utf-8")
+    exec(compile(source, "AdvancedSurface/InitGui.py", "exec"),
+         {"__builtins__": __builtins__}, {"__name__": "surface_split_exec"})
+    assert _names(gui._workbenches) == ["AdvancedSurfaceWorkbench"]
 
 
 def test_advancedsurface_initgui_loads_without___file___when_syspath_contains_workbench(freecad_testbed, fresh_import_state):

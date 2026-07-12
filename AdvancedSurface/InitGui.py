@@ -64,6 +64,7 @@ def _find_mod_dir(mod_name="AdvancedSurface"):
         return mod_name
 
 
+globals().update(locals())  # FreeCAD 1.1 peut séparer globals et locals dans exec().
 ADVANCED_SURFACE_DIR = _find_mod_dir("AdvancedSurface")
 if ADVANCED_SURFACE_DIR not in sys.path:
     sys.path.insert(0, ADVANCED_SURFACE_DIR)
@@ -136,4 +137,5 @@ class AdvancedSurfaceWorkbench(Gui.Workbench):
         return "Gui::PythonWorkbench"
 
 
+globals().update(locals())  # Expose constantes/classes aux méthodes du workbench.
 Gui.addWorkbench(AdvancedSurfaceWorkbench())
