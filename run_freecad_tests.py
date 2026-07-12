@@ -143,6 +143,14 @@ def main(argv: list[str] | None = None) -> int:
         str(repo_root / 'tests' / 'test_geometry_regression.py'),
         # Bundle Windows et validation sur copie installée (étape 28).
         str(repo_root / 'tests' / 'test_windows_release.py'),
+        # Exigences, preuves et homologation interne (étape 29).
+        str(repo_root / 'tests' / 'test_compliance.py'),
+        # Agents spécialisés, RAG sourcé et évaluations métier (étape 30).
+        str(repo_root / 'tests' / 'test_multi_agent.py'),
+        # SBOM et readiness release candidate (étape 31).
+        str(repo_root / 'tests' / 'test_release_candidate.py'),
+        # Collecte réelle des preuves de qualification (étape 32).
+        str(repo_root / 'tests' / 'test_qualification.py'),
     ]
     # Socle commun (étape 2) : tests automotive_core découverts par motif.
     test_targets.extend(

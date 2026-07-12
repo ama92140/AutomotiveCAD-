@@ -8,6 +8,7 @@ from ai.pilot_agents import DiagnosticPilotAgent, ErgonomicsPilotAgent
 from ai.provider_agent import ProviderBackedAgent
 from ai.providers import create_provider, provider_status as _provider_status
 from ai.runtime import RuntimeError, SafeAgentRuntime
+from ai.specialist_agents import DOMAIN_TOOLS
 
 _runtimes = {}
 _plan_runtimes = {}
@@ -38,13 +39,19 @@ def _get_runtime(doc=None, provider_name="local", transport=None):
                     "ergonomics", provider,
                     ErgonomicsPilotAgent.allowed_tools, tools),
             ]
+            agents.extend(ProviderBackedAgent(domain,provider,allowed,tools)
+                          for domain,allowed in DOMAIN_TOOLS.items())
         _runtimes[cache_key] = SafeAgentRuntime(bridge, agents=agents)
     return _runtimes[cache_key]
 
 
 def propose(domain: str, prompt: str, doc=None, provider_name="local",
             transport=None) -> dict:
-    agent = "diagnostic" if str(domain).lower().startswith("diagn") else "ergonomics"
+    requested=str(domain).lower().strip()
+    if requested.startswith("diagn"):agent="diagnostic"
+    elif requested.startswith("ergo"):agent="ergonomics"
+    elif requested in DOMAIN_TOOLS:agent=requested
+    else:return {"ok":False,"error":"Domaine agent inconnu : %s"%domain}
     try:
         if doc is None:
             import FreeCAD as App

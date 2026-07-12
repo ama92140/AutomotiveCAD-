@@ -5,7 +5,8 @@ import hashlib,json,uuid
 from datetime import datetime,timezone
 
 GOVERNANCE_TYPES={"EngineeringBaseline","EngineeringChangeRequest","ReleaseGate",
-                  "PDMRepository","PDMItem","PDMMilestone"}
+                  "PDMRepository","PDMItem","PDMMilestone","RequirementSet",
+                  "Requirement","RequirementTraceLink","HomologationCase"}
 ECR_TRANSITIONS={"DRAFT":{"SUBMITTED"},"SUBMITTED":{"APPROVED","REJECTED"},
                  "APPROVED":{"IMPLEMENTED"},"REJECTED":set(),"IMPLEMENTED":set()}
 _UNSUPPORTED=object()
@@ -119,6 +120,8 @@ def evaluate_release_gate(doc,baseline):
             issues.append("Régression géométrique bloquante : %s"%obj.Name)
         elif typ=="GeometryRegressionSuite" and obj.SuiteStatus=="FAIL":
             issues.append("Suite de régression géométrique bloquante : %s"%obj.Name)
+        elif typ=="HomologationCase" and obj.ComplianceStatus!="PASS":
+            issues.append("Dossier d'homologation incomplet : %s"%obj.Name)
         elif typ=="SimulationStudy":
             try:
                 from simulation.federation import audit_study

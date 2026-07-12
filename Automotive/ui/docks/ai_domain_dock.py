@@ -33,7 +33,8 @@ from i18n import tr
 from services import agent_runtime_service, ai_service
 
 _DOCK_OBJECT_NAME = "AutomotiveAIDomainDock"
-_DOMAINS = ["Ergonomie", "Diagnostic", "Architecture", "Design", "Simulation", "BIW", "Ouvrants"]
+_DOMAINS = ["Ergonomie", "Diagnostic", "Architecture", "Surfaces", "Simulation", "Homologation", "Design", "BIW", "Ouvrants"]
+_SAFE_AGENT_DOMAINS = {"Ergonomie", "Diagnostic", "Architecture", "Surfaces", "Simulation", "Homologation"}
 
 
 def _main_window():
@@ -255,7 +256,9 @@ class AIDomainDock(QtWidgets.QDockWidget):
         self.diagnostic_panel.brief.hide()
         self.diagnostic_panel.apply_btn.hide()
         self.design_panel = PlaceholderPanel("Design", self.apply_domain_data)
+        self.surfaces_panel = PlaceholderPanel("Surfaces", self.apply_domain_data)
         self.sim_panel = PlaceholderPanel("Simulation", self.apply_domain_data)
+        self.homologation_panel = PlaceholderPanel("Homologation", self.apply_domain_data)
         self.biw_panel = PlaceholderPanel("BIW", self.apply_domain_data)
         self.ouvrants_panel = PlaceholderPanel("Ouvrants", self.apply_domain_data)
         self._panels = {
@@ -263,7 +266,9 @@ class AIDomainDock(QtWidgets.QDockWidget):
             "Diagnostic": self.diagnostic_panel,
             "Architecture": self.arch_panel,
             "Design": self.design_panel,
+            "Surfaces": self.surfaces_panel,
             "Simulation": self.sim_panel,
+            "Homologation": self.homologation_panel,
             "BIW": self.biw_panel,
             "Ouvrants": self.ouvrants_panel,
         }
@@ -447,7 +452,7 @@ class AIDomainDock(QtWidgets.QDockWidget):
         self.prompt.clear()
 
         vehicle = self._vehicle()
-        if self.active_domain in ("Ergonomie", "Diagnostic"):
+        if self.active_domain in _SAFE_AGENT_DOMAINS:
             result = agent_runtime_service.propose(
                 self.active_domain, text, FreeCAD.ActiveDocument,
                 provider_name=self.provider_combo.currentData())

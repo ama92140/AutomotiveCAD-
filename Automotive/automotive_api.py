@@ -204,3 +204,5 @@ if _CORE_OK:
     import pdm_api  # noqa: F401, E402
     # Golden masters et non-régression géométrique (étape 27).
     import geometry_regression_api  # noqa: F401, E402
+    # Exigences, traçabilité et homologation interne (étape 29).
+    import compliance_api  # noqa: F401, E402

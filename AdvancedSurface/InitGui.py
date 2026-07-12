@@ -70,6 +70,7 @@ if ADVANCED_SURFACE_DIR not in sys.path:
     sys.path.insert(0, ADVANCED_SURFACE_DIR)
 
 
+globals().update(locals())  # ADVANCED_SURFACE_DIR doit être visible au corps de classe.
 class AdvancedSurfaceWorkbench(Gui.Workbench):
     """AdvancedSurface workbench object."""
 

@@ -6,6 +6,7 @@ from __future__ import annotations
 import time
 
 from ai.pilot_agents import DiagnosticPilotAgent, ErgonomicsPilotAgent
+from ai.specialist_agents import default_specialists
 from ai.runtime_protocol import ExecutionPlan, PlanStatus, report_to_dict
 
 
@@ -16,7 +17,7 @@ class RuntimeError(Exception):
 class SafeAgentRuntime:
     def __init__(self, bridge, agents=None, ttl_seconds: int = 900):
         self._bridge = bridge
-        defaults = (DiagnosticPilotAgent(), ErgonomicsPilotAgent())
+        defaults = (DiagnosticPilotAgent(), ErgonomicsPilotAgent(), *default_specialists())
         self._agents = {agent.name: agent for agent in (agents or defaults)}
         self._plans = {}
         self._confirmed_digests = {}
