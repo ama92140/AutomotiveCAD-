@@ -72,10 +72,6 @@ def _find_mod_dir(mod_name="Automotive"):
         return mod_name
 
 
-# FreeCAD 1.1 exécute parfois InitGui avec dictionnaires globals/locals
-# distincts. Les fonctions Python résolvent leurs dépendances dans globals :
-# synchroniser explicitement avant le premier appel entre helpers.
-globals().update(locals())
 AUTOMOTIVE_DIR = _find_mod_dir("Automotive")
 if AUTOMOTIVE_DIR and AUTOMOTIVE_DIR not in sys.path:
     sys.path.insert(0, AUTOMOTIVE_DIR)
@@ -305,9 +301,6 @@ class ArchLateraleWorkbench(Gui.Workbench):
         return "Gui::PythonWorkbench"
 
 
-# Rend helpers, constantes et classes visibles aux méthodes lorsque FreeCAD a
-# utilisé des espaces globals/locals séparés pour exec().
-globals().update(locals())
 def _already_registered(name):
     try:
         return name in Gui.listWorkbenches()
