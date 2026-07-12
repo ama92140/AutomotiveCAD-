@@ -25,6 +25,6 @@ def open_dialog():
         App.Console.PrintMessage("[AdvancedSurface] Panneau ligne Automotive chargé : %s\n"%path)
         return
     except Exception as exc:
-        App.Console.PrintWarning("[AdvancedSurface] Panneau ligne Automotive indisponible (%s); panneau local minimal.\n"%exc)
+        App.Console.PrintWarning("[AdvancedSurface] Ligne de construction : dépendance Automotive absente ou panneau indisponible (%s); panneau local minimal.\n"%exc)
     if hasattr(Gui, "Control") and hasattr(Gui.Control, "showDialog"):
         Gui.Control.showDialog(TaskPanelConstructionLine())
