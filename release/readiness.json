@@ -1,0 +1,30 @@
+{
+  "schema": "freecad-automotive-readiness-v1",
+  "target_version": "1.0.0",
+  "minimum_passed_tests": 559,
+  "maximum_skipped_tests": 2,
+  "required_manual_checks": [
+    "workbench_load",
+    "dock_interaction",
+    "undo_redo",
+    "save_reopen",
+    "installed_copy"
+  ],
+  "required_markers": [
+    "RELEASE_SMOKE_OK",
+    "WINDOWS_RELEASE_VALIDATION_OK",
+    "ERGO_SMOKE_OK",
+    "AGENT_RUNTIME_SMOKE_OK",
+    "ASSEMBLY_SMOKE_OK",
+    "SECTION_COMPARISON_SMOKE_OK",
+    "SECTION_VALIDATION_SMOKE_OK",
+    "CAD_INTEROPERABILITY_SMOKE_OK",
+    "SIMULATION_FEDERATION_SMOKE_OK",
+    "DIGITAL_THREAD_SMOKE_OK",
+    "PDM_SMOKE_OK",
+    "SURFACE_QUALITY_SMOKE_OK",
+    "GEOMETRY_REGRESSION_SMOKE_OK",
+    "COMPLIANCE_SMOKE_OK",
+    "MULTI_AGENT_SMOKE_OK"
+  ]
+}

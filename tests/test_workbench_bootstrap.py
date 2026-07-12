@@ -1,12 +1,22 @@
 from __future__ import annotations
 
 from pathlib import Path
+import xml.etree.ElementTree as ET
 
 from conftest import REPO_ROOT, exec_module_source_without___file__, load_module_from_path
 
 
 def _names(workbenches: list[object]) -> list[str]:
     return [type(workbench).__name__ for workbench in workbenches]
+
+
+def test_automotive_manifest_declares_one_gui_module_per_subdirectory():
+    root = ET.parse(REPO_ROOT / "Automotive" / "package.xml").getroot()
+    workbenches = [node for node in root.iter() if node.tag.endswith("workbench")]
+    assert len(workbenches) == 1
+    classname = next(node for node in workbenches[0] if node.tag.endswith("classname"))
+    subdirectory = next(node for node in workbenches[0] if node.tag.endswith("subdirectory"))
+    assert classname.text == "AutomotiveWorkbench" and subdirectory.text == "./"
 
 
 def test_automotive_initgui_registers_workbenches_and_commands(freecad_testbed, fresh_import_state):

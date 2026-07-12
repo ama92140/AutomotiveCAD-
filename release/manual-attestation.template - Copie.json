@@ -1,0 +1,12 @@
+{
+  "reviewer": "ADIL-Claude",
+  "reviewed_utc": "2026-07-12T00:00:00Z",
+  "checks": {
+    "workbench_load": false,
+    "dock_interaction": false,
+    "undo_redo": false,
+    "save_reopen": false,
+    "installed_copy": false
+  },
+  "notes": "Remplacer les valeurs après vérification manuelle réelle."
+}

@@ -132,4 +132,12 @@ ses archives dans le dossier temporaire système.
     à l'étape 27 (voir `GEOMETRY_REGRESSION.md`) ;
 15. automatiser la release Windows et la validation sur copie installée —
     réalisé à l'étape 28 (voir `WINDOWS_RELEASE.md`) ;
-16. préparer la distribution `v1.0` seulement après ces preuves.
+16. formaliser les exigences et leur dossier d'homologation traçable — réalisé
+    à l'étape 29 (voir `REQUIREMENTS_COMPLIANCE.md`) ;
+17. étendre les agents spécialisés, le RAG sourcé et leurs évaluations métier —
+    réalisé à l'étape 30 (voir `MULTI_AGENT_SPECIALISTS.md`) ;
+18. produire le SBOM et le verdict de readiness de la release candidate —
+    réalisé à l'étape 31 (voir `RELEASE_CANDIDATE.md`) ;
+19. exécuter la qualification Windows et collecter les preuves réelles — réalisé
+    à l'étape 32 (voir `RC_QUALIFICATION.md`) ;
+20. publier `v1.0` seulement après revue et approbation humaines des preuves.

@@ -12,13 +12,9 @@
       <classname>AutomotiveWorkbench</classname>
       <subdirectory>./</subdirectory>
     </workbench>
-    <!-- Second workbench enregistré par le même InitGui.py : déclaré ici
-         pour que le gestionnaire d'addons et l'activation/désactivation
-         des workbenches le connaissent. -->
-    <workbench>
-      <classname>ArchLateraleWorkbench</classname>
-      <subdirectory>./</subdirectory>
-    </workbench>
+    <!-- Un seul module par sous-répertoire : InitGui.py enregistre ensuite
+         AutomotiveWorkbench ET ArchLateraleWorkbench. Déclarer deux fois ./
+         empêche FreeCAD 1.1 de découvrir correctement le bootstrap GUI. -->
   </content>
   <freecadmin>1.1.0</freecadmin>
 </package>

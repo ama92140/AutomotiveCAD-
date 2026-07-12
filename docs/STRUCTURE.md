@@ -151,6 +151,33 @@ Mise à jour : 2026-07-11.
 - `scripts/installed_copy_smoke.py` : preuve FreeCADCmd que les modules chargés
   proviennent de la copie distribuée.
 
+## Exigences et homologation (étape 29) — voir docs/REQUIREMENTS_COMPLIANCE.md
+
+- `Automotive/governance/compliance.py` : exigences versionnées, liens typés,
+  matrice de traçabilité et dossier d'homologation interne.
+- `Automotive/compliance_api.py` : sept commandes headless.
+- `scripts/compliance_smoke.py` : chaîne exigence→preuve→rapport et persistance.
+
+## Agents spécialisés (étape 30) — voir docs/MULTI_AGENT_SPECIALISTS.md
+
+- `Automotive/ai/specialist_agents.py` : quatre domaines et listes blanches.
+- `Automotive/ai/knowledge_base.py` : recherche locale sourcée avec SHA-256.
+- `Automotive/ai/multi_agent.py` : orchestration sans fusion des confirmations
+  et évaluations métier déterministes.
+- `scripts/multi_agent_smoke.py` : paquet architecture/surfaces sous AgentBridge.
+
+## Readiness release candidate (étape 31) — voir docs/RELEASE_CANDIDATE.md
+
+- `release/readiness.json` : contrat fermé des preuves obligatoires.
+- `scripts/release_candidate.py` : verdict bloquant et SBOM JSON SHA-256.
+- `scripts/release_candidate_smoke.py` : validation pure sans publication.
+
+## Qualification RC (étape 32) — voir docs/RC_QUALIFICATION.md
+
+- `scripts/qualification.py` : analyse des logs et attestation GUI stricte.
+- `scripts/qualify_release_candidate.ps1` : campagne Windows complète.
+- `release/manual-attestation.template.json` : contrôles humains obligatoires.
+
 ## Archivé / désactivé
 
 | Élément | Statut |
