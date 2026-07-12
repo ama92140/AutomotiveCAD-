@@ -49,3 +49,54 @@ except ImportError:
     pass
 except Exception as exc:
     App.Console.PrintWarning(f"[Automotive] exposition CommandAPI ignorée : {exc}\n")
+
+
+def _ensure_gui_bootstrap(mod_name="Automotive"):
+    """Charge InitGui en secours sous FreeCAD GUI 1.1.
+
+    Certaines installations découvrent package.xml et exécutent Init.py sans
+    exécuter InitGui.py. Le chargement est limité au mode GUI et InitGui rend
+    lui-même l'enregistrement idempotent.
+    """
+    if not bool(getattr(App, "GuiUp", False)):
+        return
+    import importlib.util
+    import os
+    import sys
+
+    candidates = []
+    try:
+        candidates.append(os.path.dirname(os.path.abspath(__file__)))
+    except Exception:
+        pass
+    for entry in list(sys.path):
+        try:
+            if os.path.basename(os.path.normpath(entry)) == mod_name:
+                candidates.append(entry)
+        except Exception:
+            continue
+    try:
+        candidates.append(os.path.join(App.getUserAppDataDir(), "Mod", mod_name))
+    except Exception:
+        pass
+    for folder in candidates:
+        path = os.path.join(folder, "InitGui.py")
+        if not os.path.isfile(path):
+            continue
+        try:
+            module_name = "AutomotiveInitGuiBootstrap"
+            if module_name in sys.modules:
+                return
+            spec = importlib.util.spec_from_file_location(module_name, path)
+            module = importlib.util.module_from_spec(spec)
+            sys.modules[module_name] = module
+            spec.loader.exec_module(module)
+            App.Console.PrintMessage("[Automotive] InitGui.py bootstrap loaded\n")
+            return
+        except Exception as exc:
+            sys.modules.pop("AutomotiveInitGuiBootstrap", None)
+            App.Console.PrintError("[Automotive] InitGui bootstrap failed: %s\n" % exc)
+            return
+
+
+_ensure_gui_bootstrap("Automotive")

@@ -21,13 +21,15 @@ load_module_from_path = _ROOT_CONFTEST.load_module_from_path
 
 
 def test_automotive_init_imports_without___file__(freecad_testbed, fresh_import_state):
-    _app, _gui, _console = freecad_testbed
+    _app, gui, _console = freecad_testbed
     workbench_dir = REPO_ROOT / "Automotive"
     if str(workbench_dir) not in sys.path:
         sys.path.insert(0, str(workbench_dir))
 
     module = exec_module_source_without___file__(workbench_dir / "Init.py", "test_automotive_init_no_file")
     assert hasattr(module, "App")
+    assert [type(item).__name__ for item in gui._workbenches] == [
+        "AutomotiveWorkbench", "ArchLateraleWorkbench"]
 
 
 def test_advancedsurface_init_imports_with_freecad_stub(freecad_testbed, fresh_import_state):

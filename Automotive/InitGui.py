@@ -301,14 +301,23 @@ class ArchLateraleWorkbench(Gui.Workbench):
         return "Gui::PythonWorkbench"
 
 
-try:
-    Gui.addWorkbench(AutomotiveWorkbench())
-except Exception:
-    App.Console.PrintError("[Automotive] addWorkbench failed\n")
-    App.Console.PrintError(traceback.format_exc() + "\n")
+def _already_registered(name):
+    try:
+        return name in Gui.listWorkbenches()
+    except Exception:
+        return False
 
-try:
-    Gui.addWorkbench(ArchLateraleWorkbench())
-except Exception:
-    App.Console.PrintError("[ArchLat] addWorkbench failed\n")
-    App.Console.PrintError(traceback.format_exc() + "\n")
+
+if not _already_registered("AutomotiveWorkbench"):
+    try:
+        Gui.addWorkbench(AutomotiveWorkbench())
+    except Exception:
+        App.Console.PrintError("[Automotive] addWorkbench failed\n")
+        App.Console.PrintError(traceback.format_exc() + "\n")
+
+if not _already_registered("ArchLateraleWorkbench"):
+    try:
+        Gui.addWorkbench(ArchLateraleWorkbench())
+    except Exception:
+        App.Console.PrintError("[ArchLat] addWorkbench failed\n")
+        App.Console.PrintError(traceback.format_exc() + "\n")
