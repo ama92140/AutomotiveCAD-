@@ -146,8 +146,26 @@ ICONS = {
 }
 
 
+#: commandes historiques (hors catalogue) : même principe
+LEGACY_ICONS = {
+    "AdvancedSurface_Loft": "I_MultiSectionCmd", "AdvancedSurface_Sweep": "I_Sweep", "AdvancedSurface_Fill": "I_Fill",
+    "AdvancedSurface_ThroughCurves": "I_CldMultiSection", "AdvancedSurface_Offset": "I_Offset",
+    "AdvancedSurface_Blend": "I_SurfaceBlend", "AdvancedSurface_ConstructionPoint": "I_Point",
+    "AdvancedSurface_ConstructionLine": "I_Line",
+}
+
+
 def icon_name(entry):
     return ICONS.get(entry.command, "")
+
+
+def icon_for_command(command):
+    """Nom de l'icône CATIA d'une commande (catalogue ou historique), '' si aucune."""
+    return ICONS.get(command) or LEGACY_ICONS.get(command, "")
+
+
+def all_icon_names():
+    return sorted({n for n in list(ICONS.values()) + list(LEGACY_ICONS.values()) if n})
 
 
 def command_names():

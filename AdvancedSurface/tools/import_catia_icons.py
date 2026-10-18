@@ -25,15 +25,12 @@ def main(source=DEFAULT_SOURCE, size=24):
         from PySide6 import QtCore, QtGui
     except ImportError:
         from PySide2 import QtCore, QtGui
-    from FeatureCatalog import CATALOG, icon_name
+    from FeatureCatalog import all_icon_names
 
     out = os.path.join(ROOT, "Gui", "Resources", "icons", "catia")
     os.makedirs(out, exist_ok=True)
     done, missing = [], []
-    for entry in CATALOG:
-        name = icon_name(entry)
-        if not name:
-            continue
+    for name in all_icon_names():
         src = os.path.join(source, name + ".bmp")
         if not os.path.isfile(src):
             missing.append(name)

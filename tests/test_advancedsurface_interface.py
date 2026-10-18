@@ -273,3 +273,11 @@ def test_icon_importer_converts_a_bmp_with_transparent_background(tmp_path):
     img.setPixel(1, 1, 0xFF112233)
     mod._make_transparent(img)
     assert img.pixel(0, 0) == 0x00000000 and img.pixel(1, 1) == 0xFF112233
+
+
+def test_legacy_commands_have_icons_too():
+    legacy = {"AdvancedSurface_Loft", "AdvancedSurface_Sweep", "AdvancedSurface_Fill", "AdvancedSurface_ThroughCurves",
+              "AdvancedSurface_Offset", "AdvancedSurface_Blend", "AdvancedSurface_ConstructionPoint", "AdvancedSurface_ConstructionLine"}
+    assert set(FC.LEGACY_ICONS) == legacy and all(FC.icon_for_command(c) for c in legacy)
+    assert not set(FC.LEGACY_ICONS) & set(FC.ICONS)
+    assert set(FC.all_icon_names()) >= {"I_Sweep", "I_Point", "I_Line", "I_Join"}
