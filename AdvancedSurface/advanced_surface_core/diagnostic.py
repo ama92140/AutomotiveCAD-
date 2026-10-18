@@ -49,6 +49,9 @@ KNOWN_CODES: dict[str, str] = {
     "AS_NO_INTERSECTION": "Aucune intersection entre les éléments.",
     "AS_PROJECTION_EMPTY": "La projection ne produit aucune géométrie.",
     "AS_UNSUPPORTED_SUPPORT": "Support non géré par cette version (voir message).",
+    "AS_JOIN_DISCONNECTED": "Join : le résultat n'est pas connexe.",
+    "AS_JOIN_NOT_TANGENT": "Join : rupture de tangence au-delà du seuil.",
+    "AS_HEALING_DONE": "Réparation effectuée (information).",
 }
 
 
