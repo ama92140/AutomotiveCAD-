@@ -111,12 +111,13 @@ def _read_loft_inputs(obj):
         except Exception as exc:
             raise AsInputError("AS_INPUT_INVALID", "Section [%d] invalide : %s" % (i, exc),
                                location="Loft", data={"field": "Sections", "index": i}) from exc
-    return {"wires": wires, "solid": bool(getattr(obj, "Solid", False))}
+    return {"wires": wires, "solid": bool(getattr(obj, "Solid", False)),
+            "ruled": bool(getattr(obj, "Ruled", False)), "closed": bool(getattr(obj, "ClosedLoft", False))}
 
 
 def _compute_loft(spec, topdata):
     try:
-        result = Part.makeLoft(spec["wires"], spec["solid"], False, False)
+        result = Part.makeLoft(spec["wires"], spec["solid"], spec["ruled"], spec["closed"])
     except Exception as exc:
         raise AsInternalError("GSMMODELINTERNAL_ERR_2800", "Part.makeLoft a échoué : %s" % exc,
                               location="Loft") from exc
@@ -193,8 +194,12 @@ def make_loft_object(doc, name="AdvancedLoft"):
     obj = doc.addObject("Part::FeaturePython", name)
     obj.addProperty("App::PropertyLinkSubList", "Sections", "AdvancedSurface", "Sections du loft")
     obj.addProperty("App::PropertyBool", "Solid", "AdvancedSurface", "Créer un solide")
+    obj.addProperty("App::PropertyBool", "Ruled", "AdvancedSurface", "Loft réglé (segments droits entre sections)")
+    obj.addProperty("App::PropertyBool", "ClosedLoft", "AdvancedSurface", "Refermer le loft sur la première section")
     obj.Sections = []
     obj.Solid = False
+    obj.Ruled = False
+    obj.ClosedLoft = False
     ensure_result_properties(obj)
 
     LoftProxy(obj)

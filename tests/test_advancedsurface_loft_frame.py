@@ -81,3 +81,33 @@ def test_invalid_section_reports_its_index(doc):
     assert loft.OperationSuccess is False
     d = load_diagnostics(loft).items[0]
     assert d.code == "AS_INPUT_INVALID" and d.data == {"field": "Sections", "index": 1}
+
+
+# ------------------------------------------------------------------------- ruled / closed (P3)
+def _square(doc, name, z, start=0, reverse=False):
+    pts = [App.Vector(0, 0, z), App.Vector(10, 0, z), App.Vector(10, 10, z), App.Vector(0, 10, z)]
+    pts = pts[start:] + pts[:start]
+    if reverse:
+        pts = [pts[0]] + list(reversed(pts[1:]))
+    obj = doc.addObject("Part::Feature", name)
+    obj.Shape = Part.makePolygon(pts + [pts[0]])
+    return obj
+
+
+def test_closed_loft_option(doc):
+    loft = make_loft_object(doc)
+    loft.ClosedLoft, loft.Ruled = True, True
+    loft.Sections = [(_square(doc, "A", 0.0), ("",)), (_square(doc, "B", 10.0), ("",)), (_square(doc, "C", 20.0), ("",))]
+    doc.recompute()
+    assert loft.OperationSuccess
+    assert loft.Shape.BoundBox.ZMax >= 20.0 - 1e-6
+
+
+def test_ruled_option_gives_straight_rulings(doc):
+    loft = make_loft_object(doc)
+    loft.Ruled = True
+    loft.Sections = [(_square(doc, "A", 0.0), ("",)), (_square(doc, "B", 10.0, start=2, reverse=True), ("",))]
+    doc.recompute()
+    assert loft.OperationSuccess
+    # OpenCASCADE already couples the sections itself: no twist even with shifted/reversed squares
+    assert abs(loft.Shape.Area - 400.0) < 1e-6
