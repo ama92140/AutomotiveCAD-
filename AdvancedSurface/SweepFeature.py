@@ -43,8 +43,10 @@ import FreeCAD as App
 import FreeCADGui as Gui
 import Part
 
+from advanced_surface_core.diagnostic import AsInputError, AsInternalError
 from advanced_surface_core.results import ensure_result_properties
-from advanced_surface_services.common import update_validation_only
+from advanced_surface_core.tolerance import default_tolerance
+from advanced_surface_services.common import execute_with_build
 
 ICON_PATH = os.path.join(
     App.getResourceDir(),
@@ -928,6 +930,101 @@ def _execute_circular_three_guides(obj):
 
 
 # ---------------------------------------------------------------------------
+# Cadre de build GSD (validation typée par mode, journal, diagnostics)
+# ---------------------------------------------------------------------------
+
+SWEEP_EXPECTED_TYPES = ("Shell", "Solid", "Face", "Compound")
+
+# Entrées obligatoires par mode : tuple de noms de propriétés de type lien.
+_REQUIRED_LINKS = {
+    "Explicite — Standard":               ("Guide1", "Profile"),
+    "Explicite — Direction d'extraction": ("Guide1", "Profile"),
+    "Explicite — Surface de référence":   ("Guide1", "Profile", "RefSurface"),
+    "Explicite — Deux courbes guides":    ("Guide1", "Profile", "Guide2"),
+    "Réglé — Deux limites":               ("Guide1",),
+    "Réglé — Direction de dépouille":     ("Guide1",),
+    "Réglé — Surface de référence":       ("Guide1", "RefSurface"),
+    "Réglé — Surface de tangence":        ("Guide1", "RefSurface"),
+    "Circulaire — Rayon":                 ("Guide1",),
+    "Circulaire — Deux courbes guides":   ("Guide1", "Guide2"),
+    "Circulaire — Trois courbes guides":  ("Guide1", "Guide2", "Guide3"),
+}
+
+
+def _link_is_unset(ref):
+    return not ref or (isinstance(ref, (tuple, list)) and not ref[0])
+
+
+def _mode_functions(obj):
+    return {
+        "Explicite — Standard":               lambda: _execute_explicit(obj, frenet=True),
+        "Explicite — Direction d'extraction": lambda: _execute_explicit(obj, frenet=False),
+        "Explicite — Surface de référence":   lambda: _execute_explicit_ref_surface(obj),
+        "Explicite — Deux courbes guides":    lambda: _execute_explicit_two_guides(obj),
+        "Réglé — Deux limites":               lambda: _execute_ruled_two_limits(obj),
+        "Réglé — Direction de dépouille":     lambda: _execute_ruled_draft_dir(obj),
+        "Réglé — Surface de référence":       lambda: _execute_ruled_ref_surface(obj),
+        "Réglé — Surface de tangence":        lambda: _execute_ruled_tangent_surface(obj),
+        "Circulaire — Rayon":                 lambda: _execute_circular_radius(obj),
+        "Circulaire — Deux courbes guides":   lambda: _execute_circular_two_guides(obj),
+        "Circulaire — Trois courbes guides":  lambda: _execute_circular_three_guides(obj),
+    }
+
+
+def _read_sweep_inputs(obj):
+    """Valide mode et entrées (AsInputError) avant de lancer le calcul."""
+    tol = default_tolerance()
+    mode = getattr(obj, "SweepMode", "Explicite — Standard")
+    fn = _mode_functions(obj).get(mode)
+    if fn is None:
+        raise AsInputError("AS_INPUT_INVALID", "Mode de sweep inconnu : '%s'." % mode,
+                           location="Sweep", data={"field": "SweepMode", "value": str(mode)})
+    for name in _REQUIRED_LINKS[mode]:
+        if _link_is_unset(getattr(obj, name, None)):
+            raise AsInputError("AS_INPUT_MISSING", "%s non défini (mode « %s »)." % (name, mode),
+                               location="Sweep", data={"field": name, "mode": mode})
+
+    def positive(name, value):
+        if not value > tol.resolution_length:
+            raise AsInputError("AS_INPUT_INVALID",
+                               "%s doit dépasser la résolution (%g mm) : valeur %g." % (name, tol.resolution_length, value),
+                               location="Sweep", data={"field": name, "value": value, "mode": mode})
+
+    if mode in ("Circulaire — Rayon", "Circulaire — Deux courbes guides"):
+        positive("Radius", float(getattr(obj, "Radius", 10.0)))
+    if mode in ("Réglé — Surface de référence", "Réglé — Surface de tangence"):
+        positive("Length1", float(getattr(obj, "Length1", 20.0)))
+    if mode == "Réglé — Direction de dépouille":
+        direction = getattr(obj, "DraftDirection", App.Vector(0, 0, 1))
+        if direction.Length <= tol.resolution_length:
+            raise AsInputError("AS_INPUT_INVALID", "DraftDirection est un vecteur nul.",
+                               location="Sweep", data={"field": "DraftDirection", "mode": mode})
+    if mode == "Réglé — Deux limites" and _link_is_unset(getattr(obj, "Guide2", None)):
+        if float(getattr(obj, "Length1", 20.0)) + float(getattr(obj, "Length2", 0.0)) <= tol.resolution_length:
+            raise AsInputError("AS_INPUT_INVALID",
+                               "Longueur du profil nulle (Length1 + Length2) sans Guide2.",
+                               location="Sweep", data={"field": "Length1", "mode": mode})
+    return {"obj": obj, "mode": mode, "fn": fn}
+
+
+def _compute_sweep(spec, topdata):
+    """Appelle le calcul du mode (qui renseigne obj.Shape), puis journalise le résultat."""
+    obj, mode = spec["obj"], spec["mode"]
+    spec["fn"]()
+    shape = getattr(obj, "Shape", None)
+    if shape is None or shape.isNull():
+        raise AsInternalError(
+            "GSMMODELINTERNAL_ERR_2800",
+            "Sweep « %s » : aucune forme produite (détail dans la console)." % mode,
+            location="Sweep", data={"mode": mode})
+    op = topdata.journal.begin_op("Sweep")
+    ids = topdata.journal.ids
+    topdata.journal.report_creation(op, [ids.next(op, "face") for _ in shape.Faces], role="face")
+    topdata.journal.report_creation(op, [ids.next(op, "edge") for _ in shape.Edges], role="edge")
+    return shape
+
+
+# ---------------------------------------------------------------------------
 # Proxy FreeCAD
 # ---------------------------------------------------------------------------
 
@@ -938,33 +1035,8 @@ class SweepProxy:
         obj.Proxy = self
 
     def execute(self, obj):
-        mode = getattr(obj, "SweepMode", "Explicite — Standard")
-
-        dispatch = {
-            "Explicite — Standard":               lambda: _execute_explicit(obj, frenet=True),
-            "Explicite — Direction d'extraction": lambda: _execute_explicit(obj, frenet=False),
-            "Explicite — Surface de référence":   lambda: _execute_explicit_ref_surface(obj),
-            "Explicite — Deux courbes guides":    lambda: _execute_explicit_two_guides(obj),
-            "Réglé — Deux limites":               lambda: _execute_ruled_two_limits(obj),
-            "Réglé — Direction de dépouille":     lambda: _execute_ruled_draft_dir(obj),
-            "Réglé — Surface de référence":       lambda: _execute_ruled_ref_surface(obj),
-            "Réglé — Surface de tangence":        lambda: _execute_ruled_tangent_surface(obj),
-            "Circulaire — Rayon":                 lambda: _execute_circular_radius(obj),
-            "Circulaire — Deux courbes guides":   lambda: _execute_circular_two_guides(obj),
-            "Circulaire — Trois courbes guides":  lambda: _execute_circular_three_guides(obj),
-        }
-
-        fn = dispatch.get(mode)
-        if fn is None:
-            App.Console.PrintError(f"[AdvancedSurface] Sweep mode inconnu : '{mode}'\n")
-            obj.Shape = Part.Shape()
-        else:
-            fn()
-        update_validation_only(
-            obj,
-            ("Shell", "Solid", "Face", "Compound"),
-            require_volume=bool(getattr(obj, "Solid", False)),
-        )
+        execute_with_build(obj, "Sweep", SWEEP_EXPECTED_TYPES, _read_sweep_inputs, _compute_sweep,
+                           require_volume=bool(getattr(obj, "Solid", False)))
 
     def onChanged(self, obj, prop):
         pass
