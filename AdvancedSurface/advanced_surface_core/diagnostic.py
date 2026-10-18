@@ -67,6 +67,14 @@ KNOWN_CODES: dict[str, str] = {
     "AS_DEVELOP_NOT_DEVELOPABLE": "La surface n'est pas développable dans la tolérance.",
     "AS_SIMPLIFY_DONE": "Simplification effectuée (information).",
     "AS_SIMPLIFY_DEVIATION": "Simplification : écart interne au-delà du seuil.",
+    "AS_COMB_REPORT": "Peigne de courbure (information).",
+    "AS_CONNECT_REPORT": "Contrôle de raccord : continuité exigée atteinte (information).",
+    "AS_CONTINUITY_NOT_MET": "Contrôle de raccord : la continuité exigée n'est pas atteinte.",
+    "AS_NO_COMMON_EDGE": "Les deux faces n'ont pas de bord commun.",
+    "AS_DRAFT_REPORT": "Analyse de dépouille : aucune zone sous le minimum (information).",
+    "AS_DRAFT_UNDER": "Analyse de dépouille : zones sous la dépouille minimale.",
+    "AS_DISTANCE_REPORT": "Analyse de distance (information).",
+    "AS_CURVATURE_REPORT": "Analyse de courbure surfacique (information).",
     "AS_HEALING_DONE": "Réparation effectuée (information).",
 }
 

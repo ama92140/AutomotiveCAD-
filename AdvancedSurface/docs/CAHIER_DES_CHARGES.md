@@ -491,7 +491,7 @@ Chaque phase se termine par : tests verts, comparaison oracle (§12.1) sur ≥ 3
 
 ---
 
-## 15. Statut d'avancement (branche `feature/as-p0-core`, 398 tests réussis, 2 ignorés GUI, dans les deux ordres)
+## 15. Statut d'avancement (branche `feature/as-p0-core`, 430 tests réussis, 2 ignorés GUI, dans les deux ordres)
 
 | Phase | Statut | Détail |
 |---|---|---|
@@ -502,7 +502,7 @@ Chaque phase se termine par : tests verts, comparaison oracle (§12.1) sur ≥ 3
 | P2 hybride (§7) | **Fait** (cœur) | `HybridOps` : Join (chaînage, fermeture des jeux ≤ tolérance, contrôle connexité/tangence, couture de faces), Split, Trim (Keep/Remove par point), Healing. `HybridTopo` : Extrapolate (courbe G1/G2, bord de face G1), Untrim, Disassemble, Invert, Near. `classify.py` : classement point/volume par vote de rayons. Reste : Intersection hybride dédiée, couture avec jeu (non gérée par `sewShape`), Extrapolate de surface G2, simplification à l'assemblage. |
 | P3 mise à niveau (§8) | **Fait**, avec réserves | Fill : contraintes intérieures (courbes, points) + rapport d'écart. Loft : Ruled, ClosedLoft, **guides** (surface de Gordon, `GuidedLoft`). Blend : **G2** (section quintique à courbure imposée). Sweep : mode transport parallèle + répartition de torsion (`frames.py`), détection de surfaces canoniques plan/sphère/cylindre (information). Réserves : pas de spine ni de couplage explicite pour le Loft (OpenCASCADE couple déjà les sections), guides + Solid refusé, couture C0 des sections fermées guidées, canonique non substitué, cône/tore non détectés. |
 | P4 filets, développements (§9) | **Fait**, première version | `RibbonFillet` : filet face-face par bille roulante (système implicite tracé par le marcheur), filet d'arêtes (rayon constant/linéaire, OCC). `DevelopOps` : Unfold (LSCM, rapport de distorsion), Develop (refus si non développable), Simplify (UnifySameDomain + écart interne). Reste : rayon variable par loi, filet cordal/tritangent/courbe de maintien, coins (`BlendVertex`), relimitation des supports, déchirures et transferts de l'Unfold, simplification par approximation de patchs. |
-| P5 analyse (§10) | À faire | |
+| P5 analyse (§10) | **Fait**, première version | `analysis.py` (pur) + `AnalysisOps` : peigne de courbure (statistiques, rayon min, inflexions, poils auto-échelonnés) ; **Connect Checker G0-G3** le long du bord commun (G2 = écart des vecteurs de courbure des sections normales, G3 = variation de courbure en s'éloignant du bord, échantillonnage adaptatif ≥ 21 points + 2 passes de raffinement, position du pire point, poils d'erreur) ; dépouille (angle signé, part de surface sous le minimum, faces fautives) ; distance min/max (maximum unilatéral raffiné par DIRECT) ; courbure surfacique (Gauss, moyenne, fraction développable). Résultats dans les diagnostics typés (`AS_*_REPORT`), pas de coloration de la face (limite FreeCAD : une forme n'a pas de champ de couleurs). Reste : isoparamétriques, information géométrique, échelle de couleur affichée (`color_scale` prête), anciens `continuity.py`/`surface_quality_api.py` conservés tels quels. |
 | P6 GSO (§9.6) | À faire | |
 | Transverse (§11) | À faire | UI à états, panneaux, registre de commandes (`_GUI_COMMANDS` inchangé : un test fige la liste). |
 
