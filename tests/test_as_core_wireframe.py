@@ -99,6 +99,15 @@ class TestPlanes:
         assert np.dot(u, v) == pytest.approx(0, abs=1e-12) and np.linalg.norm(u) == pytest.approx(1)
         assert np.dot(u, p.normal) == pytest.approx(0, abs=1e-12) and np.cross(u, v) == pytest.approx(p.normal)
 
+    def test_basis_follows_the_opencascade_default_x_direction(self):
+        z = C.Plane(np.zeros(3), np.array([0, 0, 1.0]))
+        assert z.basis()[0] == pytest.approx([1, 0, 0]) and z.basis()[1] == pytest.approx([0, 1, 0])
+        x = C.Plane(np.zeros(3), np.array([1.0, 0, 0]))
+        assert np.cross(x.normal, x.basis()[0]) == pytest.approx(x.basis()[1])
+        y = C.Plane(np.zeros(3), np.array([0, 1.0, 0]))
+        assert abs(np.dot(y.basis()[0], y.normal)) < 1e-12
+        assert C.circle_center_radius([0, 0, 0], [0, 0, 1], 2.0).point_at(0.0) == pytest.approx([2, 0, 0])
+
     def test_tolerance_scale_changes_collinearity_threshold(self):
         pts = ([0, 0, 0], [100, 0, 0], [50, 0.05, 0])        # 0.05 mm height
         C.plane_from_3_points(*pts)                           # fine at scale 1 (resolution 1e-3)

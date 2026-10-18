@@ -12,9 +12,10 @@ App = pytest.importorskip("FreeCAD")
 Part = pytest.importorskip("Part")
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-for extra in (str(REPO_ROOT), str(REPO_ROOT / "AdvancedSurface")):
-    if extra not in sys.path:
-        sys.path.insert(0, extra)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _as_paths import prefer_repo_modules  # noqa: E402
+
+prefer_repo_modules(REPO_ROOT)
 
 from OffsetSurfaceFeature import make_offset_surface_object  # noqa: E402
 from advanced_surface_core.config import CURRENT_ALGO_LEVEL  # noqa: E402

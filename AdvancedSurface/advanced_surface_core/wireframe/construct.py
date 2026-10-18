@@ -33,6 +33,20 @@ __all__ = [
 ]
 
 
+def _ax2_xdir(n: np.ndarray) -> np.ndarray:
+    """X direction chosen by gp_Ax2(P, N) for a unit normal N (OpenCASCADE rule)."""
+    nx, ny, nz = (float(c) for c in n)
+    a, b, c = abs(nx), abs(ny), abs(nz)
+    if b <= a and b <= c:
+        x = (-nz, 0.0, nx) if a > c else (nz, 0.0, -nx)
+    elif a <= b and a <= c:
+        x = (0.0, -nz, ny) if b > c else (0.0, nz, -ny)
+    else:
+        x = (-ny, nx, 0.0) if a > b else (ny, -nx, 0.0)
+    x = np.array(x)
+    return x / np.linalg.norm(x)
+
+
 def vec(p: Sequence[float]) -> np.ndarray:
     a = np.asarray(p, float)
     if a.shape != (3,):
@@ -69,12 +83,13 @@ class Plane:
         return abs(self.signed_distance(p)) <= (tol or default_tolerance()).resolution_length
 
     def basis(self) -> tuple[np.ndarray, np.ndarray]:
-        """Orthonormal (u, v) spanning the plane, right-handed with the normal."""
-        n = self.normal
-        ref = np.array([1.0, 0.0, 0.0]) if abs(n[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
-        u = np.cross(ref, n)
-        u /= np.linalg.norm(u)
-        return u, np.cross(n, u)
+        """Orthonormal (u, v) spanning the plane, right-handed with the normal.
+
+        ``u`` follows OpenCASCADE's gp_Ax2 default X direction, so a circle or a plane built
+        here has the same angle origin as the same object created in FreeCAD (normal +Z -> u = +X).
+        """
+        u = _ax2_xdir(self.normal)
+        return u, np.cross(self.normal, u)
 
     @property
     def equation(self) -> tuple[float, float, float, float]:

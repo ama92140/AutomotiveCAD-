@@ -6,6 +6,8 @@ import sys
 import types
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 ADV_DIR = REPO_ROOT / "AdvancedSurface"
 
@@ -282,6 +284,24 @@ def make_qt_modules():
     qtgui = types.SimpleNamespace(QColor=lambda *_args, **_kwargs: None)
     qtcore = types.SimpleNamespace()
     return widgets, qtgui, qtcore
+
+
+@pytest.fixture(autouse=True)
+def _restore_repo_modules():
+    """load_module() stores modules built against a fake FreeCAD in sys.modules; without cleanup the
+    next real-FreeCAD test (e.g. a document reopened by name) would run that fake-bound copy."""
+    before = dict(sys.modules)
+    yield
+    root = str(REPO_ROOT.resolve()).lower()
+    for name, mod in list(sys.modules.items()):
+        if before.get(name) is mod:
+            continue
+        origin = (getattr(mod, "__file__", None) or "").lower()
+        if origin.startswith(root):
+            if name in before:
+                sys.modules[name] = before[name]
+            else:
+                del sys.modules[name]
 
 
 def load_module(name: str, path: Path):
