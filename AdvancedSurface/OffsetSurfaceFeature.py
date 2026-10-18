@@ -13,15 +13,16 @@ Paramètres :
   BothSides      — si True, crée les deux côtés (+D et -D) comme un compound
 """
 
-import traceback
 import os
 
 import FreeCAD as App
 import FreeCADGui as Gui
 import Part
 
+from advanced_surface_core.diagnostic import AsInputError, AsInternalError
 from advanced_surface_core.results import ensure_result_properties
-from advanced_surface_services.common import execute_and_validate
+from advanced_surface_core.tolerance import default_tolerance
+from advanced_surface_services.common import execute_with_build
 
 ICON_PATH = os.path.join(
     App.getResourceDir(),
@@ -29,7 +30,12 @@ ICON_PATH = os.path.join(
     "AdvancedSurface_Workbench.svg",
 )
 
-_TOLERANCE = 1e-4
+OFFSET_EXPECTED_TYPES = ("Face", "Shell", "Solid", "Compound")
+
+
+def _offset_tolerance(tol=None):
+    """Tolérance passée à OCCT makeOffsetShape : resolution_length / 10 (1e-4 mm à l'échelle 1)."""
+    return (tol or default_tolerance()).resolution_length * 0.1
 
 
 # ---------------------------------------------------------------------------
@@ -54,11 +60,11 @@ def _get_source_shape(ref):
     raise ValueError(f"Référence non supportée : {type(ref)}")
 
 
-def _offset_shape(src_shape, distance):
+def _offset_shape(src_shape, distance, tol=None):
     """Applique l'offset sur le shape source."""
     # Essai direct
     try:
-        result = src_shape.makeOffsetShape(distance, _TOLERANCE)
+        result = src_shape.makeOffsetShape(distance, _offset_tolerance(tol))
         if result is not None and not result.isNull():
             return result
     except Exception:
@@ -72,13 +78,50 @@ def _offset_shape(src_shape, distance):
             shell = Part.Shell(src_shape.Faces)
         else:
             raise ValueError("Aucune face trouvée dans le shape source.")
-        result = shell.makeOffsetShape(distance, _TOLERANCE)
+        result = shell.makeOffsetShape(distance, _offset_tolerance(tol))
         if result is not None and not result.isNull():
             return result
     except Exception as exc:
         raise RuntimeError(f"makeOffsetShape échoué : {exc}") from exc
 
     raise RuntimeError("makeOffsetShape → shape nulle.")
+
+
+def _read_offset_inputs(obj):
+    """Valide les entrées (AsInputError), jamais de résultat partiel."""
+    tol = default_tolerance()
+    src_ref = getattr(obj, "SourceSurface", None)
+    if not src_ref or (isinstance(src_ref, (tuple, list)) and not src_ref[0]):
+        raise AsInputError("AS_INPUT_MISSING", "SourceSurface non défini.",
+                           location="Offset", data={"field": "SourceSurface"})
+    distance = float(getattr(obj, "Distance", 10.0))
+    if abs(distance) < tol.resolution_length:
+        raise AsInputError("AS_INPUT_INVALID",
+                           "Distance d'offset nulle (inférieure à la résolution %g mm)." % tol.resolution_length,
+                           location="Offset", data={"field": "Distance", "value": distance})
+    try:
+        src_shape = _get_source_shape(src_ref)
+    except Exception as exc:
+        raise AsInputError("AS_INPUT_INVALID", "Résolution de la source : %s" % exc,
+                           location="Offset", data={"field": "SourceSurface"}) from exc
+    return {"src": src_shape, "distance": distance, "both": bool(getattr(obj, "BothSides", False)),
+            "tol": tol}
+
+
+def _compute_offset(spec, topdata):
+    src, distance, tol = spec["src"], spec["distance"], spec["tol"]
+    try:
+        if spec["both"]:
+            result = Part.Compound([_offset_shape(src, distance, tol), _offset_shape(src, -distance, tol)])
+        else:
+            result = _offset_shape(src, distance, tol)
+    except RuntimeError as exc:
+        raise AsInternalError("GSMMODELINTERNAL_ERR_2800", str(exc), location="Offset") from exc
+    op = topdata.journal.begin_op("Offset")
+    ids = topdata.journal.ids
+    topdata.journal.report_creation(op, [ids.next(op, "face") for _ in result.Faces], role="face")
+    topdata.journal.report_creation(op, [ids.next(op, "edge") for _ in result.Edges], role="edge")
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -92,49 +135,8 @@ class OffsetSurfaceProxy:
         obj.Proxy = self
 
     def execute(self, obj):
-        src_ref  = getattr(obj, "SourceSurface", None)
-        distance = float(getattr(obj, "Distance", 10.0))
-        both     = bool(getattr(obj, "BothSides", False))
-
-        if not src_ref or (isinstance(src_ref, (tuple, list)) and not src_ref[0]):
-            App.Console.PrintWarning("[AdvancedSurface] Offset : SourceSurface non défini.\n")
-            obj.Shape = Part.Shape()
-            execute_and_validate(obj, "Offset", ("Face", "Shell", "Solid", "Compound"), lambda: obj.Shape, require_volume=both)
-            return
-
-        try:
-            src_shape = _get_source_shape(src_ref)
-        except Exception as exc:
-            App.Console.PrintError(f"[AdvancedSurface] Offset résolution source : {exc}\n")
-            obj.Shape = Part.Shape()
-            execute_and_validate(obj, "Offset", ("Face", "Shell", "Solid", "Compound"), lambda: obj.Shape, require_volume=both)
-            return
-
-        def _build_shape():
-            if both:
-                s1 = _offset_shape(src_shape,  distance)
-                s2 = _offset_shape(src_shape, -distance)
-                result = Part.Compound([s1, s2])
-            else:
-                result = _offset_shape(src_shape, distance)
-            App.Console.PrintMessage(
-                f"[AdvancedSurface] Offset ({'±' if both else ''}{distance} mm) OK.\n"
-            )
-            return result
-
-        try:
-            execute_and_validate(
-                obj,
-                "Offset",
-                ("Face", "Shell", "Solid", "Compound"),
-                _build_shape,
-                require_volume=both,
-            )
-        except Exception:
-            App.Console.PrintError(
-                f"[AdvancedSurface] Offset échec :\n{traceback.format_exc()}\n"
-            )
-            obj.Shape = Part.Shape()
+        execute_with_build(obj, "Offset", OFFSET_EXPECTED_TYPES, _read_offset_inputs,
+                           _compute_offset, require_volume=bool(getattr(obj, "BothSides", False)))
 
     def onChanged(self, obj, prop):
         pass
