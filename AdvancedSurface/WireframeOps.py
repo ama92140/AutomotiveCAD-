@@ -1,0 +1,325 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# -*- coding: utf-8 -*-
+
+"""
+AdvancedSurface — Fil de fer (opérations sur supports) : Boundary, Intersection, Projection, Combine, Parallel
+
+Ces opérations s'appuient sur OpenCASCADE (sections, projections, décalages 2D) ; ce module apporte le cadre
+GSD : lecture validée des entrées, erreurs typées, journal et niveau d'algorithme.
+
+  Boundary     : contour d'une face (complet ou arête choisie) avec propagation en tangence (< 0,5°)
+  Intersection : section de deux éléments (arêtes, faces, volumes)
+  Projection   : projection d'une courbe/point sur un support, selon la normale ou une direction
+  Combine      : courbe 3D à l'intersection de deux extrusions de courbes planes
+  Parallel     : courbe parallèle à une courbe plane à distance donnée (support plan)
+"""
+
+import math
+
+import FreeCAD as App
+import Part
+import numpy as np
+
+from advanced_surface_core.diagnostic import AsInputError
+from advanced_surface_core.results import ensure_result_properties
+from advanced_surface_core.tolerance import default_tolerance
+from advanced_surface_core.wireframe import construct as C
+from advanced_surface_services.common import execute_with_build
+from WireframeFeatures import _is_unset, _journal, _prop, _v
+from WireframeCurves import _Proxy, _proxy, _need
+
+_ANY = ("Vertex", "Edge", "Wire", "Compound")
+
+
+def _shape(obj, name):
+    """Shape of a link/sub-link field: the selected sub-element, or the whole object shape."""
+    ref = getattr(obj, name, None)
+    if _is_unset(ref):
+        raise AsInputError("AS_INPUT_MISSING", "%s non défini." % name, location="Wireframe", data={"field": name})
+    target = ref[0] if isinstance(ref, (tuple, list)) else ref
+    subs = []
+    if isinstance(ref, (tuple, list)) and len(ref) > 1:
+        subs = [s for s in (ref[1] if isinstance(ref[1], (list, tuple)) else [ref[1]]) if s]
+    try:
+        shape = target.Shape.getElement(subs[0]) if subs else target.Shape
+    except Exception as exc:
+        raise AsInputError("AS_ELEMENT_LOST", "%s : élément introuvable (%s)." % (name, exc), location="Wireframe",
+                           data={"field": name}) from exc
+    if shape.isNull():
+        raise AsInputError("AS_INPUT_INVALID", "%s : forme vide." % name, location="Wireframe", data={"field": name})
+    return shape
+
+
+def _unit(vec, name):
+    d = _v(vec)
+    if np.linalg.norm(d) <= default_tolerance().resolution_length:
+        raise AsInputError("AS_INPUT_INVALID", "%s : direction nulle." % name, location="Wireframe", data={"field": name})
+    return d / np.linalg.norm(d)
+
+
+def _fc(a):
+    return App.Vector(float(a[0]), float(a[1]), float(a[2]))
+
+
+def _wire_of(edges):
+    return Part.Wire(Part.__sortEdges__(edges)) if len(edges) > 1 else Part.Wire(edges)
+
+
+def _result(shape, topdata, empty_code, empty_msg):
+    if shape is None or shape.isNull() or not (shape.Edges or shape.Vertexes):
+        raise AsInputError(empty_code, empty_msg, location="Wireframe")
+    _journal(topdata, shape, "edge" if shape.Edges else "vertex")
+    return shape
+
+
+# ---------------------------------------------------------------------------
+# Boundary
+# ---------------------------------------------------------------------------
+
+def _tangent_at(edge, vertex_point):
+    u = edge.FirstParameter if (edge.valueAt(edge.FirstParameter) - vertex_point).Length <= \
+        (edge.valueAt(edge.LastParameter) - vertex_point).Length else edge.LastParameter
+    t = _v(edge.tangentAt(u))
+    # orient away from the junction vertex: at the end parameter the outgoing direction is -t
+    return -t if u == edge.LastParameter and u != edge.FirstParameter else t
+
+
+def propagate_edges(start, edges, angle_deg, tol=None):
+    """Edges reachable from ``start`` through vertices where both tangents are aligned within ``angle_deg``."""
+    tol = tol or default_tolerance()
+    limit = math.radians(angle_deg)
+    chosen = [start]
+    todo = [start]
+    while todo:
+        cur = todo.pop()
+        for end in (cur.valueAt(cur.FirstParameter), cur.valueAt(cur.LastParameter)):
+            for other in edges:
+                if any(other.isSame(c) for c in chosen):
+                    continue
+                if min((other.valueAt(other.FirstParameter) - end).Length,
+                       (other.valueAt(other.LastParameter) - end).Length) > tol.resolution_length:
+                    continue
+                a, b = _tangent_at(cur, end), _tangent_at(other, end)
+                if abs(math.pi - math.acos(float(np.clip(np.dot(a, b), -1, 1)))) <= limit:
+                    chosen.append(other)
+                    todo.append(other)
+    return chosen
+
+
+def _read_boundary(obj):
+    shape = _shape(obj, "Line1")
+    mode = str(obj.SubType)
+    if shape.ShapeType == "Edge":
+        parent = None
+        if bool(obj.Propagate):
+            ref = obj.Line1
+            target = ref[0] if isinstance(ref, (tuple, list)) else ref
+            parent = target.Shape.Edges
+        return {"edge": shape, "all": parent, "angle": float(obj.PropagationAngle), "mode": "edge"}
+    if not shape.Faces:
+        raise AsInputError("AS_INPUT_INVALID", "Boundary : une face ou une arête est attendue.", location="Wireframe",
+                           data={"field": "Line1"})
+    face = shape.Faces[0]
+    if mode == "Complet":
+        return {"edges": list(face.OuterWire.Edges), "mode": "full"}
+    return {"edges": list(face.Edges), "mode": "all"}
+
+
+def _compute_boundary(spec, topdata):
+    if spec["mode"] == "edge":
+        edges = propagate_edges(spec["edge"], spec["all"], spec["angle"]) if spec["all"] else [spec["edge"]]
+    else:
+        edges = spec["edges"]
+    shape = Part.Wire(Part.__sortEdges__(edges)) if len(edges) > 1 else edges[0]
+    return _result(shape, topdata, "AS_RESULT_INVALID", "Boundary : aucune arête.")
+
+
+# ---------------------------------------------------------------------------
+# Intersection
+# ---------------------------------------------------------------------------
+
+def _read_intersection(obj):
+    return {"a": _shape(obj, "Line1"), "b": _shape(obj, "Line2")}
+
+
+def _compute_intersection(spec, topdata):
+    try:
+        sec = spec["a"].section(spec["b"])
+    except Part.OCCError as exc:
+        raise AsInputError("AS_INPUT_INVALID", "Intersection : calcul impossible (%s)." % exc, location="Wireframe") from exc
+    if sec.Edges:
+        try:
+            sec = Part.Wire(Part.__sortEdges__(sec.Edges)) if len(sec.Edges) > 1 else sec.Edges[0]
+        except Exception:
+            pass
+    return _result(sec, topdata, "AS_NO_INTERSECTION", "Les éléments ne se coupent pas.")
+
+
+# ---------------------------------------------------------------------------
+# Projection
+# ---------------------------------------------------------------------------
+
+def _read_projection(obj):
+    spec = {"curve": _shape(obj, "Line1"), "support": _shape(obj, "Line2"), "dir": None}
+    if not spec["support"].Faces:
+        raise AsInputError("AS_INPUT_INVALID", "Projection : le support doit contenir une face.", location="Wireframe",
+                           data={"field": "Line2"})
+    if bool(obj.UseDirection):
+        spec["dir"] = _unit(obj.Direction, "Direction")
+    return spec
+
+
+def _compute_projection(spec, topdata):
+    support, curve = spec["support"], spec["curve"]
+    try:
+        if spec["dir"] is None:
+            res = support.project([curve])
+        else:
+            res = support.makeParallelProjection(curve, _fc(spec["dir"]))
+    except Part.OCCError as exc:
+        raise AsInputError("AS_PROJECTION_EMPTY", "Projection impossible (%s)." % exc, location="Wireframe") from exc
+    if res.Edges and len(res.Edges) > 1:
+        try:
+            res = Part.Wire(Part.__sortEdges__(res.Edges))
+        except Exception:
+            pass
+    return _result(res, topdata, "AS_PROJECTION_EMPTY", "La projection ne produit aucune géométrie.")
+
+
+# ---------------------------------------------------------------------------
+# Combine
+# ---------------------------------------------------------------------------
+
+def _read_combine(obj):
+    return {"a": _shape(obj, "Line1"), "b": _shape(obj, "Line2"),
+            "da": _unit(obj.Direction, "Direction"), "db": _unit(obj.Direction2, "Direction2")}
+
+
+def _extrude_both(shape, d, length):
+    """Extrusion of a curve in both senses along ``d`` (a surface of 2·length)."""
+    moved = shape.copy()
+    moved.translate(_fc(-d * length))
+    return moved.extrude(_fc(2.0 * d * length))
+
+
+def _compute_combine(spec, topdata):
+    bb = spec["a"].BoundBox
+    bb.add(spec["b"].BoundBox)
+    length = max(bb.DiagonalLength, default_tolerance().resolution_length) * 2.0
+    sa, sb = _extrude_both(spec["a"], spec["da"], length), _extrude_both(spec["b"], spec["db"], length)
+    sec = sa.section(sb)
+    if sec.Edges:
+        sec = Part.Wire(Part.__sortEdges__(sec.Edges)) if len(sec.Edges) > 1 else sec.Edges[0]
+    return _result(sec, topdata, "AS_NO_INTERSECTION", "Combine : les extrusions ne se coupent pas.")
+
+
+# ---------------------------------------------------------------------------
+# Parallel
+# ---------------------------------------------------------------------------
+
+def _read_parallel(obj):
+    curve = _shape(obj, "Line1")
+    edges = curve.Edges
+    if not edges:
+        raise AsInputError("AS_INPUT_INVALID", "Parallel : courbe attendue.", location="Wireframe", data={"field": "Line1"})
+    wire = curve if curve.ShapeType == "Wire" else Part.Wire(edges)
+    pts = []
+    for e in edges:
+        pts.extend(_v(e.valueAt(u)) for u in np.linspace(e.FirstParameter, e.LastParameter, 7))
+    try:
+        plane, rms = C.plane_mean(pts)
+    except AsInputError:
+        # collinear points: any plane containing the line, normal given by the support
+        plane, rms = None, 0.0
+    if plane is not None and rms > default_tolerance().resolution_length * 10:
+        raise AsInputError("AS_UNSUPPORTED_SUPPORT",
+                           "Parallel : seul le support plan est géré (écart au plan moyen %.3g mm)." % rms,
+                           location="Wireframe", data={"rms": rms})
+    d = float(obj.Distance)
+    if abs(d) <= default_tolerance().resolution_length:
+        raise AsInputError("AS_INPUT_INVALID", "Parallel : distance nulle.", location="Wireframe", data={"field": "Distance"})
+    return {"wire": wire, "d": d, "round": str(obj.Corner) == "Arrondi"}
+
+
+def _compute_parallel(spec, topdata):
+    try:
+        res = spec["wire"].makeOffset2D(spec["d"], 0 if spec["round"] else 2, False, not spec["wire"].isClosed())
+    except Part.OCCError as exc:
+        raise AsInputError("AS_RESULT_INVALID", "Parallel : décalage impossible (%s)." % exc, location="Wireframe") from exc
+    return _result(res, topdata, "AS_RESULT_INVALID", "Parallel : résultat vide.")
+
+
+# ---------------------------------------------------------------------------
+# Proxies / factories
+# ---------------------------------------------------------------------------
+
+BoundaryProxy = _proxy("AdvancedBoundary", "Boundary", _ANY, _read_boundary, _compute_boundary)
+IntersectionProxy = _proxy("AdvancedIntersection", "Intersection", _ANY, _read_intersection, _compute_intersection)
+ProjectionProxy = _proxy("AdvancedProjection", "Projection", _ANY, _read_projection, _compute_projection)
+CombineProxy = _proxy("AdvancedCombine", "Combine", _ANY, _read_combine, _compute_combine)
+ParallelProxy = _proxy("AdvancedParallel", "Parallel", _ANY, _read_parallel, _compute_parallel)
+
+
+def _base(doc, name, links=("Line1",)):
+    obj = doc.addObject("Part::FeaturePython", name)
+    for n in links:
+        _prop(obj, "App::PropertyLinkSub", n, "Élément de référence")
+    return obj
+
+
+def _finish(obj, proxy_cls, doc):
+    ensure_result_properties(obj)
+    proxy_cls(obj)
+    doc.recompute()
+    return obj
+
+
+def make_boundary_object(doc, name="AdvancedBoundary"):
+    if doc is None:
+        return None
+    obj = _base(doc, name)
+    _prop(obj, "App::PropertyEnumeration", "SubType", "Contour")
+    obj.SubType = ["Complet", "Toutes les arêtes"]
+    obj.SubType = "Complet"
+    _prop(obj, "App::PropertyBool", "Propagate", "Arête : propager en continuité tangente")
+    _prop(obj, "App::PropertyFloat", "PropagationAngle", "Seuil de tangence (degrés)")
+    obj.Propagate, obj.PropagationAngle = False, 0.5
+    return _finish(obj, BoundaryProxy, doc)
+
+
+def make_intersection_object(doc, name="AdvancedIntersection"):
+    if doc is None:
+        return None
+    return _finish(_base(doc, name, ("Line1", "Line2")), IntersectionProxy, doc)
+
+
+def make_projection_object(doc, name="AdvancedProjection"):
+    if doc is None:
+        return None
+    obj = _base(doc, name, ("Line1", "Line2"))
+    _prop(obj, "App::PropertyBool", "UseDirection", "Projeter selon une direction (sinon selon la normale)")
+    _prop(obj, "App::PropertyVector", "Direction", "Direction de projection")
+    obj.UseDirection, obj.Direction = False, App.Vector(0, 0, -1)
+    return _finish(obj, ProjectionProxy, doc)
+
+
+def make_combine_object(doc, name="AdvancedCombine"):
+    if doc is None:
+        return None
+    obj = _base(doc, name, ("Line1", "Line2"))
+    _prop(obj, "App::PropertyVector", "Direction", "Direction d'extrusion de la courbe 1")
+    _prop(obj, "App::PropertyVector", "Direction2", "Direction d'extrusion de la courbe 2")
+    obj.Direction, obj.Direction2 = App.Vector(0, 0, 1), App.Vector(1, 0, 0)
+    return _finish(obj, CombineProxy, doc)
+
+
+def make_parallel_object(doc, name="AdvancedParallel"):
+    if doc is None:
+        return None
+    obj = _base(doc, name)
+    _prop(obj, "App::PropertyFloat", "Distance", "Distance (mm), signe = côté")
+    _prop(obj, "App::PropertyEnumeration", "Corner", "Coins")
+    obj.Corner = ["Arrondi", "Vif"]
+    obj.Corner = "Arrondi"
+    obj.Distance = 5.0
+    return _finish(obj, ParallelProxy, doc)

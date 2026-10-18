@@ -45,6 +45,10 @@ KNOWN_CODES: dict[str, str] = {
     "AS_TANGENCY_FACE_REVERSED": "Arête retournée : la normale de la face de tangence peut être inversée.",
     "AS_CONTINUITY_DOWNGRADED": "Continuité demandée indisponible : dégradée.",
     "AS_SECTIONS_INSUFFICIENT": "Moins de 2 sections valides ont pu être construites.",
+    "AS_CONIC_KIND": "Type de conique obtenu (information).",
+    "AS_NO_INTERSECTION": "Aucune intersection entre les éléments.",
+    "AS_PROJECTION_EMPTY": "La projection ne produit aucune géométrie.",
+    "AS_UNSUPPORTED_SUPPORT": "Support non géré par cette version (voir message).",
 }
 
 
