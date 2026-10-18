@@ -75,6 +75,10 @@ KNOWN_CODES: dict[str, str] = {
     "AS_DRAFT_UNDER": "Analyse de dépouille : zones sous la dépouille minimale.",
     "AS_DISTANCE_REPORT": "Analyse de distance (information).",
     "AS_CURVATURE_REPORT": "Analyse de courbure surfacique (information).",
+    "AS_COUPLING_INCONSISTENT": "Points de couplage incohérents (ordre ou position).",
+    "AS_JUNCTION_BUILT": "Junction construite (information).",
+    "AS_BUMP_FULL_DOMAIN": "Bosse appliquée sur le domaine paramétrique complet d'une face découpée.",
+    "AS_SEAT_BUILT": "Seat Diabolo construit (information).",
     "AS_HEALING_DONE": "Réparation effectuée (information).",
 }
 

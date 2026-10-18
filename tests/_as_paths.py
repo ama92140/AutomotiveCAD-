@@ -14,7 +14,7 @@ from pathlib import Path
 _PREFIXES = ("advanced_surface_",)
 _FEATURE_MODULES = {
     "AdvancedSurfaceFeatures", "BlendSurfaceFeature", "FillFeature", "OffsetSurfaceFeature",
-    "SweepFeature", "ThroughCurvesFeature", "WireframeFeatures", "WireframeCurves", "WireframeOps", "HybridOps", "HybridTopo", "GuidedLoft", "RibbonFillet", "DevelopOps", "AnalysisOps",
+    "SweepFeature", "ThroughCurvesFeature", "WireframeFeatures", "WireframeCurves", "WireframeOps", "HybridOps", "HybridTopo", "GuidedLoft", "RibbonFillet", "DevelopOps", "AnalysisOps", "GsoOps",
 }
 
 

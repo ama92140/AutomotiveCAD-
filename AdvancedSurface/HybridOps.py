@@ -236,6 +236,11 @@ def _compute_join(spec, topdata):
 
 def _pieces(target, cutter):
     """Pieces of ``target`` after being cut by ``cutter`` (General Fuse = intersect + disconnect)."""
+    if target.ShapeType in ("Shell", "Wire", "Compound"):       # the fuse map is per elementary argument
+        parts = list(target.Faces) if target.Faces else list(target.Edges)
+        if len(parts) != 1 or parts[0].ShapeType == target.ShapeType:
+            return [piece for part in parts for piece in _pieces(part, cutter)]
+        target = parts[0]
     try:
         _, mapping = target.generalFuse([cutter])
     except Part.OCCError as exc:
