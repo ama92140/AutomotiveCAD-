@@ -43,7 +43,11 @@ import FreeCAD as App
 import FreeCADGui as Gui
 import Part
 
+import numpy as np
+
+from advanced_surface_core.canonical import detect_canonical
 from advanced_surface_core.diagnostic import AsInputError, AsInternalError
+from advanced_surface_core.frames import apply_twist, rotation_minimizing_frames
 from advanced_surface_core.results import ensure_result_properties
 from advanced_surface_core.tolerance import default_tolerance
 from advanced_surface_services.common import execute_with_build
@@ -63,6 +67,7 @@ SWEEP_MODES = [
     "Explicite — Direction d'extraction",
     "Explicite — Surface de référence",
     "Explicite — Deux courbes guides",
+    "Explicite — Transport parallèle",
     "Réglé — Deux limites",
     "Réglé — Direction de dépouille",
     "Réglé — Surface de référence",
@@ -688,6 +693,42 @@ def _execute_explicit(obj, frenet):
         obj.Shape = Part.Shape()
 
 
+def _execute_explicit_parallel(obj):
+    """Explicite — Transport parallèle : repère à rotation minimale le long de la spine (sans torsion).
+
+    Le repère de Frenet tourne autour de la tangente aux points d'inflexion ; le transport parallèle ne tourne
+    que ce que la courbe impose. ``TwistAngle`` (degrés) répartit linéairement une torsion totale voulue.
+    """
+    n_samples = int(getattr(obj, "NSamples", 30))
+    solid = bool(getattr(obj, "Solid", False))
+    twist = float(getattr(obj, "TwistAngle", 0.0))
+    try:
+        spine = _wire_from_linksub(obj.Guide1)
+        profile = _wire_from_linksub(obj.Profile)
+        pts, tangents = _sample_wire_with_tangents(spine, n_samples)
+        arr = lambda v: np.array([v.x, v.y, v.z], float)                        # noqa: E731
+        frames = rotation_minimizing_frames([arr(p) for p in pts], [arr(t) for t in tangents])
+        if abs(twist) > 0.0:
+            frames = apply_twist(frames, [arr(p) for p in pts], twist)
+        vec = lambda a: App.Vector(float(a[0]), float(a[1]), float(a[2]))      # noqa: E731
+        m0 = _build_frame_matrix(pts[0], vec(frames[0][0]), vec(frames[0][1]))
+        profiles = []
+        for P, (T, N) in zip(pts, frames):
+            mi = _build_frame_matrix(P, vec(T), vec(N))
+            profiles.append(profile.transformGeometry(mi * m0.inverse()))
+        if len(profiles) < 2:
+            raise RuntimeError("Moins de 2 profils valides.")
+        result = Part.makeLoft(profiles, solid, False, False)
+        if result is None or result.isNull():
+            raise RuntimeError("makeLoft → shape nulle.")
+        obj.Shape = result
+    except Exception:
+        App.Console.PrintError(
+            "[AdvancedSurface] Explicite transport parallèle échec : " + traceback.format_exc() + "\n"
+        )
+        obj.Shape = Part.Shape()
+
+
 def _execute_ruled_two_limits(obj):
     """Réglé — Deux limites.
 
@@ -972,6 +1013,7 @@ _REQUIRED_LINKS = {
     "Explicite — Direction d'extraction": ("Guide1", "Profile"),
     "Explicite — Surface de référence":   ("Guide1", "Profile", "RefSurface"),
     "Explicite — Deux courbes guides":    ("Guide1", "Profile", "Guide2"),
+    "Explicite — Transport parallèle":    ("Guide1", "Profile"),
     "Réglé — Deux limites":               ("Guide1",),
     "Réglé — Direction de dépouille":     ("Guide1",),
     "Réglé — Surface de référence":       ("Guide1", "RefSurface"),
@@ -992,6 +1034,7 @@ def _mode_functions(obj):
         "Explicite — Direction d'extraction": lambda: _execute_explicit(obj, frenet=False),
         "Explicite — Surface de référence":   lambda: _execute_explicit_ref_surface(obj),
         "Explicite — Deux courbes guides":    lambda: _execute_explicit_two_guides(obj),
+        "Explicite — Transport parallèle":    lambda: _execute_explicit_parallel(obj),
         "Réglé — Deux limites":               lambda: _execute_ruled_two_limits(obj),
         "Réglé — Direction de dépouille":     lambda: _execute_ruled_draft_dir(obj),
         "Réglé — Surface de référence":       lambda: _execute_ruled_ref_surface(obj),
@@ -1038,6 +1081,34 @@ def _read_sweep_inputs(obj):
     return {"obj": obj, "mode": mode, "fn": fn}
 
 
+_FREEFORM_SURFACES = ("BSplineSurface", "BezierSurface", "SurfaceOfExtrusion", "SurfaceOfRevolution")
+
+
+def _report_canonical_faces(shape, diagnostics, grid=6):
+    """Tell (information) which free-form faces of the result are really analytic surfaces."""
+    tol = default_tolerance().resolution_length * 0.1
+    for index, face in enumerate(shape.Faces, 1):
+        if type(face.Surface).__name__ not in _FREEFORM_SURFACES:
+            continue
+        try:
+            u0, u1, v0, v1 = face.ParameterRange
+            pts, nrm = [], []
+            for i in range(grid):
+                for j in range(grid):
+                    u = u0 + (u1 - u0) * (0.1 + 0.8 * i / (grid - 1))
+                    v = v0 + (v1 - v0) * (0.1 + 0.8 * j / (grid - 1))
+                    p, n = face.valueAt(u, v), face.normalAt(u, v)
+                    pts.append([p.x, p.y, p.z])
+                    nrm.append([n.x, n.y, n.z])
+            found = detect_canonical(pts, nrm, tol)
+        except Exception:
+            continue
+        if found is not None:
+            diagnostics.info("AS_CANONICAL_DETECTED", location="Sweep",
+                             message_fr="Face %d : surface %s (écart %.2g mm)." % (index, found.kind, found.residual),
+                             data={"face": index, "kind": found.kind, "residual": found.residual})
+
+
 def _compute_sweep(spec, topdata):
     """Appelle le calcul du mode (qui renseigne obj.Shape), puis journalise le résultat."""
     obj, mode = spec["obj"], spec["mode"]
@@ -1048,6 +1119,7 @@ def _compute_sweep(spec, topdata):
             "GSMMODELINTERNAL_ERR_2800",
             "Sweep « %s » : aucune forme produite (détail dans la console)." % mode,
             location="Sweep", data={"mode": mode})
+    _report_canonical_faces(shape, topdata.diagnostics)
     op = topdata.journal.begin_op("Sweep")
     ids = topdata.journal.ids
     topdata.journal.report_creation(op, [ids.next(op, "face") for _ in shape.Faces], role="face")
@@ -1157,6 +1229,7 @@ def make_sweep_object(doc, name="AdvancedSweep"):
     _prop("App::PropertyVector", "DraftDirection", G, "Direction de dépouille / extraction")
     _prop("App::PropertyFloat",  "Radius",     G, "Rayon (sweep circulaire, mm)")
     _prop("App::PropertyInteger","NSamples",   G, "Nb de tranches (modes par échantillonnage)")
+    _prop("App::PropertyFloat",  "TwistAngle", G, "Torsion totale répartie le long de la spine (degrés, transport parallèle)")
 
     # --- Options sweep ---
     _prop("App::PropertyBool",        "Frenet",    G, "Repère de Frenet (Explicite/Standard)")
@@ -1171,6 +1244,7 @@ def make_sweep_object(doc, name="AdvancedSweep"):
     obj.DraftDirection = App.Vector(0, 0, 1)
     obj.Radius         = 10.0
     obj.NSamples       = 30
+    obj.TwistAngle     = 0.0
     obj.Frenet         = True
     obj.Solid          = False
     obj.ScaleProfile   = False

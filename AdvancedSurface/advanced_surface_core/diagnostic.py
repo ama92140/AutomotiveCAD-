@@ -53,6 +53,7 @@ KNOWN_CODES: dict[str, str] = {
     "AS_INNER_OFF_SURFACE": "Fill : la surface s'écarte d'une contrainte intérieure.",
     "AS_INNER_DEVIATION": "Fill : écart aux contraintes intérieures (information).",
     "AS_JOIN_NOT_TANGENT": "Join : rupture de tangence au-delà du seuil.",
+    "AS_CANONICAL_DETECTED": "Surface libre reconnue comme analytique (information).",
     "AS_HEALING_DONE": "Réparation effectuée (information).",
 }
 

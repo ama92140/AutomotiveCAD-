@@ -152,3 +152,58 @@ def test_numeric_failure_inside_a_mode_becomes_an_internal_diagnostic(doc):
     d = _diag(sw)
     assert d.severity.value == "error" and d.code == "GSMMODELINTERNAL_ERR_2800"
     assert d.data == {"mode": "Explicite — Standard"}
+
+
+# ------------------------------------------------------------------------- parallel transport / canonical (P3)
+def _s_curve(doc):
+    bs = Part.BSplineCurve()
+    bs.interpolate([App.Vector(0, 0, 0), App.Vector(10, 0, 5), App.Vector(20, 0, 0), App.Vector(30, 0, -5)])
+    return _feat(doc, "S", bs.toShape())
+
+
+def _flat_profile(doc):
+    return _feat(doc, "Flat", Part.Wire([Part.makeLine(App.Vector(0, -2, 0), App.Vector(0, 2, 0))]))
+
+
+def test_parallel_transport_keeps_a_flat_profile_flat_through_inflections(doc):
+    sw = make_sweep_object(doc)
+    sw.SweepMode = "Explicite — Transport parallèle"
+    sw.Guide1, sw.Profile = (_s_curve(doc), ""), (_flat_profile(doc), "")
+    sw.NSamples = 40
+    doc.recompute()
+    assert sw.OperationSuccess and sw.Shape.isValid()
+    bb = sw.Shape.BoundBox
+    assert abs(bb.YMin + 2.0) < 1e-3 and abs(bb.YMax - 2.0) < 1e-3                 # never rolled about the tangent
+    assert bb.XMax > 29.0                                                          # reaches the end of the spine
+
+
+def test_twist_angle_rolls_the_profile_progressively(doc):
+    sw = make_sweep_object(doc)
+    sw.SweepMode = "Explicite — Transport parallèle"
+    sw.Guide1 = (_spine(doc), "")
+    sw.Profile = (_feat(doc, "Flat", Part.Wire([Part.makeLine(App.Vector(-2, 0, 0), App.Vector(2, 0, 0))])), "")
+    sw.TwistAngle = 90.0
+    doc.recompute()
+    assert sw.OperationSuccess
+    top = [v.Point for v in sw.Shape.Vertexes if abs(v.Point.z - 30.0) < 1e-6]
+    assert top and all(abs(p.x) < 1e-6 and abs(abs(p.y) - 2.0) < 1e-6 for p in top)    # x-wide profile ends y-wide
+    bottom = [v.Point for v in sw.Shape.Vertexes if abs(v.Point.z) < 1e-6]
+    assert all(abs(p.y) < 1e-6 and abs(abs(p.x) - 2.0) < 1e-6 for p in bottom)
+
+
+def test_parallel_mode_requires_its_links(doc):
+    sw = make_sweep_object(doc)
+    sw.SweepMode = "Explicite — Transport parallèle"
+    sw.Guide1 = (_spine(doc), "")
+    doc.recompute()
+    assert not sw.OperationSuccess and "AS_INPUT_MISSING" in _codes(sw)
+
+
+def test_canonical_cylinder_is_recognised_in_a_free_form_sweep(doc):
+    sw = make_sweep_object(doc)
+    sw.SweepMode = "Explicite — Transport parallèle"
+    sw.Guide1, sw.Profile = (_spine(doc), ""), (_profile(doc), "")
+    doc.recompute()
+    assert sw.OperationSuccess
+    found = [d for d in load_diagnostics(sw).items if d.code == "AS_CANONICAL_DETECTED"]
+    assert found and found[0].data["kind"] == "cylinder"
