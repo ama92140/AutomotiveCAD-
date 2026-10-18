@@ -488,3 +488,22 @@ Chaque phase se termine par : tests verts, comparaison oracle (§12.1) sur ≥ 3
 2. Non lus (donc [P]) : formules de construction des surfaces de Loft/Sweep/Blend, pas de marche (facteurs d'adaptation), résolution exacte du rayon variable, déformation de Healing, dépliage, offset variable, Bump/Wrap/Morphing.
 3. Une fonction partagée (`0x10030190` de `CATGmoOperators`, utilisée par TrimWire, Intersect, SimilarCurve…) est restée illisible ; le comportement correspondant (relimitation de fils, `similar curve`) est [D].
 4. Fidèles au décompilé mais à re-confirmer sur CATIA : seuils (0,17 de tangence de fusion, 0,98/0,02 de Newton), directions de vote, normalisation exacte du facteur L du vote.
+
+---
+
+## 15. Statut d'avancement (branche `feature/as-p0-core`)
+
+| Phase | Statut | Détail |
+|---|---|---|
+| **P0** socle (§2, §3) | **Fait** | `tolerance`, `diagnostic`, `journal`, `naming`, `op_base`, `build`, `config`, `replace`, `persist` dans `advanced_surface_core/` ; 56 tests purs. Option A du nommage (journal explicite) retenue. |
+| Intégration au cadre `Build` | **Fait** pour Blend, Fill, Offset, Loft, Sweep | `execute_with_build()` (`advanced_surface_services/common.py`) ; chaque feature persiste `AsAlgoLevel`, `AsDiagnosticsJson`, `AsJournalJson` ; 57 tests FreeCAD. |
+| P1 `as_math`, fil de fer | À faire | |
+| P2 hybride (Join, Trim/Split, Healing…) | À faire | |
+| P3 mise à niveau Fill/Loft/Blend/Sweep | À faire | Fill G1/G2 + frontières intérieures ; Loft guides/spine/couplage ; Blend G2/couplage ; dé-vrillage du Sweep. |
+
+**Écarts et suites connus**
+- Sweep : les 11 fonctions de mode gardent leurs messages console ; elles ne lèvent pas encore d'erreurs typées (une forme vide est rapportée `GSMMODELINTERNAL_ERR_2800` avec le nom du mode).
+- Blend : les seuils `1e-9` de directions dégénérées sont conservés (comportement inchangé) ; seule la distance « points confondus » suit `resolution_length`.
+- Nommage : les identifiants du journal sont posés (faces/arêtes créées) ; les références aval (`naming.resolve`) ne sont pas encore consommées par les features (arrive avec les opérations qui ciblent des sous-éléments, P2).
+- Défaut corrigé au passage : le test de fermeture de contour de Fill déclarait fermé tout contour dont la dernière arête était retournée.
+- Le répertoire `Mod/AdvancedSurface` du profil FreeCAD (v1-1) pointe vers une autre copie du dépôt ; l'interface graphique n'utilise donc pas cette branche tant que la jonction n'est pas repointée.
