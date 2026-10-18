@@ -491,21 +491,30 @@ Chaque phase se termine par : tests verts, comparaison oracle (§12.1) sur ≥ 3
 
 ---
 
-## 15. Statut d'avancement (branche `feature/as-p0-core`)
+## 15. Statut d'avancement (branche `feature/as-p0-core`, 398 tests réussis, 2 ignorés GUI, dans les deux ordres)
 
 | Phase | Statut | Détail |
 |---|---|---|
-| **P0** socle (§2, §3) | **Fait** | `tolerance`, `diagnostic`, `journal`, `naming`, `op_base`, `build`, `config`, `replace`, `persist` dans `advanced_surface_core/` ; 56 tests purs. Option A du nommage (journal explicite) retenue. |
-| Intégration au cadre `Build` | **Fait** pour Blend, Fill, Offset, Loft, Sweep | `execute_with_build()` (`advanced_surface_services/common.py`) ; chaque feature persiste `AsAlgoLevel`, `AsDiagnosticsJson`, `AsJournalJson` ; 57 tests FreeCAD. |
-| P1 `as_math` (§4) | **En grande partie fait** | `mathkit/` : racines 1D, intégration adaptative (4 règles), suivi de branche prédicteur-correcteur, DIRECT + Nelder-Mead, spline à tangentes circulaires. Reste : traversée des points singuliers (forme quadratique), interpolation « clever », arbre de boîtes. |
-| P1 fil de fer (§5) | **Partiel** | Fait : constructions pures (plans ×8, droites ×5, cercles ×7) et features FreeCAD `Plane`/`Line`/`Circle`. Reste : Point, Conic, Helix, Spiral, Spine, Boundary, Corner, Connect, Intersect, Project, Combine, Parallel, Extremum, Polyline, panneaux, exposition dans le registre de commandes. |
-| P2 hybride (Join, Trim/Split, Healing…) | À faire | |
-| P3 mise à niveau Fill/Loft/Blend/Sweep | À faire | Fill G1/G2 + frontières intérieures ; Loft guides/spine/couplage ; Blend G2/couplage ; dé-vrillage du Sweep. |
+| **P0** socle (§2, §3) | **Fait** | `tolerance`, `diagnostic`, `journal`, `naming`, `op_base`, `build`, `config`, `replace`, `persist` dans `advanced_surface_core/`. Option A du nommage (journal explicite). |
+| Intégration au cadre `Build` | **Fait** pour toutes les features | `execute_with_build()` ; chaque feature persiste `AsAlgoLevel`, `AsDiagnosticsJson`, `AsJournalJson`. |
+| P1 `as_math` (§4) | **En grande partie fait** | `mathkit/` : racines 1D, intégration (4 règles), suivi de branche prédicteur-correcteur, DIRECT + Nelder-Mead, spline à tangentes circulaires. Reste : points singuliers (forme quadratique), interpolation « clever », arbre de boîtes. |
+| P1 fil de fer (§5) | **Fait** (hors IHM) | `WireframeFeatures` : Plane ×8, Line ×5, Circle ×7. `WireframeCurves` : Point ×7, Conic, Helix, Spiral, Polyline, Connect (G0/G1/G2), Corner, Spine, Extremum. `WireframeOps` : Boundary (propagation tangente 0,5°), Intersection, Projection, Combine, Parallel (support plan). Reste : Spline Wilson-Fowler en feature, Parallel hors plan, panneaux, registre de commandes. |
+| P2 hybride (§7) | **Fait** (cœur) | `HybridOps` : Join (chaînage, fermeture des jeux ≤ tolérance, contrôle connexité/tangence, couture de faces), Split, Trim (Keep/Remove par point), Healing. `HybridTopo` : Extrapolate (courbe G1/G2, bord de face G1), Untrim, Disassemble, Invert, Near. `classify.py` : classement point/volume par vote de rayons. Reste : Intersection hybride dédiée, couture avec jeu (non gérée par `sewShape`), Extrapolate de surface G2, simplification à l'assemblage. |
+| P3 mise à niveau (§8) | **Fait**, avec réserves | Fill : contraintes intérieures (courbes, points) + rapport d'écart. Loft : Ruled, ClosedLoft, **guides** (surface de Gordon, `GuidedLoft`). Blend : **G2** (section quintique à courbure imposée). Sweep : mode transport parallèle + répartition de torsion (`frames.py`), détection de surfaces canoniques plan/sphère/cylindre (information). Réserves : pas de spine ni de couplage explicite pour le Loft (OpenCASCADE couple déjà les sections), guides + Solid refusé, couture C0 des sections fermées guidées, canonique non substitué, cône/tore non détectés. |
+| P4 filets, développements (§9) | **Fait**, première version | `RibbonFillet` : filet face-face par bille roulante (système implicite tracé par le marcheur), filet d'arêtes (rayon constant/linéaire, OCC). `DevelopOps` : Unfold (LSCM, rapport de distorsion), Develop (refus si non développable), Simplify (UnifySameDomain + écart interne). Reste : rayon variable par loi, filet cordal/tritangent/courbe de maintien, coins (`BlendVertex`), relimitation des supports, déchirures et transferts de l'Unfold, simplification par approximation de patchs. |
+| P5 analyse (§10) | À faire | |
+| P6 GSO (§9.6) | À faire | |
+| Transverse (§11) | À faire | UI à états, panneaux, registre de commandes (`_GUI_COMMANDS` inchangé : un test fige la liste). |
+
+**Défauts préexistants corrigés en cours de route**
+- Fill : le test de fermeture déclarait fermé tout contour dont la dernière arête était retournée.
+- Blend et Sweep : l'échantillonnage des courbes supprimait les deux extrémités (surfaces trop courtes, trou de ~34° sur les courbes fermées) ; les normales de support venaient d'une grille 12×12 (jusqu'à 7° d'erreur) et sont désormais exactes (projection OCC).
 
 **Écarts et suites connus**
-- Sweep : les 11 fonctions de mode gardent leurs messages console ; elles ne lèvent pas encore d'erreurs typées (une forme vide est rapportée `GSMMODELINTERNAL_ERR_2800` avec le nom du mode).
-- Blend : les seuils `1e-9` de directions dégénérées sont conservés (comportement inchangé) ; seule la distance « points confondus » suit `resolution_length`.
-- Nommage : les identifiants du journal sont posés (faces/arêtes créées) ; les références aval (`naming.resolve`) ne sont pas encore consommées par les features (arrive avec les opérations qui ciblent des sous-éléments, P2).
-- Défaut corrigé au passage : le test de fermeture de contour de Fill déclarait fermé tout contour dont la dernière arête était retournée.
-- Le répertoire `Mod/AdvancedSurface` du profil FreeCAD (v1-1) pointe vers une autre copie du dépôt (`freecad-automotive-audit`, qui traite le RAG 3D) ; l'interface graphique n'utilise donc pas cette branche tant que la jonction n'est pas repointée. Les tests AS sont isolés de cette copie (`tests/_as_paths.py`).
-- Les tests `test_advancedsurface_*` et `test_as_core_*` passent dans les deux ordres (alphabétique et inverse) : 234 réussis.
+- Sweep : les 11 modes historiques gardent leurs messages console et ne lèvent pas d'erreurs typées (forme vide rapportée `GSMMODELINTERNAL_ERR_2800` avec le nom du mode) ; le nouveau mode transport parallèle journalise de la même façon.
+- Blend : les seuils `1e-9` de directions dégénérées sont conservés ; G2 exige un support de chaque côté (sinon rétrogradé G1 avec avertissement).
+- Nommage : les identifiants du journal sont posés (faces/arêtes créées) ; `naming.resolve` n'est pas encore consommé par les features.
+- Les résultats de Healing/Join sur faces avec jeu dépendent de `sewShape` d'OpenCASCADE, qui ne coud pas un jeu de 0,5 µm même à tolérance 1 : seules les faces jointives sont cousues.
+- OpenCASCADE : `makeFillet` renvoie un composé invalide au lieu de lever une erreur quand le rayon est trop grand (contrôle ajouté) ; `Part.makeLoft` couple déjà seul sens et sommet de départ des sections.
+- Le répertoire `Mod/AdvancedSurface` du profil FreeCAD (v1-1) pointe vers une autre copie du dépôt (`freecad-automotive-audit`) ; l'interface graphique n'utilise donc pas cette branche tant que la jonction n'est pas repointée. Les tests AS sont isolés de cette copie (`tests/_as_paths.py`).
+- Aucun commit n'est poussé ; toutes les features sont utilisables par API/Python, aucune n'a encore de panneau ni de commande.
