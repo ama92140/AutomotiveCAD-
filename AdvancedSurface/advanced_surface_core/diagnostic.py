@@ -61,6 +61,12 @@ KNOWN_CODES: dict[str, str] = {
     "AS_RIBBON_NO_SOLUTION": "Aucune bille de ce rayon ne touche les deux supports du côté choisi.",
     "AS_RIBBON_DEGENERATE": "Ruban de filet dégénéré (spine trop courte ou section nulle).",
     "AS_RIBBON_BUILT": "Filet ruban construit (information).",
+    "AS_UNFOLD_FAILED": "Aplatissement impossible (maillage dégénéré ou contour introuvable).",
+    "AS_UNFOLD_REPORT": "Rapport de distorsion du dépliage (information).",
+    "AS_UNFOLD_DISTORTION": "Dépliage : distorsion notable.",
+    "AS_DEVELOP_NOT_DEVELOPABLE": "La surface n'est pas développable dans la tolérance.",
+    "AS_SIMPLIFY_DONE": "Simplification effectuée (information).",
+    "AS_SIMPLIFY_DEVIATION": "Simplification : écart interne au-delà du seuil.",
     "AS_HEALING_DONE": "Réparation effectuée (information).",
 }
 
