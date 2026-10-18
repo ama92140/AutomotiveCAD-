@@ -124,6 +124,31 @@ CATALOG = [
 
 BY_COMMAND = {e.command: e for e in CATALOG}
 
+#: icône CATIA (nom du fichier .bmp de ``resources/graphic/icons/normal``) de chaque commande ; vide = icône générique.
+#: Les icônes ne sont pas dans le dépôt : ``tools/import_catia_icons.py`` les convertit depuis l'installation CATIA.
+ICONS = {
+    "AdvancedSurface_WfPlane": "I_Plane", "AdvancedSurface_WfLine": "I_Line", "AdvancedSurface_WfCircle": "I_Circle",
+    "AdvancedSurface_WfPoint": "I_Point", "AdvancedSurface_WfConic": "I_Conic", "AdvancedSurface_WfHelix": "I_Helix",
+    "AdvancedSurface_WfSpiral": "I_Spiral", "AdvancedSurface_WfPolyline": "", "AdvancedSurface_WfConnect": "I_ConnectCurve",
+    "AdvancedSurface_WfCorner": "I_Corner", "AdvancedSurface_WfSpine": "I_Spine", "AdvancedSurface_WfExtremum": "I_Extremum",
+    "AdvancedSurface_WfBoundary": "I_Boundary", "AdvancedSurface_WfIntersection": "I_Intersect",
+    "AdvancedSurface_WfProjection": "I_Project", "AdvancedSurface_WfCombine": "I_Combine", "AdvancedSurface_WfParallel": "I_Parallel",
+    "AdvancedSurface_Join": "I_Join", "AdvancedSurface_Split": "I_Split", "AdvancedSurface_Trim": "I_Trim",
+    "AdvancedSurface_Healing": "I_Healing", "AdvancedSurface_Extrapolate": "I_Extrapol", "AdvancedSurface_Untrim": "",
+    "AdvancedSurface_Disassemble": "I_Disassemble", "AdvancedSurface_Invert": "I_ICMInvertLT", "AdvancedSurface_Near": "I_Near",
+    "AdvancedSurface_FaceFillet": "I_FilletFaceFace", "AdvancedSurface_EdgeFillet": "I_FilletEdge",
+    "AdvancedSurface_Unfold": "I_Unfold", "AdvancedSurface_Develop": "I_Develop", "AdvancedSurface_Simplify": "I_Simplification",
+    "AdvancedSurface_Comb": "I_PorcupineCurvature", "AdvancedSurface_ConnectChecker": "I_ConnectChecker",
+    "AdvancedSurface_DraftAnalysis": "I_AutoDraft", "AdvancedSurface_DistanceAnalysis": "I_ArrMinimumDistance",
+    "AdvancedSurface_CurvatureAnalysis": "I_GaussianCurvature",
+    "AdvancedSurface_Junction": "I_Junction", "AdvancedSurface_Bump": "I_Bump", "AdvancedSurface_Wrap": "I_Wrap",
+    "AdvancedSurface_Morph": "I_ShapeMorphing", "AdvancedSurface_SeatDiabolo": "I_SeatDiabolo",
+}
+
+
+def icon_name(entry):
+    return ICONS.get(entry.command, "")
+
 
 def command_names():
     return [e.command for e in CATALOG]

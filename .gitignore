@@ -14,3 +14,6 @@ dist/
 !.env.example
 *.pdb
 *.ilk
+
+# Icônes CATIA converties (actifs de l installation CATIA, non versionnés) : voir AdvancedSurface/tools/import_catia_icons.py
+AdvancedSurface/Gui/Resources/icons/catia/

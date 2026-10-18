@@ -252,3 +252,24 @@ def test_reject_removes_the_object(doc, gui):
     obj, panel = _panel(doc, "AdvancedSurface_WfPoint")
     name = obj.Name
     assert panel.reject() is True and doc.getObject(name) is None and gui.closed == 1
+
+
+# ------------------------------------------------------------------------- icônes
+def test_icon_mapping_covers_the_catalog_and_names_are_plausible():
+    assert set(FC.ICONS) == {e.command for e in FC.CATALOG}
+    named = [n for n in FC.ICONS.values() if n]
+    assert len(named) >= 35 and all(n.startswith(("I_", "IF_", "IP_")) for n in named)
+    assert all(FC.icon_name(e) == FC.ICONS[e.command] for e in FC.CATALOG)
+
+
+def test_icon_importer_converts_a_bmp_with_transparent_background(tmp_path):
+    from PySide6 import QtGui
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("import_catia_icons", REPO_ROOT / "AdvancedSurface" / "tools" / "import_catia_icons.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    img = QtGui.QImage(4, 4, QtGui.QImage.Format_ARGB32)
+    img.fill(QtGui.QColor(0xC0, 0xC0, 0xC0))
+    img.setPixel(1, 1, 0xFF112233)
+    mod._make_transparent(img)
+    assert img.pixel(0, 0) == 0x00000000 and img.pixel(1, 1) == 0xFF112233

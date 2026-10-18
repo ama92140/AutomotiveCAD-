@@ -31,7 +31,7 @@ CONSTRUCTION_COMMAND_NAMES = [
 ]
 
 # Features du catalogue déclaratif (fil de fer, hybride, filets, analyse, GSO) : un panneau générique pour toutes.
-from FeatureCatalog import CATALOG, GROUPS, by_group  # noqa: E402
+from FeatureCatalog import CATALOG, GROUPS, by_group, icon_name  # noqa: E402
 
 FEATURE_COMMAND_NAMES = [entry.command for entry in CATALOG]
 FEATURE_GROUPS = GROUPS
@@ -285,6 +285,12 @@ class _FeatureCommand(_BaseCommand):
     def __init__(self, entry):
         self.entry = entry
         self.NAME, self.MENU, self.TOOLTIP = entry.command, entry.label, entry.tooltip
+
+    def GetResources(self):
+        icon = os.path.join(ICON_DIR, "catia", icon_name(self.entry) + ".png") if icon_name(self.entry) else ""
+        if not (icon and os.path.isfile(icon)):
+            icon = os.path.join(ICON_DIR, self.ICON)            # icône générique si l'icône CATIA n'est pas importée
+        return {"Pixmap": icon, "MenuText": self.entry.label, "ToolTip": self.entry.tooltip}
 
     def Activated(self):
         import importlib
