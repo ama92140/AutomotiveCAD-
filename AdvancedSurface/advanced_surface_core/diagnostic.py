@@ -54,6 +54,10 @@ KNOWN_CODES: dict[str, str] = {
     "AS_INNER_DEVIATION": "Fill : écart aux contraintes intérieures (information).",
     "AS_JOIN_NOT_TANGENT": "Join : rupture de tangence au-delà du seuil.",
     "AS_CANONICAL_DETECTED": "Surface libre reconnue comme analytique (information).",
+    "AS_GUIDE_MISSES_SECTION": "Un guide ne rencontre pas une section (dans la tolérance).",
+    "AS_GUIDE_ORDER_INCONSISTENT": "Les guides coupent les sections dans des ordres incohérents.",
+    "AS_LOFT_COUPLED": "Loft guidé : sens de courbes inversé pour le couplage (information).",
+    "AS_LOFT_GUIDES": "Loft guidé construit (information).",
     "AS_HEALING_DONE": "Réparation effectuée (information).",
 }
 

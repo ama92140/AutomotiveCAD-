@@ -111,11 +111,29 @@ def _read_loft_inputs(obj):
         except Exception as exc:
             raise AsInputError("AS_INPUT_INVALID", "Section [%d] invalide : %s" % (i, exc),
                                location="Loft", data={"field": "Sections", "index": i}) from exc
-    return {"wires": wires, "solid": bool(getattr(obj, "Solid", False)),
+    guides = []
+    for i, ref in enumerate(list(getattr(obj, "Guides", []) or [])):
+        try:
+            guides.append(_first_wire_from_shape(_shape_from_linksub(ref)))
+        except Exception as exc:
+            raise AsInputError("AS_INPUT_INVALID", "Guide [%d] invalide : %s" % (i, exc),
+                               location="Loft", data={"field": "Guides", "index": i}) from exc
+    if guides and bool(getattr(obj, "Solid", False)):
+        raise AsInputError("AS_INPUT_INVALID", "Loft guidé : l'option Solid n'est pas disponible avec des guides.",
+                           location="Loft", data={"field": "Solid"})
+    return {"guides": guides, "wires": wires, "solid": bool(getattr(obj, "Solid", False)),
             "ruled": bool(getattr(obj, "Ruled", False)), "closed": bool(getattr(obj, "ClosedLoft", False))}
 
 
 def _compute_loft(spec, topdata):
+    if spec["guides"]:
+        from GuidedLoft import build_guided_loft
+        result = build_guided_loft(spec["wires"], spec["guides"], topdata.diagnostics)
+        op = topdata.journal.begin_op("Loft")
+        ids = topdata.journal.ids
+        topdata.journal.report_creation(op, [ids.next(op, "face") for _ in result.Faces], role="face")
+        topdata.journal.report_creation(op, [ids.next(op, "edge") for _ in result.Edges], role="edge")
+        return result
     try:
         result = Part.makeLoft(spec["wires"], spec["solid"], spec["ruled"], spec["closed"])
     except Exception as exc:
@@ -194,6 +212,9 @@ def make_loft_object(doc, name="AdvancedLoft"):
     obj = doc.addObject("Part::FeaturePython", name)
     obj.addProperty("App::PropertyLinkSubList", "Sections", "AdvancedSurface", "Sections du loft")
     obj.addProperty("App::PropertyBool", "Solid", "AdvancedSurface", "Créer un solide")
+    obj.addProperty("App::PropertyLinkSubList", "Guides", "AdvancedSurface",
+                    "Courbes guides (surface de Gordon passant par sections et guides)")
+    obj.Guides = []
     obj.addProperty("App::PropertyBool", "Ruled", "AdvancedSurface", "Loft réglé (segments droits entre sections)")
     obj.addProperty("App::PropertyBool", "ClosedLoft", "AdvancedSurface", "Refermer le loft sur la première section")
     obj.Sections = []
