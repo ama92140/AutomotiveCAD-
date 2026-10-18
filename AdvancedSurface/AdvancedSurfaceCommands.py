@@ -1,4 +1,4 @@
-﻿# SPDX-License-Identifier: LGPL-2.1-or-later
+# SPDX-License-Identifier: LGPL-2.1-or-later
 # -*- coding: utf-8 -*-
 
 import os
@@ -29,6 +29,12 @@ CONSTRUCTION_COMMAND_NAMES = [
     "AdvancedSurface_ConstructionPoint",
     "AdvancedSurface_ConstructionLine",
 ]
+
+# Features du catalogue déclaratif (fil de fer, hybride, filets, analyse, GSO) : un panneau générique pour toutes.
+from FeatureCatalog import CATALOG, GROUPS, by_group  # noqa: E402
+
+FEATURE_COMMAND_NAMES = [entry.command for entry in CATALOG]
+FEATURE_GROUPS = GROUPS
 
 
 class _BaseCommand:
@@ -273,6 +279,44 @@ class CmdConstructionLine(_BaseCommand):
             _report_command_failure("CmdConstructionLine", exc)
 
 
+class _FeatureCommand(_BaseCommand):
+    """Commande d'une feature du catalogue : crée l'objet, préremplit depuis la sélection, ouvre le panneau générique."""
+
+    def __init__(self, entry):
+        self.entry = entry
+        self.NAME, self.MENU, self.TOOLTIP = entry.command, entry.label, entry.tooltip
+
+    def Activated(self):
+        import importlib
+
+        doc = App.ActiveDocument
+        if doc is None:
+            App.Console.PrintError("[AdvancedSurface] Aucun document actif.\n")
+            return
+        try:
+            from GenericPanel import FeaturePanel
+
+            factory = getattr(importlib.import_module(self.entry.module), self.entry.factory)
+            selection = [(s.Object, list(getattr(s, "SubElementNames", []) or []))
+                         for s in Gui.Selection.getSelectionEx()]
+            session = begin_panel_transaction(doc, "AdvancedSurface " + self.entry.label)
+            try:
+                obj = factory(doc)
+                if obj is None:
+                    abort_panel_transaction(session)
+                    return
+                track_temporary_object(session, obj)
+                panel = FeaturePanel(obj, self.entry, transaction=session, selection=selection)
+                if selection:
+                    panel.recompute()
+                Gui.Control.showDialog(panel)
+            except Exception:
+                abort_panel_transaction(session)
+                raise
+        except Exception as exc:
+            _report_command_failure("Cmd" + self.entry.command, exc)
+
+
 _REGISTERED = False
 
 
@@ -289,4 +333,6 @@ def register_commands():
     Gui.addCommand("AdvancedSurface_Blend", CmdBlendSurface())
     Gui.addCommand("AdvancedSurface_ConstructionPoint", CmdConstructionPoint())
     Gui.addCommand("AdvancedSurface_ConstructionLine", CmdConstructionLine())
+    for entry in CATALOG:
+        Gui.addCommand(entry.command, _FeatureCommand(entry))
     _REGISTERED = True

@@ -38,6 +38,18 @@ _GUI_COMMANDS = [
 ]
 
 
+def _catalog_gui_commands():
+    """Commandes du catalogue déclaratif (panneau générique) : interactives, sans équivalent headless dédié."""
+    try:
+        from FeatureCatalog import CATALOG
+    except ImportError:
+        return []
+    return [(e.command, e.label, "") for e in CATALOG]
+
+
+_GUI_COMMANDS += _catalog_gui_commands()
+
+
 def _link(item):
     """(obj, sub) → valeur PropertyLinkSub sûre (objet entier = subs vides)."""
     obj, sub = item

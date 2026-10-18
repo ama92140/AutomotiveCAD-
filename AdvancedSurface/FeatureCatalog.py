@@ -1,0 +1,134 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# -*- coding: utf-8 -*-
+
+"""
+AdvancedSurface — Catalogue déclaratif des features (interface, §11)
+
+Décrit chaque feature par des données : nom de commande, libellé, info-bulle, groupe de barre d'outils, module
+et fabrique. Le panneau générique (``GenericPanel``) et l'enregistrement des commandes en sont dérivés : ajouter
+une feature à l'interface = ajouter une ligne ici. Aucun import FreeCAD/Qt (testable partout).
+"""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Entry:
+    command: str          # nom de commande FreeCAD
+    label: str            # libellé de menu (français)
+    tooltip: str
+    group: str            # barre d'outils / sous-menu
+    module: str           # module Python de la feature
+    factory: str          # fabrique ``make_*_object(doc)``
+    kind: str = ""        # clé de filtrage des liens par sous-type (voir PropertySchema)
+
+
+G_WIRE = "Fil de fer"
+G_HYBRID = "Opérations hybrides"
+G_FILLET = "Filets et développements"
+G_ANALYSIS = "Analyse"
+G_GSO = "GSO"
+
+#: ordre d'affichage des groupes
+GROUPS = [G_WIRE, G_HYBRID, G_FILLET, G_ANALYSIS, G_GSO]
+
+CATALOG = [
+    # --- fil de fer -------------------------------------------------------------------------------------------
+    Entry("AdvancedSurface_WfPlane", "Plan", "Plan : 8 modes (3 points, point et normale, équation, décalage, angle, moyen…)",
+          G_WIRE, "WireframeFeatures", "make_plane_object", "Plane"),
+    Entry("AdvancedSurface_WfLine", "Droite", "Droite : 5 modes (2 points, point et direction, angle, bissectrice, normale à un plan)",
+          G_WIRE, "WireframeFeatures", "make_line_object", "Line"),
+    Entry("AdvancedSurface_WfCircle", "Cercle", "Cercle : 7 modes (centre et rayon, 3 points, bitangent, tritangent…)",
+          G_WIRE, "WireframeFeatures", "make_circle_object", "Circle"),
+    Entry("AdvancedSurface_WfPoint", "Point", "Point : coordonnées, sur courbe, sur plan, entre deux points, centre, tangent, extrémité",
+          G_WIRE, "WireframeCurves", "make_point_object", "Point"),
+    Entry("AdvancedSurface_WfConic", "Conique", "Conique par tangentes aux extrémités et paramètre, ou par point de passage",
+          G_WIRE, "WireframeCurves", "make_conic_object"),
+    Entry("AdvancedSurface_WfHelix", "Hélice", "Hélice : rayon, pas, hauteur, dépouille, sens",
+          G_WIRE, "WireframeCurves", "make_helix_object"),
+    Entry("AdvancedSurface_WfSpiral", "Spirale", "Spirale : rayons de départ et d'arrivée, nombre de tours",
+          G_WIRE, "WireframeCurves", "make_spiral_object"),
+    Entry("AdvancedSurface_WfPolyline", "Polyligne", "Polyligne avec rayons de coin",
+          G_WIRE, "WireframeCurves", "make_polyline_object"),
+    Entry("AdvancedSurface_WfConnect", "Courbe de raccord", "Courbe de raccord G0/G1/G2 entre deux courbes",
+          G_WIRE, "WireframeCurves", "make_connect_object"),
+    Entry("AdvancedSurface_WfCorner", "Coin", "Arc de rayon donné entre deux droites coplanaires",
+          G_WIRE, "WireframeCurves", "make_corner_object"),
+    Entry("AdvancedSurface_WfSpine", "Spine", "Spline passant par les centres de courbes de section",
+          G_WIRE, "WireframeCurves", "make_spine_object"),
+    Entry("AdvancedSurface_WfExtremum", "Extremum", "Point extrême d'une courbe, d'une face ou d'un objet selon une direction",
+          G_WIRE, "WireframeCurves", "make_extremum_object"),
+    Entry("AdvancedSurface_WfBoundary", "Frontière", "Contour d'une face ou arête avec propagation en tangence",
+          G_WIRE, "WireframeOps", "make_boundary_object"),
+    Entry("AdvancedSurface_WfIntersection", "Intersection", "Section de deux éléments",
+          G_WIRE, "WireframeOps", "make_intersection_object"),
+    Entry("AdvancedSurface_WfProjection", "Projection", "Projection d'une courbe sur un support (normale ou direction)",
+          G_WIRE, "WireframeOps", "make_projection_object"),
+    Entry("AdvancedSurface_WfCombine", "Combinaison", "Courbe 3D à l'intersection de deux extrusions de courbes planes",
+          G_WIRE, "WireframeOps", "make_combine_object"),
+    Entry("AdvancedSurface_WfParallel", "Courbe parallèle", "Courbe parallèle à une courbe plane",
+          G_WIRE, "WireframeOps", "make_parallel_object"),
+    # --- opérations hybrides ----------------------------------------------------------------------------------
+    Entry("AdvancedSurface_Join", "Assembler", "Assemble courbes (jeux ≤ tolérance) ou faces (couture)",
+          G_HYBRID, "HybridOps", "make_join_object"),
+    Entry("AdvancedSurface_Split", "Découper", "Découpe un élément par un autre et garde un morceau",
+          G_HYBRID, "HybridOps", "make_split_object"),
+    Entry("AdvancedSurface_Trim", "Couper", "Coupe deux éléments l'un par l'autre et garde un morceau de chacun",
+          G_HYBRID, "HybridOps", "make_trim_object"),
+    Entry("AdvancedSurface_Healing", "Réparer", "Répare un volume ou une coque dans une tolérance",
+          G_HYBRID, "HybridOps", "make_healing_object"),
+    Entry("AdvancedSurface_Extrapolate", "Extrapoler", "Prolonge une courbe (G1/G2) ou le bord d'une face (G1)",
+          G_HYBRID, "HybridTopo", "make_extrapolate_object"),
+    Entry("AdvancedSurface_Untrim", "Rétablir la surface", "Rend à une face sa surface support non découpée",
+          G_HYBRID, "HybridTopo", "make_untrim_object"),
+    Entry("AdvancedSurface_Disassemble", "Éclater", "Éclate un élément en faces ou arêtes",
+          G_HYBRID, "HybridTopo", "make_disassemble_object"),
+    Entry("AdvancedSurface_Invert", "Inverser", "Inverse l'orientation d'une courbe ou la normale d'une face",
+          G_HYBRID, "HybridTopo", "make_invert_object"),
+    Entry("AdvancedSurface_Near", "Plus proche", "Choisit l'élément d'un groupe le plus proche d'un point ou d'un élément",
+          G_HYBRID, "HybridTopo", "make_near_object"),
+    # --- filets, développements --------------------------------------------------------------------------------
+    Entry("AdvancedSurface_FaceFillet", "Filet face-face", "Filet ruban à bille roulante entre deux faces",
+          G_FILLET, "RibbonFillet", "make_face_fillet_object"),
+    Entry("AdvancedSurface_EdgeFillet", "Filet d'arêtes", "Filet d'arêtes d'un volume, rayon constant ou variable",
+          G_FILLET, "RibbonFillet", "make_edge_fillet_object"),
+    Entry("AdvancedSurface_Unfold", "Déplier", "Aplatit une face en minimisant la distorsion (rapport fourni)",
+          G_FILLET, "DevelopOps", "make_unfold_object"),
+    Entry("AdvancedSurface_Develop", "Développer", "Développe une surface développable (refuse sinon)",
+          G_FILLET, "DevelopOps", "make_develop_object"),
+    Entry("AdvancedSurface_Simplify", "Simplifier", "Fusionne les faces voisines de même surface support",
+          G_FILLET, "DevelopOps", "make_simplify_object"),
+    # --- analyse -----------------------------------------------------------------------------------------------
+    Entry("AdvancedSurface_Comb", "Peigne de courbure", "Peigne de courbure d'une courbe (courbure max, rayon min, inflexions)",
+          G_ANALYSIS, "AnalysisOps", "make_comb_object"),
+    Entry("AdvancedSurface_ConnectChecker", "Contrôle de raccord", "Contrôle de continuité G0-G3 entre deux faces",
+          G_ANALYSIS, "AnalysisOps", "make_connect_checker_object"),
+    Entry("AdvancedSurface_DraftAnalysis", "Analyse de dépouille", "Dépouille des faces selon une direction de démoulage",
+          G_ANALYSIS, "AnalysisOps", "make_draft_object"),
+    Entry("AdvancedSurface_DistanceAnalysis", "Analyse de distance", "Distance minimale et maximale entre deux éléments",
+          G_ANALYSIS, "AnalysisOps", "make_distance_object"),
+    Entry("AdvancedSurface_CurvatureAnalysis", "Courbure surfacique", "Gauss, moyenne, extrêmes de courbure d'une face",
+          G_ANALYSIS, "AnalysisOps", "make_curvature_object"),
+    # --- GSO ---------------------------------------------------------------------------------------------------
+    Entry("AdvancedSurface_Junction", "Jonction", "Jonction entre deux courbes avec points de couplage et tangence",
+          G_GSO, "GsoOps", "make_junction_object"),
+    Entry("AdvancedSurface_Bump", "Bosse", "Bosse C2 dans une zone fermée d'une face",
+          G_GSO, "GsoOps", "make_bump_object"),
+    Entry("AdvancedSurface_Wrap", "Report sur surface", "Reporte une courbe ou une face d'une surface sur une autre",
+          G_GSO, "GsoOps", "make_wrap_object"),
+    Entry("AdvancedSurface_Morph", "Morphing", "Déformation d'espace passant par des couples de points de contrôle",
+          G_GSO, "GsoOps", "make_morph_object"),
+    Entry("AdvancedSurface_SeatDiabolo", "Seat Diabolo", "Parois de dépouille de part et d'autre d'une courbe de joint",
+          G_GSO, "GsoOps", "make_seat_diabolo_object"),
+]
+
+BY_COMMAND = {e.command: e for e in CATALOG}
+
+
+def command_names():
+    return [e.command for e in CATALOG]
+
+
+def by_group():
+    """{groupe: [entrées]} dans l'ordre d'affichage."""
+    return {g: [e for e in CATALOG if e.group == g] for g in GROUPS}

@@ -356,7 +356,7 @@ def test_module_imports_and_command_registration(monkeypatch):
         "AdvancedSurface_Blend",
         "AdvancedSurface_ConstructionPoint",
         "AdvancedSurface_ConstructionLine",
-    }
+    } | set(commands.FEATURE_COMMAND_NAMES)
 
 
 def test_creation_property_persistence_and_recompute(monkeypatch):

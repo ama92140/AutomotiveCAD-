@@ -1,0 +1,222 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# -*- coding: utf-8 -*-
+
+"""
+AdvancedSurface — Schéma des propriétés d'une feature (interface déclarative, §11.2)
+
+Déduit d'un objet FreeCAD la liste de ses champs éditables (groupe « AdvancedSurface », hors propriétés de
+résultat), leur type d'éditeur, leurs choix et leur info-bulle ; convertit valeurs FreeCAD <-> valeurs simples ;
+remplit les champs de sélection depuis la sélection courante ; filtre les liens inutiles selon le sous-type.
+Aucun import Qt/FreeCADGui : testable en console.
+"""
+
+from dataclasses import dataclass, field
+
+GROUP = "AdvancedSurface"
+
+#: propriétés techniques ajoutées par le cadre de build (jamais éditées à la main)
+RESULT_PROPERTIES = frozenset({
+    "OperationSuccess", "OperationWarnings", "OperationErrors", "OperationMetricsJson", "ValidationStatusJson",
+    "AsAlgoLevel", "AsDiagnosticsJson", "AsJournalJson",
+})
+
+_KINDS = {
+    "App::PropertyLinkSub": "link",
+    "App::PropertyLinkSubList": "linklist",
+    "App::PropertyLinkList": "objlist",
+    "App::PropertyFloat": "float",
+    "App::PropertyFloatConstraint": "float",
+    "App::PropertyDistance": "float",
+    "App::PropertyInteger": "int",
+    "App::PropertyBool": "bool",
+    "App::PropertyEnumeration": "enum",
+    "App::PropertyVector": "vector",
+    "App::PropertyVectorList": "vectorlist",
+    "App::PropertyFloatList": "floatlist",
+}
+
+SELECTION_KINDS = ("link", "linklist", "objlist")
+
+#: liens nécessaires par sous-type du Point (les autres champs de sélection sont masqués)
+POINT_LINKS = {
+    "Coordonnées": (), "Entre deux points": (), "Sur plan": ("RefPlane",), "Sur courbe": ("Line1",),
+    "Centre": ("Line1",), "Tangent": ("Line1",), "Extrémité": ("Line1",),
+}
+
+
+@dataclass
+class FieldSpec:
+    name: str
+    kind: str
+    label: str
+    tooltip: str = ""
+    choices: list = field(default_factory=list)
+
+
+def _label(name, doc):
+    """Texte du champ : la documentation de la propriété (courte) ou, à défaut, le nom."""
+    text = (doc or "").strip()
+    return text if text else name
+
+
+def describe(obj):
+    """Champs éditables de ``obj`` dans l'ordre de déclaration des propriétés."""
+    fields = []
+    for name in obj.PropertiesList:
+        if name in RESULT_PROPERTIES:
+            continue
+        try:
+            if obj.getGroupOfProperty(name) != GROUP:
+                continue
+            kind = _KINDS.get(obj.getTypeIdOfProperty(name))
+        except Exception:
+            continue
+        if kind is None:
+            continue
+        doc = obj.getDocumentationOfProperty(name)
+        choices = list(obj.getEnumerationsOfProperty(name)) if kind == "enum" else []
+        fields.append(FieldSpec(name, kind, _label(name, doc), doc or "", choices))
+    return fields
+
+
+def required_links(entry_kind, obj):
+    """Noms des liens utiles pour le sous-type courant, ou None quand aucun filtrage ne s'applique."""
+    sub = str(getattr(obj, "SubType", ""))
+    if entry_kind == "Point":
+        return POINT_LINKS.get(sub)
+    if entry_kind in ("Plane", "Line", "Circle"):
+        try:
+            from WireframeFeatures import _REQUIRED_LINKS
+            return _REQUIRED_LINKS.get(entry_kind, {}).get(sub)
+        except Exception:
+            return None
+    return None
+
+
+def visible_fields(entry_kind, obj, fields):
+    """Champs à afficher : les liens non nécessaires au sous-type sont masqués."""
+    needed = required_links(entry_kind, obj) if entry_kind else None
+    if needed is None:
+        return list(fields)
+    return [f for f in fields if f.kind not in SELECTION_KINDS or f.name in needed]
+
+
+# ---------------------------------------------------------------------------
+# valeurs
+# ---------------------------------------------------------------------------
+
+def _sub_of(subs):
+    if isinstance(subs, str):
+        return subs
+    subs = [s for s in (subs or []) if s]
+    return subs[0] if subs else ""
+
+
+def get_value(obj, spec):
+    """Valeur simple du champ : liens -> (objet, sous-élément) ; vecteurs -> (x, y, z)."""
+    raw = getattr(obj, spec.name)
+    if spec.kind == "link":
+        if not raw or not raw[0]:
+            return None
+        return (raw[0], _sub_of(raw[1] if len(raw) > 1 else ""))
+    if spec.kind == "linklist":
+        out = []
+        for item in raw or []:
+            out.append((item[0], _sub_of(item[1])))
+        return out
+    if spec.kind == "objlist":
+        return list(raw or [])
+    if spec.kind == "vector":
+        return (raw.x, raw.y, raw.z)
+    if spec.kind == "vectorlist":
+        return [(v.x, v.y, v.z) for v in raw or []]
+    if spec.kind == "floatlist":
+        return [float(x) for x in raw or []]
+    if spec.kind in ("float",):
+        return float(raw)
+    if spec.kind == "int":
+        return int(raw)
+    if spec.kind == "bool":
+        return bool(raw)
+    return str(raw)
+
+
+def set_value(obj, spec, value):
+    """Écrit ``value`` (forme de ``get_value``) dans la propriété ; True si la valeur a changé."""
+    if get_value(obj, spec) == value:
+        return False
+    import FreeCAD as App
+    if spec.kind == "link":
+        setattr(obj, spec.name, None if value is None else (value[0], value[1]))
+    elif spec.kind == "linklist":
+        setattr(obj, spec.name, [(o, [s] if s else [""]) for o, s in value])
+    elif spec.kind == "objlist":
+        setattr(obj, spec.name, list(value))
+    elif spec.kind == "vector":
+        setattr(obj, spec.name, App.Vector(*value))
+    elif spec.kind == "vectorlist":
+        setattr(obj, spec.name, [App.Vector(*v) for v in value])
+    elif spec.kind == "floatlist":
+        setattr(obj, spec.name, [float(x) for x in value])
+    else:
+        setattr(obj, spec.name, value)
+    return True
+
+
+def parse_vectors(text):
+    """Texte « x y z » par ligne -> liste de triplets ; ValueError avec la ligne fautive."""
+    out = []
+    for number, line in enumerate(text.splitlines(), 1):
+        line = line.strip().replace(";", " ").replace(",", " ")
+        if not line:
+            continue
+        parts = line.split()
+        if len(parts) != 3:
+            raise ValueError("ligne %d : trois nombres attendus" % number)
+        try:
+            out.append(tuple(float(p) for p in parts))
+        except ValueError:
+            raise ValueError("ligne %d : nombre invalide" % number) from None
+    return out
+
+
+def parse_floats(text):
+    try:
+        return [float(p) for p in text.replace(";", " ").replace(",", " ").split()]
+    except ValueError:
+        raise ValueError("nombre invalide") from None
+
+
+# ---------------------------------------------------------------------------
+# remplissage depuis la sélection
+# ---------------------------------------------------------------------------
+
+def autofill(fields, selection, already=()):
+    """Affecte la sélection aux champs de sélection, dans l'ordre : chaque lien simple prend l'élément suivant,
+    la première liste prend tout le reste. ``selection`` : liste de (objet, [sous-éléments]).
+    Retourne {nom: valeur} (formes de ``get_value``)."""
+    items = []
+    for obj, subs in selection:
+        subs = [s for s in (subs or []) if s]
+        if subs:
+            items.extend((obj, s) for s in subs)
+        else:
+            items.append((obj, ""))
+    out = {}
+    for f in fields:
+        if f.name in already or f.kind not in SELECTION_KINDS or not items:
+            continue
+        if f.kind == "link":
+            out[f.name] = items.pop(0)
+        elif f.kind == "linklist":
+            out[f.name] = list(items)
+            items.clear()
+        else:                                          # objlist : objets distincts
+            seen, objs = set(), []
+            for o, _s in items:
+                if o.Name not in seen:
+                    seen.add(o.Name)
+                    objs.append(o)
+            out[f.name] = objs
+            items.clear()
+    return out

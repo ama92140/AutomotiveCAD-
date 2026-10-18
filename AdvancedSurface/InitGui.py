@@ -107,6 +107,14 @@ class AdvancedSurfaceWorkbench(Gui.Workbench):
                     ["Advanced Surface", "Éléments de construction"], construction_names
                 )
 
+            groups = getattr(AdvancedSurfaceCommands, "FEATURE_GROUPS", []) or []
+            catalog = getattr(AdvancedSurfaceCommands, "CATALOG", []) or []
+            for group in groups:
+                names = [e.command for e in catalog if e.group == group]
+                if names:
+                    self.appendToolbar("Advanced Surface - " + group, names)
+                    self.appendMenu(["Advanced Surface", group], names)
+
             try:
                 Gui.updateLocale()
             except Exception:

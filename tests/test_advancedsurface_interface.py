@@ -1,0 +1,254 @@
+# -*- coding: utf-8 -*-
+"""Interface déclarative : catalogue, schéma de propriétés, panneau générique (Qt hors écran)."""
+from __future__ import annotations
+
+import importlib
+import os
+import sys
+import types
+import uuid
+from pathlib import Path
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+App = pytest.importorskip("FreeCAD")
+Part = pytest.importorskip("Part")
+pytest.importorskip("PySide6")
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _as_paths import prefer_repo_modules  # noqa: E402
+
+prefer_repo_modules(REPO_ROOT)
+
+from PySide6 import QtWidgets  # noqa: E402
+
+import FeatureCatalog as FC  # noqa: E402
+import GenericPanel as GP  # noqa: E402
+import PropertySchema as PS  # noqa: E402
+
+pytestmark = pytest.mark.freecad
+V = App.Vector
+_APP = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+
+
+@pytest.fixture
+def doc():
+    doc = App.newDocument("ASUi_%s" % uuid.uuid4().hex[:8])
+    yield doc
+    try:
+        App.closeDocument(doc.Name)
+    except Exception:
+        pass
+
+
+class _FakeGui:
+    """Remplace FreeCADGui : sélection simulée et suivi de la fermeture du dialogue."""
+
+    def __init__(self, selection=()):
+        self.closed = 0
+        self.Selection = types.SimpleNamespace(getSelectionEx=lambda: list(selection))
+        self.Control = types.SimpleNamespace(closeDialog=self._close)
+
+    def _close(self):
+        self.closed += 1
+
+    def SendMsgToActiveView(self, *_a):
+        return None
+
+
+@pytest.fixture
+def gui(monkeypatch):
+    fake = _FakeGui()
+    monkeypatch.setattr(GP, "_gui", lambda: fake)
+    return fake
+
+
+def _feat(doc, name, shape):
+    o = doc.addObject("Part::Feature", name)
+    o.Shape = shape
+    return o
+
+
+def _sel(obj, *subs):
+    return types.SimpleNamespace(Object=obj, SubElementNames=list(subs))
+
+
+# ------------------------------------------------------------------------- catalogue
+def test_catalog_names_are_unique_and_grouped():
+    names = FC.command_names()
+    assert len(names) == len(set(names)) == len(FC.CATALOG) >= 40
+    assert all(e.group in FC.GROUPS for e in FC.CATALOG)
+    assert [g for g, items in FC.by_group().items() if not items] == []
+    assert all(n.startswith("AdvancedSurface_") for n in names)
+
+
+def test_every_catalog_entry_builds_an_editable_object(doc):
+    for entry in FC.CATALOG:
+        factory = getattr(importlib.import_module(entry.module), entry.factory)
+        obj = factory(doc, "O_" + entry.command.split("_", 1)[1])
+        assert obj is not None, entry.command
+        fields = PS.describe(obj)
+        assert fields, entry.command
+        assert not [f for f in fields if f.name in PS.RESULT_PROPERTIES]
+        assert all(f.kind in PS._KINDS.values() for f in fields)
+
+
+# ------------------------------------------------------------------------- schéma
+def test_schema_kinds_and_choices(doc):
+    from WireframeFeatures import make_plane_object
+    from HybridOps import make_join_object
+    plane = make_plane_object(doc)
+    by_name = {f.name: f for f in PS.describe(plane)}
+    assert by_name["SubType"].kind == "enum" and "3 points" in by_name["SubType"].choices
+    assert by_name["Point1"].kind == "vector" and by_name["Line1"].kind == "link"
+    assert by_name["Equation"].kind == "floatlist" and by_name["Points"].kind == "vectorlist"
+    join = {f.name: f for f in PS.describe(make_join_object(doc))}
+    assert join["Elements"].kind == "linklist" and join["CheckConnexity"].kind == "bool" and join["Tolerance"].kind == "float"
+
+
+def test_subtype_hides_unneeded_links(doc):
+    from WireframeCurves import make_point_object
+    p = make_point_object(doc)
+    fields = PS.describe(p)
+    shown = lambda: {f.name for f in PS.visible_fields("Point", p, fields) if f.kind in PS.SELECTION_KINDS}   # noqa: E731
+    assert shown() == set()                                   # coordinates: no selection needed
+    p.SubType = "Sur plan"
+    assert shown() == {"RefPlane"}
+    p.SubType = "Centre"
+    assert shown() == {"Line1"}
+    assert {f.name for f in PS.visible_fields("", p, fields)} == {f.name for f in fields}
+
+
+def test_value_round_trips(doc):
+    from WireframeCurves import make_polyline_object, make_spine_object
+    from HybridOps import make_join_object
+    poly = make_polyline_object(doc)
+    spec = {f.name: f for f in PS.describe(poly)}
+    assert PS.set_value(poly, spec["Vertices"], [(0, 0, 0), (1, 2, 3)]) is True
+    assert PS.get_value(poly, spec["Vertices"]) == [(0, 0, 0), (1, 2, 3)]
+    assert PS.set_value(poly, spec["Vertices"], [(0, 0, 0), (1, 2, 3)]) is False          # unchanged
+    assert PS.set_value(poly, spec["Radii"], [0.0, 2.0]) is True and list(poly.Radii) == [0.0, 2.0]
+    a, b = _feat(doc, "A", Part.makeLine(V(0, 0, 0), V(1, 0, 0))), _feat(doc, "B", Part.makeLine(V(0, 1, 0), V(1, 1, 0)))
+    join = make_join_object(doc)
+    js = {f.name: f for f in PS.describe(join)}
+    PS.set_value(join, js["Elements"], [(a, "Edge1"), (b, "")])
+    assert PS.get_value(join, js["Elements"]) == [(a, "Edge1"), (b, "")]
+    spine = make_spine_object(doc)
+    ss = {f.name: f for f in PS.describe(spine)}
+    PS.set_value(spine, ss["Curves"], [a, b])
+    assert PS.get_value(spine, ss["Curves"]) == [a, b]
+
+
+def test_autofill_assigns_in_declaration_order(doc):
+    from HybridOps import make_trim_object, make_join_object
+    a, b, c = (_feat(doc, n, Part.makeLine(V(0, 0, 0), V(1, 0, 0))) for n in "ABC")
+    trim = make_trim_object(doc)
+    fields = PS.describe(trim)
+    got = PS.autofill(fields, [(a, ["Edge1"]), (b, ["Edge1"])])
+    assert got["Line1"] == (a, "Edge1") and got["Line2"] == (b, "Edge1") and len(got) == 2
+    join = make_join_object(doc)
+    got = PS.autofill(PS.describe(join), [(a, []), (b, ["Edge1"]), (c, [])])
+    assert got["Elements"] == [(a, ""), (b, "Edge1"), (c, "")]
+    assert PS.autofill(PS.describe(trim), [(a, ["Edge1"])], already=("Line1",)) == {"Line2": (a, "Edge1")}   # a filled field is skipped
+    assert PS.autofill(PS.describe(trim), []) == {}
+
+
+def test_text_parsers():
+    assert PS.parse_vectors("1 2 3\n4, 5, 6\n\n") == [(1.0, 2.0, 3.0), (4.0, 5.0, 6.0)]
+    with pytest.raises(ValueError, match="ligne 2"):
+        PS.parse_vectors("1 2 3\n4 5")
+    with pytest.raises(ValueError, match="nombre invalide"):
+        PS.parse_vectors("1 2 x")
+    assert PS.parse_floats("1, 2;3") == [1.0, 2.0, 3.0]
+    with pytest.raises(ValueError):
+        PS.parse_floats("a")
+
+
+# ------------------------------------------------------------------------- panneau
+def _panel(doc, command, selection=None):
+    entry = FC.BY_COMMAND[command]
+    obj = getattr(importlib.import_module(entry.module), entry.factory)(doc)
+    return obj, GP.FeaturePanel(obj, entry, transaction=None, selection=selection)
+
+
+def test_every_panel_builds(doc, gui):
+    for entry in FC.CATALOG:
+        obj = getattr(importlib.import_module(entry.module), entry.factory)(doc, "P_" + entry.command.split("_", 1)[1])
+        panel = GP.FeaturePanel(obj, entry)
+        assert set(panel.editors) == {f.name for f in panel.fields}
+        assert panel.form.windowTitle() == entry.label
+
+
+def test_editing_a_value_recomputes_live(doc, gui):
+    obj, panel = _panel(doc, "AdvancedSurface_WfPoint")
+    panel.editors["Point1"].write((1.0, 2.0, 3.0))
+    panel.editors["Point1"].changed.emit()
+    assert obj.OperationSuccess and (obj.Shape.Point - V(1, 2, 3)).Length < 1e-9
+    assert "Calcul réussi" in panel.status.text()
+    panel.live.setChecked(False)
+    panel.editors["Point1"].write((9.0, 9.0, 9.0))
+    panel.editors["Point1"].changed.emit()
+    assert (obj.Shape.Point - V(1, 2, 3)).Length < 1e-9              # live preview off: the object is written, not recomputed
+    assert tuple(obj.Point1) == (9.0, 9.0, 9.0)
+
+
+def test_subtype_change_updates_visible_rows(doc, gui):
+    obj, panel = _panel(doc, "AdvancedSurface_WfPoint")
+    assert panel._rows["Line1"][1].isHidden() and panel._rows["RefPlane"][1].isHidden()
+    panel.editors["SubType"].write("Sur plan")
+    panel.editors["SubType"].changed.emit()
+    assert not panel._rows["RefPlane"][1].isHidden() and panel._rows["Line1"][1].isHidden()
+
+
+def test_accept_fails_with_diagnostics_then_succeeds(doc, gui):
+    a = _feat(doc, "A", Part.makeLine(V(0, 0, 0), V(10, 0, 0)))
+    b = _feat(doc, "B", Part.makeLine(V(10, 0, 0), V(20, 0, 0)))
+    obj, panel = _panel(doc, "AdvancedSurface_Join")
+    assert panel.accept() is False and gui.closed == 0
+    assert "Elements" in panel.status.text() or "aucun" in panel.status.text().lower()
+    panel.editors["Elements"].write([(a, ""), (b, "")])
+    assert panel.accept() is True and gui.closed == 1
+    assert obj.OperationSuccess and abs(obj.Shape.Length - 20.0) < 1e-9
+
+
+def test_accept_rejects_invalid_text_input(doc, gui):
+    obj, panel = _panel(doc, "AdvancedSurface_WfPolyline")
+    panel.editors["Vertices"].edit.setPlainText("1 2")
+    assert panel.accept() is False
+    assert "ligne 1" in panel.status.text()
+
+
+def test_selection_prefills_and_picking_uses_the_selection(doc, monkeypatch):
+    a = _feat(doc, "A", Part.makeLine(V(0, 0, 0), V(10, 0, 0)))
+    b = _feat(doc, "B", Part.makeLine(V(4, -5, 0), V(4, 5, 0)))
+    obj, panel = _panel(doc, "AdvancedSurface_Split", selection=[(a, ["Edge1"]), (b, ["Edge1"])])
+    assert panel.editors["Line1"].read() == (a, "Edge1") and panel.editors["Line2"].read() == (b, "Edge1")
+    fake = _FakeGui([_sel(a, "Edge1")])
+    monkeypatch.setattr(GP, "_gui", lambda: fake)
+    panel.editors["Line2"].write(None)
+    panel.editors["Line2"].pick_btn.click()
+    assert panel.editors["Line2"].read() == (a, "Edge1")
+    panel.editors["Line2"].clear_btn.click()
+    assert panel.editors["Line2"].read() is None
+
+
+def test_list_editor_adds_and_clears(doc, monkeypatch):
+    a, b = (_feat(doc, n, Part.makeLine(V(0, 0, 0), V(1, 0, 0))) for n in "AB")
+    obj, panel = _panel(doc, "AdvancedSurface_Join")
+    ed = panel.editors["Elements"]
+    monkeypatch.setattr(GP, "_gui", lambda: _FakeGui([_sel(a), _sel(b, "Edge1")]))
+    ed.pick_btn.click()
+    assert ed.read() == [(a, ""), (b, "Edge1")]
+    ed.pick_btn.click()
+    assert len(ed.read()) == 4
+    ed.clear_btn.click()
+    assert ed.read() == []
+
+
+def test_reject_removes_the_object(doc, gui):
+    obj, panel = _panel(doc, "AdvancedSurface_WfPoint")
+    name = obj.Name
+    assert panel.reject() is True and doc.getObject(name) is None and gui.closed == 1

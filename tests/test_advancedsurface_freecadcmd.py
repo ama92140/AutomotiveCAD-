@@ -214,7 +214,7 @@ def test_workbench_loads_and_registers_commands_once(monkeypatch):
         'AdvancedSurface_Blend',
         'AdvancedSurface_ConstructionPoint',
         'AdvancedSurface_ConstructionLine',
-    ]
+    ] + list(commands.FEATURE_COMMAND_NAMES)       # catalogue déclaratif : enregistré une seule fois, après les historiques
 
 
 def test_can_create_feature_objects_and_properties(doc):
