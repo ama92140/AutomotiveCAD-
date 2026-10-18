@@ -25,15 +25,16 @@ Algorithme (G1) :
   Loft des sections → surface de raccord.
 """
 
-import traceback
 import os
 
 import FreeCAD as App
 import FreeCADGui as Gui
 import Part
 
+from advanced_surface_core.diagnostic import AsInputError, AsInternalError
 from advanced_surface_core.results import ensure_result_properties
-from advanced_surface_services.common import execute_and_validate
+from advanced_surface_core.tolerance import default_tolerance
+from advanced_surface_services.common import execute_with_build
 
 # Réutilisation des helpers de SweepFeature
 from SweepFeature import (
@@ -80,14 +81,15 @@ def _blend_tangent_dir(point, curve_tangent, support_shape, target_point):
     return D
 
 
-def _make_blend_section(p1, bt1, p2, bt2, tension):
+def _make_blend_section(p1, bt1, p2, bt2, tension, tol=None):
     """Section de raccord : Bézier cubique de P1 vers P2 avec tangentes bt1 et bt2.
 
     Pôles :  CP0=P1,  CP1=P1+bt1·h,  CP2=P2+bt2·h,  CP3=P2
     h = tension * |P2-P1| / 3
     """
+    tol = tol or default_tolerance()
     dist = (p2 - p1).Length
-    if dist < 1e-9:
+    if dist < tol.resolution_length:      # coincident points => no section (CGM resolution)
         return None
 
     h = tension * dist / 3.0
@@ -108,105 +110,106 @@ def _make_blend_section(p1, bt1, p2, bt2, tension):
 # Exécution principale
 # ---------------------------------------------------------------------------
 
-def _execute_blend(obj):
-    curve1_ref = getattr(obj, "Curve1",      None)
-    curve2_ref = getattr(obj, "Curve2",      None)
-    supp1_ref  = getattr(obj, "Support1",    None)
-    supp2_ref  = getattr(obj, "Support2",    None)
-    cont1      = getattr(obj, "Continuity1", "G1")
-    cont2      = getattr(obj, "Continuity2", "G1")
-    tension    = max(0.05, float(getattr(obj, "Tension",  0.5)))
-    n          = max(3,    int(getattr(obj,   "NSamples", 20)))
+def _is_unset(ref):
+    return not ref or (isinstance(ref, (tuple, list)) and not ref[0])
 
-    def _missing(name):
-        App.Console.PrintWarning(
-            f"[AdvancedSurface] Blend : {name} non défini.\n"
-        )
-        obj.Shape = Part.Shape()
 
-    if not curve1_ref or (isinstance(curve1_ref, (tuple, list)) and not curve1_ref[0]):
-        return _missing("Curve1")
-    if not curve2_ref or (isinstance(curve2_ref, (tuple, list)) and not curve2_ref[0]):
-        return _missing("Curve2")
-
+def _read_blend_inputs(obj):
+    """Validate and resolve the inputs (raises AsInputError, never returns partial data)."""
+    tol = default_tolerance()
+    spec = {
+        "cont1": getattr(obj, "Continuity1", "G1"),
+        "cont2": getattr(obj, "Continuity2", "G1"),
+        "tension": max(0.05, float(getattr(obj, "Tension", 0.5))),
+        "n": max(3, int(getattr(obj, "NSamples", 20))),
+        "tol": tol,
+        "support_warnings": [],
+    }
+    for name in ("Curve1", "Curve2"):
+        if _is_unset(getattr(obj, name, None)):
+            raise AsInputError("AS_INPUT_MISSING", "%s non défini." % name,
+                               location="Blend", data={"field": name})
     try:
-        w1 = _wire_from_linksub(curve1_ref)
-        w2 = _wire_from_linksub(curve2_ref)
+        spec["w1"] = _wire_from_linksub(obj.Curve1)
+        spec["w2"] = _wire_from_linksub(obj.Curve2)
     except Exception as exc:
-        App.Console.PrintError(f"[AdvancedSurface] Blend résolution courbes : {exc}\n")
-        obj.Shape = Part.Shape()
-        return
+        raise AsInputError("AS_INPUT_INVALID", "Résolution des courbes : %s" % exc,
+                           location="Blend") from exc
 
-    # Chargement optionnel des supports
-    supp1 = supp2 = None
-    if cont1 == "G1" and supp1_ref and not (isinstance(supp1_ref, (tuple, list)) and not supp1_ref[0]):
-        try:
-            supp1 = _shape_from_linksub(supp1_ref)
-        except Exception as exc:
-            # Support optionnel : la continuité dégrade en G0, mais
-            # l'utilisateur doit le savoir (pas d'échec silencieux).
-            App.Console.PrintWarning(
-                f"[AdvancedSurface] Blend : Support1 illisible ({exc}) — "
-                "tangence côté Curve1 ignorée (G0).\n"
-            )
-    if cont2 == "G1" and supp2_ref and not (isinstance(supp2_ref, (tuple, list)) and not supp2_ref[0]):
-        try:
-            supp2 = _shape_from_linksub(supp2_ref)
-        except Exception as exc:
-            App.Console.PrintWarning(
-                f"[AdvancedSurface] Blend : Support2 illisible ({exc}) — "
-                "tangence côté Curve2 ignorée (G0).\n"
-            )
+    # Optional supports: an unreadable support degrades the continuity to G0, and
+    # the user must know it (typed warning, not a silent fallback).
+    for idx, (cont, name) in enumerate(((spec["cont1"], "Support1"), (spec["cont2"], "Support2")), 1):
+        ref = getattr(obj, name, None)
+        spec["supp%d" % idx] = None
+        if cont == "G1" and not _is_unset(ref):
+            try:
+                spec["supp%d" % idx] = _shape_from_linksub(ref)
+            except Exception as exc:
+                spec["support_warnings"].append((name, str(exc)))
+    return spec
 
-    try:
-        pts1, tans1 = _sample_wire_with_tangents(w1, n)
-        pts2, tans2 = _sample_wire_with_tangents(w2, n)
 
-        # Alignement de l'orientation de Curve2 par rapport à Curve1
-        d_same = (pts1[0] - pts2[0]).Length + (pts1[-1] - pts2[-1]).Length
-        d_flip = (pts1[0] - pts2[-1]).Length + (pts1[-1] - pts2[0]).Length
-        if d_flip < d_same:
-            pts2  = list(reversed(pts2))
-            tans2 = [App.Vector(-t.x, -t.y, -t.z) for t in reversed(tans2)]
+def _compute_blend(spec, topdata):
+    """Build the blend surface; fills the journal with the created faces/edges."""
+    tol = spec["tol"]
+    for name, why in spec["support_warnings"]:
+        topdata.diagnostics.warning(
+            "AS_SUPPORT_UNREADABLE", location="Blend",
+            message_fr="%s illisible (%s) : tangence ignorée (G0)." % (name, why),
+            data={"field": name})
+    w1, w2, supp1, supp2 = spec["w1"], spec["w2"], spec["supp1"], spec["supp2"]
+    tension, n = spec["tension"], spec["n"]
 
-        profiles = []
-        for p1, t1, p2, t2 in zip(pts1, tans1, pts2, tans2):
-            # Direction de raccord côté Curve1
-            if supp1 is not None:
-                bt1 = _blend_tangent_dir(p1, t1, supp1, p2)
-            else:
-                d = p2 - p1
-                bt1 = d.normalize() if d.Length > 1e-9 else _perp_to(t1)
+    pts1, tans1 = _sample_wire_with_tangents(w1, n)
+    pts2, tans2 = _sample_wire_with_tangents(w2, n)
 
-            # Direction de raccord côté Curve2
-            if supp2 is not None:
-                bt2 = _blend_tangent_dir(p2, t2, supp2, p1)
-            else:
-                d = p1 - p2
-                bt2 = d.normalize() if d.Length > 1e-9 else _perp_to(t2)
+    # Alignement de l'orientation de Curve2 par rapport à Curve1
+    d_same = (pts1[0] - pts2[0]).Length + (pts1[-1] - pts2[-1]).Length
+    d_flip = (pts1[0] - pts2[-1]).Length + (pts1[-1] - pts2[0]).Length
+    if d_flip < d_same:
+        pts2 = list(reversed(pts2))
+        tans2 = [App.Vector(-t.x, -t.y, -t.z) for t in reversed(tans2)]
 
-            sec = _make_blend_section(p1, bt1, p2, bt2, tension)
-            if sec is not None:
-                profiles.append(sec)
+    profiles = []
+    for p1, t1, p2, t2 in zip(pts1, tans1, pts2, tans2):
+        # Direction de raccord côté Curve1
+        if supp1 is not None:
+            bt1 = _blend_tangent_dir(p1, t1, supp1, p2)
+        else:
+            d = p2 - p1
+            bt1 = d.normalize() if d.Length > 1e-9 else _perp_to(t1)
 
-        if len(profiles) < 2:
-            raise RuntimeError("Moins de 2 sections valides.")
+        # Direction de raccord côté Curve2
+        if supp2 is not None:
+            bt2 = _blend_tangent_dir(p2, t2, supp2, p1)
+        else:
+            d = p1 - p2
+            bt2 = d.normalize() if d.Length > 1e-9 else _perp_to(t2)
 
-        result = Part.makeLoft(profiles, False, False, False)
-        if result is None or result.isNull():
-            raise RuntimeError("makeLoft → shape nulle.")
+        sec = _make_blend_section(p1, bt1, p2, bt2, tension, tol)
+        if sec is not None:
+            profiles.append(sec)
 
-        obj.Shape = result
-        App.Console.PrintMessage(
-            f"[AdvancedSurface] Blend OK ({len(profiles)} sections, "
-            f"cont=({cont1},{cont2})).\n"
-        )
+    if len(profiles) < 2:
+        raise AsInputError("AS_SECTIONS_INSUFFICIENT", location="Blend",
+                           data={"valid_sections": len(profiles)})
 
-    except Exception:
-        App.Console.PrintError(
-            f"[AdvancedSurface] Blend échec :\n{traceback.format_exc()}\n"
-        )
-        obj.Shape = Part.Shape()
+    result = Part.makeLoft(profiles, False, False, False)
+    if result is None or result.isNull():
+        raise AsInternalError("GSMMODELINTERNAL_ERR_2800", "makeLoft : shape nulle.", location="Blend")
+
+    # Journal: the loft creates the faces (and their edges) of this feature.
+    op = topdata.journal.begin_op("BlendLoft")
+    ids = topdata.journal.ids
+    topdata.journal.report_creation(op, [ids.next(op, "face") for _ in result.Faces], role="face")
+    topdata.journal.report_creation(op, [ids.next(op, "edge") for _ in result.Edges], role="edge")
+    return result
+
+
+def _execute_blend(obj):
+    """Compatibility entry point: builds and stores the shape on ``obj``."""
+    return execute_with_build(obj, "Blend", ("Shell", "Face", "Compound"),
+                              _read_blend_inputs, _compute_blend)
 
 
 # ---------------------------------------------------------------------------
@@ -220,12 +223,7 @@ class BlendSurfaceProxy:
         obj.Proxy = self
 
     def execute(self, obj):
-        execute_and_validate(
-            obj,
-            "Blend",
-            ("Shell", "Face", "Compound"),
-            lambda: (_execute_blend(obj), getattr(obj, "Shape", None))[1],
-        )
+        _execute_blend(obj)
 
     def onChanged(self, obj, prop):
         pass
