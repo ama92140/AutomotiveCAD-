@@ -1,0 +1,82 @@
+# -*- coding: utf-8 -*-
+"""Loft dans le cadre de build GSD."""
+from __future__ import annotations
+
+import sys
+import uuid
+from pathlib import Path
+
+import pytest
+
+App = pytest.importorskip("FreeCAD")
+Part = pytest.importorskip("Part")
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+for extra in (str(REPO_ROOT), str(REPO_ROOT / "AdvancedSurface")):
+    if extra not in sys.path:
+        sys.path.insert(0, extra)
+
+from AdvancedSurfaceFeatures import make_loft_object  # noqa: E402
+from advanced_surface_core.config import CURRENT_ALGO_LEVEL  # noqa: E402
+from advanced_surface_core.persist import load_diagnostics, load_journal  # noqa: E402
+
+pytestmark = pytest.mark.freecad
+
+
+@pytest.fixture
+def doc():
+    doc = App.newDocument("ASLoft_%s" % uuid.uuid4().hex[:8])
+    yield doc
+    try:
+        App.closeDocument(doc.Name)
+    except Exception:
+        pass
+
+
+def _circle(doc, name, z, radius=5.0):
+    obj = doc.addObject("Part::Feature", name)
+    obj.Shape = Part.Wire([Part.makeCircle(radius, App.Vector(0, 0, z))])
+    return obj
+
+
+def _codes(obj):
+    return [d.code for d in load_diagnostics(obj).items]
+
+
+def test_two_circles_make_a_valid_ruled_skin_with_journal(doc):
+    loft = make_loft_object(doc)
+    loft.Sections = [(_circle(doc, "C0", 0.0), ("",)), (_circle(doc, "C1", 10.0, 3.0), ("",))]
+    doc.recompute()
+    assert loft.OperationSuccess and loft.Shape.isValid()
+    assert abs(loft.Shape.BoundBox.ZMax - 10.0) < 1e-6
+    assert _codes(loft) == [] and loft.AsAlgoLevel == CURRENT_ALGO_LEVEL
+    entries = load_journal(loft).entries
+    assert sum(len(e.outputs) for e in entries if e.role == "face") == len(loft.Shape.Faces) >= 1
+
+
+def test_solid_option_requires_and_gets_a_volume(doc):
+    loft = make_loft_object(doc)
+    loft.Sections = [(_circle(doc, "C0", 0.0), ("",)), (_circle(doc, "C1", 10.0), ("",))]
+    loft.Solid = True
+    doc.recompute()
+    assert loft.OperationSuccess and loft.Shape.Volume > 0
+
+
+def test_fewer_than_two_sections_is_a_typed_error(doc):
+    loft = make_loft_object(doc)
+    loft.Sections = [(_circle(doc, "C0", 0.0), ("",))]
+    doc.recompute()
+    assert loft.OperationSuccess is False
+    assert _codes(loft) == ["AS_INPUT_MISSING"]
+    d = load_diagnostics(loft).items[0]
+    assert d.data == {"field": "Sections", "count": 1}
+
+
+def test_invalid_section_reports_its_index(doc):
+    bad = doc.addObject("Part::Feature", "Empty")        # no geometry at all
+    loft = make_loft_object(doc)
+    loft.Sections = [(_circle(doc, "C0", 0.0), ("",)), (bad, ("",))]
+    doc.recompute()
+    assert loft.OperationSuccess is False
+    d = load_diagnostics(loft).items[0]
+    assert d.code == "AS_INPUT_INVALID" and d.data == {"field": "Sections", "index": 1}

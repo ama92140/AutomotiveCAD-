@@ -2,13 +2,15 @@
 # -*- coding: utf-8 -*-
 
 import os
-import traceback
 import FreeCAD as App
 import FreeCADGui as Gui
 import Part
 
+from advanced_surface_core.diagnostic import AsInputError, AsInternalError
 from advanced_surface_core.results import ensure_result_properties
-from advanced_surface_services.common import execute_and_validate
+from advanced_surface_services.common import execute_with_build
+
+LOFT_EXPECTED_TYPES = ("Shell", "Solid", "Compound", "Face")
 
 
 # Chemin réel de l'icône (dans Gui/Resources/icons/).
@@ -95,6 +97,36 @@ def _first_wire_from_shape(shape):
     raise ValueError(f"Impossible d'extraire un Wire depuis {shape.ShapeType}.")
 
 
+def _read_loft_inputs(obj):
+    """Valide les sections (AsInputError), jamais de résultat partiel."""
+    sections = list(getattr(obj, "Sections", []) or [])
+    if len(sections) < 2:
+        raise AsInputError("AS_INPUT_MISSING",
+                           "Loft : au moins 2 sections requises (actuellement %d)." % len(sections),
+                           location="Loft", data={"field": "Sections", "count": len(sections)})
+    wires = []
+    for i, section in enumerate(sections):
+        try:
+            wires.append(_first_wire_from_shape(_shape_from_linksub(section)))
+        except Exception as exc:
+            raise AsInputError("AS_INPUT_INVALID", "Section [%d] invalide : %s" % (i, exc),
+                               location="Loft", data={"field": "Sections", "index": i}) from exc
+    return {"wires": wires, "solid": bool(getattr(obj, "Solid", False))}
+
+
+def _compute_loft(spec, topdata):
+    try:
+        result = Part.makeLoft(spec["wires"], spec["solid"], False, False)
+    except Exception as exc:
+        raise AsInternalError("GSMMODELINTERNAL_ERR_2800", "Part.makeLoft a échoué : %s" % exc,
+                              location="Loft") from exc
+    op = topdata.journal.begin_op("Loft")
+    ids = topdata.journal.ids
+    topdata.journal.report_creation(op, [ids.next(op, "face") for _ in result.Faces], role="face")
+    topdata.journal.report_creation(op, [ids.next(op, "edge") for _ in result.Edges], role="edge")
+    return result
+
+
 class LoftProxy:
     Type = "AdvancedLoft"
 
@@ -102,49 +134,8 @@ class LoftProxy:
         obj.Proxy = self
 
     def execute(self, obj):
-        sections = list(getattr(obj, "Sections", []) or [])
-        if len(sections) < 2:
-            App.Console.PrintWarning("[AdvancedSurface] Loft : moins de 2 sections, shape vide.\n")
-            obj.Shape = Part.Shape()
-            execute_and_validate(
-                obj,
-                "Loft",
-                ("Shell", "Solid", "Compound", "Face"),
-                lambda: obj.Shape,
-                require_volume=bool(getattr(obj, "Solid", False)),
-            )
-            return
-
-        def _build_shape():
-            wires = []
-            for i, section in enumerate(sections):
-                shp = _shape_from_linksub(section)
-                try:
-                    wire = _first_wire_from_shape(shp)
-                except Exception as exc:
-                    raise ValueError(f"Section [{i}] invalide : {exc}") from exc
-                wires.append(wire)
-
-            App.Console.PrintMessage(
-                f"[AdvancedSurface] Loft de {len(wires)} sections...\n"
-            )
-            result = Part.makeLoft(wires, bool(obj.Solid), False, False)
-            App.Console.PrintMessage("[AdvancedSurface] Loft OK.\n")
-            return result
-
-        try:
-            execute_and_validate(
-                obj,
-                "Loft",
-                ("Shell", "Solid", "Compound", "Face"),
-                _build_shape,
-                require_volume=bool(getattr(obj, "Solid", False)),
-            )
-        except Exception:
-            App.Console.PrintError(
-                f"[AdvancedSurface] Échec Part.makeLoft :\n{traceback.format_exc()}\n"
-            )
-            obj.Shape = Part.Shape()
+        execute_with_build(obj, "Loft", LOFT_EXPECTED_TYPES, _read_loft_inputs, _compute_loft,
+                           require_volume=bool(getattr(obj, "Solid", False)))
 
     def onChanged(self, obj, prop):
         return
