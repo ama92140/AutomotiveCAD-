@@ -1,0 +1,166 @@
+# -*- coding: utf-8 -*-
+"""Filets P4 : ruban face-face (bille roulante) et filet d'arêtes."""
+from __future__ import annotations
+
+import math
+import sys
+import uuid
+from pathlib import Path
+
+import pytest
+
+App = pytest.importorskip("FreeCAD")
+Part = pytest.importorskip("Part")
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _as_paths import prefer_repo_modules  # noqa: E402
+
+prefer_repo_modules(REPO_ROOT)
+
+import RibbonFillet as RF  # noqa: E402
+from advanced_surface_core.persist import load_diagnostics  # noqa: E402
+
+pytestmark = pytest.mark.freecad
+V = App.Vector
+
+
+@pytest.fixture
+def doc():
+    doc = App.newDocument("ASFillet_%s" % uuid.uuid4().hex[:8])
+    yield doc
+    try:
+        App.closeDocument(doc.Name)
+    except Exception:
+        pass
+
+
+def _codes(obj):
+    return [d.code for d in load_diagnostics(obj).items]
+
+
+def _feat(doc, name, shape):
+    o = doc.addObject("Part::Feature", name)
+    o.Shape = shape
+    return o
+
+
+def _poly_face(points):
+    return Part.Face(Part.makePolygon([V(*p) for p in points] + [V(*points[0])]))
+
+
+def _wedge(doc):
+    """Floor z = 0 (normal +z) and wall x = 0 (normal +x), 20 x 20 each, meeting along the y axis."""
+    floor = _feat(doc, "Floor", _poly_face([(0, 0, 0), (20, 0, 0), (20, 20, 0), (0, 20, 0)]))
+    wall = _feat(doc, "Wall", _poly_face([(0, 0, 0), (0, 20, 0), (0, 20, 20), (0, 0, 20)]))
+    return floor, wall
+
+
+def _fillet(doc, floor, wall, **kw):
+    f = RF.make_face_fillet_object(doc)
+    f.Face1, f.Face2 = (floor, ["Face1"]), (wall, ["Face1"])
+    for k, v in kw.items():
+        setattr(f, k, v)
+    doc.recompute()
+    return f
+
+
+def test_ribbon_in_a_right_angle_is_a_quarter_cylinder(doc):
+    floor, wall = _wedge(doc)
+    f = _fillet(doc, floor, wall, Radius=3.0)
+    assert f.OperationSuccess, [d.message_fr for d in load_diagnostics(f).items]
+    face = f.Shape.Faces[0]
+    assert "AS_RIBBON_BUILT" in _codes(f)
+    # quarter cylinder of radius 3 along the common edge (length ~20)
+    assert abs(face.Area - (math.pi / 2.0) * 3.0 * 20.0) / (math.pi / 2.0 * 3.0 * 20.0) < 0.02
+    # every point of the ribbon sits on the cylinder axis (x = 3, z = 3) at distance 3
+    u0, u1, v0, v1 = face.ParameterRange
+    for a in (0.1, 0.5, 0.9):
+        for b in (0.1, 0.5, 0.9):
+            p = face.valueAt(u0 + (u1 - u0) * a, v0 + (v1 - v0) * b)
+            assert abs(math.hypot(p.x - 3.0, p.z - 3.0) - 3.0) < 1e-4
+
+
+def test_ribbon_is_tangent_to_both_supports(doc):
+    floor, wall = _wedge(doc)
+    f = _fillet(doc, floor, wall, Radius=3.0)
+    face = f.Shape.Faces[0]
+    # contact lines: on the floor at x = 3, on the wall at z = 3
+    contacts = [v.Point for e in face.Edges for v in e.Vertexes]
+    assert any(abs(p.z) < 1e-4 and abs(p.x - 3.0) < 1e-4 for p in contacts)
+    assert any(abs(p.x) < 1e-4 and abs(p.z - 3.0) < 1e-4 for p in contacts)
+
+
+def test_flipping_a_side_with_no_contact_is_a_typed_error(doc):
+    floor, wall = _wedge(doc)
+    f = _fillet(doc, floor, wall, Radius=3.0, Flip1=True)
+    assert not f.OperationSuccess and "AS_RIBBON_NO_SOLUTION" in _codes(f)
+
+
+def test_bad_radius_and_missing_face(doc):
+    floor, wall = _wedge(doc)
+    bad = _fillet(doc, floor, wall, Radius=0.0)
+    assert not bad.OperationSuccess and "AS_INPUT_INVALID" in _codes(bad)
+    f = RF.make_face_fillet_object(doc, "Empty")
+    doc.recompute()
+    assert not f.OperationSuccess and "AS_INPUT_MISSING" in _codes(f)
+
+
+def test_ribbon_between_a_plane_and_a_cylinder(doc):
+    # floor and a vertical cylinder standing on it (radius 8): the ball rolls round the foot of the cylinder
+    floor = _feat(doc, "Floor", Part.Face(Part.makePlane(40, 40, V(-20, -20, 0), V(0, 0, 1))))
+    cyl = _feat(doc, "Cyl", Part.makeCylinder(8.0, 20.0, V(0, 0, 0), V(0, 0, 1)).Faces[0])
+    f = RF.make_face_fillet_object(doc)
+    f.Face1, f.Face2, f.Radius = (floor, ["Face1"]), (cyl, ["Face1"]), 2.0
+    # the cylinder normal points outwards: the ball sits outside, above the floor
+    doc.recompute()
+    assert f.OperationSuccess, [d.message_fr for d in load_diagnostics(f).items]
+    face = f.Shape.Faces[0]
+    # torus-like foot: points at distance 8 + 2 - 2cos.. from the axis; check the contact on the floor at radius 10
+    r_floor = [math.hypot(v.Point.x, v.Point.y) for e in face.Edges for v in e.Vertexes if abs(v.Point.z) < 1e-4]
+    assert r_floor and all(abs(r - 10.0) < 1e-3 for r in r_floor)
+    # (8 + 2) around the foot: the ribbon area is that of a quarter torus, 2*pi*(8+2*(1-2/pi)) * (pi/2*2)
+    expected = (math.pi / 2.0) * 2.0 * 2.0 * math.pi * (8.0 + 2.0 - 2.0 * 2.0 / math.pi)
+    assert abs(face.Area - expected) / expected < 0.03
+
+
+# ------------------------------------------------------------------------- edge fillet
+def test_edge_fillet_constant_radius_removes_the_expected_volume(doc):
+    box = _feat(doc, "Box", Part.makeBox(10, 10, 10))
+    edge = [i + 1 for i, e in enumerate(box.Shape.Edges) if abs(e.Length - 10.0) < 1e-9
+            and abs(e.CenterOfMass.x - 0) < 1e-9 and abs(e.CenterOfMass.y - 0) < 1e-9][0]
+    fl = RF.make_edge_fillet_object(doc)
+    fl.Line1, fl.Radius = (box, ["Edge%d" % edge]), 2.0
+    doc.recompute()
+    assert fl.OperationSuccess and fl.Shape.isValid()
+    assert abs((1000.0 - fl.Shape.Volume) - (4.0 - math.pi) * 10.0) < 1e-6
+
+
+def test_edge_fillet_variable_radius(doc):
+    box = _feat(doc, "Box", Part.makeBox(10, 10, 10))
+    edge = [i + 1 for i, e in enumerate(box.Shape.Edges) if abs(e.Length - 10.0) < 1e-9
+            and abs(e.CenterOfMass.x - 0) < 1e-9 and abs(e.CenterOfMass.y - 0) < 1e-9][0]
+    fl = RF.make_edge_fillet_object(doc)
+    fl.Line1, fl.Radius, fl.EndRadius = (box, ["Edge%d" % edge]), 1.0, 3.0
+    doc.recompute()
+    assert fl.OperationSuccess
+    constant1 = (4.0 - math.pi) * 1.0 * 10.0 / 4.0
+    constant3 = (4.0 - math.pi) * 9.0 * 10.0 / 4.0
+    removed = 1000.0 - fl.Shape.Volume
+    assert constant1 < removed < constant3
+
+
+def test_edge_fillet_radius_too_large_is_typed(doc):
+    box = _feat(doc, "Box", Part.makeBox(10, 10, 10))
+    fl = RF.make_edge_fillet_object(doc)
+    fl.Line1, fl.Radius = (box, []), 8.0
+    doc.recompute()
+    assert not fl.OperationSuccess and "AS_RESULT_INVALID" in _codes(fl)
+
+
+def test_edge_fillet_needs_a_solid(doc):
+    face = _feat(doc, "F", Part.makePlane(5, 5))
+    fl = RF.make_edge_fillet_object(doc)
+    fl.Line1 = (face, [])
+    doc.recompute()
+    assert not fl.OperationSuccess and "AS_INPUT_INVALID" in _codes(fl)

@@ -58,6 +58,9 @@ KNOWN_CODES: dict[str, str] = {
     "AS_GUIDE_ORDER_INCONSISTENT": "Les guides coupent les sections dans des ordres incohérents.",
     "AS_LOFT_COUPLED": "Loft guidé : sens de courbes inversé pour le couplage (information).",
     "AS_LOFT_GUIDES": "Loft guidé construit (information).",
+    "AS_RIBBON_NO_SOLUTION": "Aucune bille de ce rayon ne touche les deux supports du côté choisi.",
+    "AS_RIBBON_DEGENERATE": "Ruban de filet dégénéré (spine trop courte ou section nulle).",
+    "AS_RIBBON_BUILT": "Filet ruban construit (information).",
     "AS_HEALING_DONE": "Réparation effectuée (information).",
 }
 
