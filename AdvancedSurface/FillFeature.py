@@ -23,11 +23,30 @@ Propriétés Surface::Filling (C++) utilisées :
 
   (UnboundEdges, Points, InitialFace, paramètres algo — gérés par le panneau
    avancé uniquement, non exposés dans le panneau simplifié initial.)
+
+Cadre GSD (apply_fill) : validation typée (AsInputError / diagnostics), ordre
+consécutif du contour, affectation des propriétés, recalcul, validation du
+résultat, journal des faces/arêtes créées, persistance du niveau d'algorithme.
 """
 
 import FreeCAD as App
 
-from advanced_surface_core.results import ensure_result_properties
+from advanced_surface_core.build import run_build
+from advanced_surface_core.diagnostic import AsInputError, AsInternalError
+from advanced_surface_core.persist import persist_outcome
+from advanced_surface_core.results import ensure_result_properties, persist_result
+from advanced_surface_core.tolerance import default_tolerance
+from advanced_surface_core.validation import finalize_result
+
+FILL_EXPECTED_TYPES = ("Face", "Shell", "Solid", "Compound")
+
+
+def _connect_tolerance(tol=None):
+    """Distance max entre fin d'une edge et début de la suivante.
+
+    Historiquement 1e-4 mm : c'est ``resolution_length / 10`` (échelle 1).
+    """
+    return (tol or default_tolerance()).resolution_length * 0.1
 
 
 # ---------------------------------------------------------------------------
@@ -50,13 +69,16 @@ def _get_edge_endpoints(obj, edge_name):
             App.Vector(*verts[-1].Point))
 
 
-def validate_and_sort_entries(entries):
+def validate_and_sort_entries(entries, tol=None, diagnostics=None):
     """Valide et réordonne les entrées pour qu'elles forment une chaîne consécutive.
 
     Paramètre
     ---------
     entries : list of dict
         Chaque dict : {"obj": DocumentObject, "edge": str, "face": str, "order": int}
+    tol : Tolerance, optionnel (défaut : tolérance CGM par défaut).
+    diagnostics : DiagnosticCollector, optionnel. S'il est fourni, les avertissements
+        y sont ajoutés (typés) au lieu d'être imprimés dans la console.
 
     Retourne
     --------
@@ -66,29 +88,15 @@ def validate_and_sort_entries(entries):
     warning : str|None — message si la chaîne est brisée.
 
     Note : si une edge doit être retournée ET a une face de tangence (G1/G2),
-    la face est conservée mais un avertissement console est émis car la normale
+    la face est conservée mais un avertissement est émis car la normale
     de la face pourrait être incorrecte côté OCCT.
     """
-    TOL = 1e-4
+    TOL = _connect_tolerance(tol)
 
     if not entries:
         return [], False, None
     if len(entries) == 1:
         return list(entries), False, None
-
-    def pt_start(e):
-        try:
-            s, _ = _get_edge_endpoints(e["obj"], e["edge"])
-            return s
-        except Exception:
-            return None
-
-    def pt_end(e):
-        try:
-            _, d = _get_edge_endpoints(e["obj"], e["edge"])
-            return d
-        except Exception:
-            return None
 
     def dist(p1, p2):
         if p1 is None or p2 is None:
@@ -99,8 +107,7 @@ def validate_and_sort_entries(entries):
     remaining = [dict(e, reversed=False) for e in entries[1:]]
 
     while remaining:
-        tail = pt_end(sorted_e[-1]) if not sorted_e[-1].get("reversed") else pt_start(dict(sorted_e[-1], reversed=False))
-        # recalcule l'end effectif en tenant compte du sens
+        # extrémité effective de la dernière edge, en tenant compte du sens
         last = sorted_e[-1]
         try:
             s, d = _get_edge_endpoints(last["obj"], last["edge"])
@@ -129,11 +136,10 @@ def validate_and_sort_entries(entries):
                 # Sens inverse — on retourne l'edge
                 entry_rev = dict(cand, reversed=True)
                 if cand["face"]:
-                    App.Console.PrintWarning(
-                        f"[AdvancedSurface] Fill : edge '{cand['edge']}' retournée pour "
-                        f"former la chaîne — la face de tangence '{cand['face']}' est "
-                        "conservée mais la normale peut être inversée côté OCCT.\n"
-                    )
+                    _warn(diagnostics, "AS_TANGENCY_FACE_REVERSED",
+                          f"Edge '{cand['edge']}' retournée pour former la chaîne : la face de "
+                          f"tangence '{cand['face']}' est conservée mais sa normale peut être "
+                          "inversée côté OCCT.", cand["edge"])
                 sorted_e.append(entry_rev)
                 remaining.pop(i)
                 found = True
@@ -147,22 +153,31 @@ def validate_and_sort_entries(entries):
                 "BRepFill_Filling requiert un contour consécutif fermé."
             )
 
-    # Vérification fermeture
+    # Vérification fermeture : la fin effective de la dernière edge rejoint le début effectif de la première
     try:
-        first_s, _ = _get_edge_endpoints(sorted_e[0]["obj"], sorted_e[0]["edge"])
+        first = sorted_e[0]
+        fs, fd = _get_edge_endpoints(first["obj"], first["edge"])
+        head = fd if first.get("reversed") else fs
         last = sorted_e[-1]
-        _, last_d = _get_edge_endpoints(last["obj"], last["edge"])
-        tail_pt = last_d if not last.get("reversed") else first_s
-        _, true_tail = _get_edge_endpoints(last["obj"], last["edge"])
-        effective_tail = first_s if last.get("reversed") else true_tail
-        is_closed = dist(effective_tail, first_s) < TOL
+        ls, ld = _get_edge_endpoints(last["obj"], last["edge"])
+        tail_pt = ls if last.get("reversed") else ld
+        is_closed = dist(tail_pt, head) < TOL
     except Exception:
         is_closed = False
 
     return sorted_e, is_closed, None
 
 
-def build_surface_filling_args(sorted_entries):
+def _warn(diagnostics, code, message, element=None):
+    """Avertissement typé si un collecteur est fourni, sinon console (compat)."""
+    if diagnostics is not None:
+        diagnostics.warning(code, message_fr=message, location="Fill",
+                            data={"edge": element} if element else {})
+    else:
+        App.Console.PrintWarning(f"[AdvancedSurface] Fill : {message}\n")
+
+
+def build_surface_filling_args(sorted_entries, diagnostics=None):
     """Construit les 3 listes pour Surface::Filling depuis les entrées triées.
 
     Retourne (boundary_edges, boundary_faces, boundary_orders).
@@ -180,14 +195,86 @@ def build_surface_filling_args(sorted_entries):
         order = e.get("order", 0)
         # G1/G2 sans face → downgrade G0
         if order > 0 and not e.get("face", ""):
-            App.Console.PrintWarning(
-                f"[AdvancedSurface] Fill : edge '{e['edge']}' demande G{order} "
-                "mais aucune face de tangence — downgrade en G0.\n"
-            )
+            _warn(diagnostics, "AS_CONTINUITY_DOWNGRADED",
+                  f"Edge '{e['edge']}' demande G{order} mais aucune face de tangence : "
+                  "dégradée en G0.", e["edge"])
             order = 0
         boundary_orders.append(order)
 
     return boundary_edges, boundary_faces, boundary_orders
+
+
+# ---------------------------------------------------------------------------
+# Cadre de build GSD
+# ---------------------------------------------------------------------------
+
+def _read_fill_inputs(entries, tol):
+    """Valide les entrées ; lève AsInputError (jamais de résultat partiel)."""
+    entries = list(entries or [])
+    if len(entries) < 2:
+        raise AsInputError("AS_INPUT_MISSING",
+                           "Fill : au moins 2 edges requises (actuellement %d)." % len(entries),
+                           location="Fill", data={"edges": len(entries)})
+    for e in entries:
+        if not e.get("obj") or not str(e.get("edge", "")).startswith("Edge"):
+            raise AsInputError("AS_INPUT_INVALID",
+                               "Fill : chaque entrée doit désigner une arête ('EdgeN').",
+                               location="Fill", data={"edge": str(e.get("edge", ""))})
+    return {"entries": entries, "tol": tol}
+
+
+def apply_fill(obj, entries, tol=None):
+    """Applique les entrées à un ``Surface::Filling``, recalcule et valide.
+
+    ``entries`` : liste de dicts ``{"obj", "edge", "face", "order"}``.
+    Retourne ``(OperationResult, BuildOutcome)``. N'ouvre ni ne ferme de transaction
+    (c'est le rôle de l'appelant : panneau ou commande API).
+    """
+    tol = tol or default_tolerance()
+
+    def read_inputs(_feature):
+        return _read_fill_inputs(entries, tol)
+
+    def compute(spec, topdata):
+        sorted_entries, is_closed, warning = validate_and_sort_entries(
+            spec["entries"], tol, topdata.diagnostics)
+        if warning:
+            topdata.diagnostics.warning("AS_CONTOUR_OPEN", message_fr=warning, location="Fill")
+        elif not is_closed:
+            topdata.diagnostics.warning(
+                "AS_CONTOUR_OPEN", location="Fill",
+                message_fr="Contour non fermé : BRepFill_Filling peut échouer ou donner "
+                           "un résultat incorrect.")
+        edges, faces, orders = build_surface_filling_args(sorted_entries, topdata.diagnostics)
+        obj.BoundaryEdges = edges
+        obj.BoundaryFaces = faces
+        obj.BoundaryOrder = orders
+        doc = getattr(obj, "Document", None) or App.ActiveDocument
+        doc.recompute()
+        shape = getattr(obj, "Shape", None)
+        if shape is None or shape.isNull():
+            raise AsInternalError("GSMMODELINTERNAL_ERR_2800",
+                                  "Fill : Surface::Filling n'a produit aucune forme.",
+                                  location="Fill")
+        op = topdata.journal.begin_op("Fill")
+        ids = topdata.journal.ids
+        topdata.journal.report_creation(op, [ids.next(op, "face") for _ in shape.Faces], role="face")
+        topdata.journal.report_creation(op, [ids.next(op, "edge") for _ in shape.Edges], role="edge")
+        return shape
+
+    outcome = run_build(obj, read_inputs, compute, feature_uid=str(getattr(obj, "Name", "Fill")),
+                        tolerance=tol)
+    shape = outcome.shape if outcome.shape is not None else getattr(obj, "Shape", None)
+    warnings = [d.message_fr for d in outcome.diagnostics if d.severity.value == "warning"]
+    errors = [d.message_fr for d in outcome.errors]
+    for message in warnings:
+        App.Console.PrintWarning(f"[AdvancedSurface] Fill : {message}\n")
+    for message in errors:
+        App.Console.PrintError(f"[AdvancedSurface] Fill : {message}\n")
+    result = finalize_result(shape, expected_types=FILL_EXPECTED_TYPES, warnings=warnings, errors=errors)
+    persist_result(obj, result)
+    persist_outcome(obj, outcome)
+    return result, outcome
 
 
 # ---------------------------------------------------------------------------

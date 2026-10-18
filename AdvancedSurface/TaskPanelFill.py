@@ -28,7 +28,6 @@ from advanced_surface_core.transactions import (
     commit_panel_transaction,
     track_temporary_object,
 )
-from advanced_surface_services.common import update_validation_only
 
 try:
     from PySide2 import QtWidgets, QtCore, QtGui
@@ -500,31 +499,14 @@ class TaskPanelFill:
             )
             return False
 
-        from FillFeature import validate_and_sort_entries, build_surface_filling_args
-
-        # --- Tri consécutif ---
-        sorted_entries, is_closed, warning = validate_and_sort_entries(self._entries)
-
-        if warning:
-            App.Console.PrintWarning(f"[AdvancedSurface] Fill : {warning}\n")
-
-        if not is_closed:
-            App.Console.PrintWarning(
-                "[AdvancedSurface] Fill : contour non fermé — "
-                "BRepFill_Filling peut échouer ou donner un résultat incorrect.\n"
-            )
-
-        # --- Construction des listes Surface::Filling ---
-        boundary_edges, boundary_faces, boundary_orders = build_surface_filling_args(sorted_entries)
+        from FillFeature import apply_fill
 
         try:
-            self.obj.BoundaryEdges = boundary_edges
-            self.obj.BoundaryFaces = boundary_faces
-            self.obj.BoundaryOrder = boundary_orders
-            self.obj.ViewObject.Visibility = True
-
-            App.ActiveDocument.recompute()
-            result = update_validation_only(self.obj, ("Face", "Shell", "Solid", "Compound"))
+            result, _outcome = apply_fill(self.obj, self._entries)
+            try:
+                self.obj.ViewObject.Visibility = True
+            except Exception:
+                pass
             if not result.success:
                 abort_panel_transaction(self._transaction)
                 App.Console.PrintError("[AdvancedSurface] Fill invalide après recompute.\n")

@@ -123,14 +123,16 @@ class CreateFillCommand(BaseCommand):
                 )
 
     def build(self, doc, sel, params):
-        from FillFeature import make_fill_object
+        from FillFeature import apply_fill, make_fill_object
 
         obj = make_fill_object(doc)
         if obj is None:
             raise errors.GeometryError("Fill : module Surface indisponible")
-        obj.BoundaryEdges = [(o, [s]) for o, s in sel]
-        if hasattr(obj, "BoundaryOrder"):
-            obj.BoundaryOrder = [0] * len(sel)  # C0 : pas de face support requise
+        entries = [{"obj": o, "edge": s, "face": "", "order": 0} for o, s in sel]  # C0 : pas de face
+        result, outcome = apply_fill(obj, entries)
+        if not result.success:
+            codes = ", ".join(d.code for d in outcome.errors) or "résultat invalide"
+            raise errors.GeometryError("Fill : %s" % codes, obj_name=obj.Name)
         return _recompute_and_check(doc, obj, "Fill")
 
 

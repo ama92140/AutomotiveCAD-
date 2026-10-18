@@ -41,6 +41,9 @@ KNOWN_CODES: dict[str, str] = {
     "AS_ELEMENT_AMBIGUOUS": "Référence ambiguë : plusieurs éléments candidats.",
     "AS_RESULT_INVALID": "Le résultat n'est pas un B-Rep valide.",
     "AS_SUPPORT_UNREADABLE": "Support illisible : la tangence est ignorée (continuité dégradée en G0).",
+    "AS_CONTOUR_OPEN": "Contour ouvert ou non connexe : le remplissage peut échouer.",
+    "AS_TANGENCY_FACE_REVERSED": "Arête retournée : la normale de la face de tangence peut être inversée.",
+    "AS_CONTINUITY_DOWNGRADED": "Continuité demandée indisponible : dégradée.",
     "AS_SECTIONS_INSUFFICIENT": "Moins de 2 sections valides ont pu être construites.",
 }
 
