@@ -79,6 +79,8 @@ KNOWN_CODES: dict[str, str] = {
     "AS_JUNCTION_BUILT": "Junction construite (information).",
     "AS_BUMP_FULL_DOMAIN": "Bosse appliquée sur le domaine paramétrique complet d'une face découpée.",
     "AS_SEAT_BUILT": "Seat Diabolo construit (information).",
+    "AS_NO_REFLECT_LINE": "Aucune ligne de reflet pour cet angle sur la face.",
+    "AS_REFLECT_BUILT": "Ligne de reflet construite (information).",
     "AS_HEALING_DONE": "Réparation effectuée (information).",
 }
 

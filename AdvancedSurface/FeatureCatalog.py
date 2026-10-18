@@ -68,6 +68,8 @@ CATALOG = [
           G_WIRE, "WireframeOps", "make_combine_object"),
     Entry("AdvancedSurface_WfParallel", "Courbe parallèle", "Courbe parallèle à une courbe plane",
           G_WIRE, "WireframeOps", "make_parallel_object"),
+    Entry("AdvancedSurface_ReflectLine", "Ligne de reflet", "Lignes de reflet d'une surface : angle constant avec une direction (cylindrique) ou depuis une origine (conique)",
+          G_WIRE, "ReflectLine", "make_reflect_line_object"),
     # --- opérations hybrides ----------------------------------------------------------------------------------
     Entry("AdvancedSurface_Join", "Assembler", "Assemble courbes (jeux ≤ tolérance) ou faces (couture)",
           G_HYBRID, "HybridOps", "make_join_object"),
@@ -133,6 +135,7 @@ ICONS = {
     "AdvancedSurface_WfCorner": "I_Corner", "AdvancedSurface_WfSpine": "I_Spine", "AdvancedSurface_WfExtremum": "I_Extremum",
     "AdvancedSurface_WfBoundary": "I_Boundary", "AdvancedSurface_WfIntersection": "I_Intersect",
     "AdvancedSurface_WfProjection": "I_Project", "AdvancedSurface_WfCombine": "I_Combine", "AdvancedSurface_WfParallel": "I_Parallel",
+    "AdvancedSurface_ReflectLine": "I_ReflectLine",
     "AdvancedSurface_Join": "I_Join", "AdvancedSurface_Split": "I_Split", "AdvancedSurface_Trim": "I_Trim",
     "AdvancedSurface_Healing": "I_Healing", "AdvancedSurface_Extrapolate": "I_Extrapol", "AdvancedSurface_Untrim": "",
     "AdvancedSurface_Disassemble": "I_Disassemble", "AdvancedSurface_Invert": "I_ICMInvertLT", "AdvancedSurface_Near": "I_Near",
