@@ -258,7 +258,7 @@ def test_reject_removes_the_object(doc, gui):
 def test_icon_mapping_covers_the_catalog_and_names_are_plausible():
     assert set(FC.ICONS) == {e.command for e in FC.CATALOG}
     named = [n for n in FC.ICONS.values() if n]
-    assert len(named) >= 35 and all(n.startswith(("I_", "IF_", "IP_")) for n in named)
+    assert len(named) >= 36 and all(n.startswith(("I_", "IF_", "IP_")) for n in named)
     assert all(FC.icon_name(e) == FC.ICONS[e.command] for e in FC.CATALOG)
 
 

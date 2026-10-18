@@ -129,7 +129,7 @@ BY_COMMAND = {e.command: e for e in CATALOG}
 ICONS = {
     "AdvancedSurface_WfPlane": "I_Plane", "AdvancedSurface_WfLine": "I_Line", "AdvancedSurface_WfCircle": "I_Circle",
     "AdvancedSurface_WfPoint": "I_Point", "AdvancedSurface_WfConic": "I_Conic", "AdvancedSurface_WfHelix": "I_Helix",
-    "AdvancedSurface_WfSpiral": "I_Spiral", "AdvancedSurface_WfPolyline": "", "AdvancedSurface_WfConnect": "I_ConnectCurve",
+    "AdvancedSurface_WfSpiral": "I_Spiral", "AdvancedSurface_WfPolyline": "I_AssembleMono", "AdvancedSurface_WfConnect": "I_ConnectCurve",
     "AdvancedSurface_WfCorner": "I_Corner", "AdvancedSurface_WfSpine": "I_Spine", "AdvancedSurface_WfExtremum": "I_Extremum",
     "AdvancedSurface_WfBoundary": "I_Boundary", "AdvancedSurface_WfIntersection": "I_Intersect",
     "AdvancedSurface_WfProjection": "I_Project", "AdvancedSurface_WfCombine": "I_Combine", "AdvancedSurface_WfParallel": "I_Parallel",
