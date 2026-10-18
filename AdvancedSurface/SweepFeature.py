@@ -159,19 +159,25 @@ def _perp_to(v, fallback=None):
 
 
 def _sample_wire_with_tangents(wire, n):
-    """Retourne (pts[n], tangents[n]) échantillonnés uniformément le long du wire."""
-    raw = wire.discretize(Number=n + 2)
+    """Retourne (pts[n], tangents[n]) échantillonnés uniformément le long du wire, extrémités comprises.
+
+    Tangentes par différences centrées ; aux extrémités d'une courbe ouverte, différences décentrées ;
+    pour une courbe fermée, le premier et le dernier point coïncident et leur tangente est la différence
+    centrée à travers la jointure (la surface générée se referme donc sur elle-même).
+    """
+    n = max(int(n), 3)
+    raw = wire.discretize(Number=n)
     pts = [App.Vector(p.x, p.y, p.z) if hasattr(p, "x") else App.Vector(p[0], p[1], p[2])
            for p in raw]
-    positions = pts[1:-1]
+    closed = wire.isClosed()
     tangents = []
-    for i in range(len(positions)):
-        dp = pts[i + 2] - pts[i]
-        if dp.Length > 1e-9:
-            tangents.append(dp.normalize())
+    for i in range(n):
+        if closed and i in (0, n - 1):
+            dp = pts[1] - pts[n - 2]
         else:
-            tangents.append(App.Vector(0, 0, 1))
-    return positions, tangents
+            dp = pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)]
+        tangents.append(dp.normalize() if dp.Length > 1e-9 else App.Vector(0, 0, 1))
+    return pts, tangents
 
 
 def _shape_from_linksub(linksub):
@@ -192,6 +198,27 @@ def _shape_from_linksub(linksub):
     raise ValueError(f"Référence non supportée : {type(linksub)}")
 
 
+def _exact_normal_at_closest(faces, pv):
+    """Normale exacte au point le plus proche (projection OCC) ; None si l'API échoue."""
+    best = None
+    for face in faces:
+        try:
+            dist, pairs, _info = face.distToShape(Part.Vertex(pv))
+            if best is None or dist < best[0]:
+                best = (dist, face, pairs[0][0])
+        except Exception:
+            continue
+    if best is None:
+        return None
+    _dist, face, closest = best
+    try:
+        u, v = face.Surface.parameter(closest)
+        n = face.normalAt(u, v)
+        return n.normalize() if n.Length > 1e-9 else None
+    except Exception:
+        return None
+
+
 def _surface_normal_at_closest(ref_shape, point):
     """Retourne la normale unitaire de ref_shape au point le plus proche de `point`.
 
@@ -203,6 +230,10 @@ def _surface_normal_at_closest(ref_shape, point):
     faces = ref_shape.Faces if ref_shape.ShapeType != "Face" else [ref_shape]
     if not faces:
         return None
+
+    exact = _exact_normal_at_closest(faces, pv)
+    if exact is not None:
+        return exact
 
     best_dist = None
     best_face = None

@@ -31,6 +31,9 @@ import FreeCAD as App
 import FreeCADGui as Gui
 import Part
 
+import numpy as np
+
+from advanced_surface_core.blendkit import blend_section_g2, curvature_vector
 from advanced_surface_core.diagnostic import AsInputError, AsInternalError
 from advanced_surface_core.results import ensure_result_properties
 from advanced_surface_core.tolerance import default_tolerance
@@ -49,7 +52,7 @@ ICON_PATH = os.path.join(
     "AdvancedSurface_Workbench.svg",
 )
 
-CONTINUITY_MODES = ["G0", "G1"]
+CONTINUITY_MODES = ["G0", "G1", "G2"]
 
 
 # ---------------------------------------------------------------------------
@@ -79,6 +82,46 @@ def _blend_tangent_dir(point, curve_tangent, support_shape, target_point):
         D = App.Vector(-D.x, -D.y, -D.z)
 
     return D
+
+
+def _support_curvature_vector(support_shape, point, direction):
+    """Curvature vector of the support's normal section at the face point closest to ``point`` along ``direction``.
+
+    Returns None when the support cannot provide curvature (no face, parameters or derivatives unavailable)."""
+    pv = App.Vector(point)
+    best = None
+    for face in (support_shape.Faces if support_shape.ShapeType != "Face" else [support_shape]):
+        try:
+            dist, pairs, _ = face.distToShape(Part.Vertex(pv))
+            if best is None or dist < best[0]:
+                best = (dist, face, pairs[0][0])
+        except Exception:
+            continue
+    if best is None:
+        return None
+    _, face, closest = best
+    try:
+        surf = face.Surface
+        u, v = surf.parameter(closest)
+        kmax, kmin = surf.curvature(u, v, "Max"), surf.curvature(u, v, "Min")
+        dmax, _dmin = surf.curvatureDirections(u, v)
+        n = surf.normal(u, v)
+        vec = curvature_vector(kmax, kmin, [dmax.x, dmax.y, dmax.z], [n.x, n.y, n.z], [direction.x, direction.y, direction.z])
+        return App.Vector(float(vec[0]), float(vec[1]), float(vec[2]))
+    except Exception:
+        return None
+
+
+def _make_g2_section(p1, bt1, k1, p2, bt2, k2, tension, tol=None):
+    """Quintic section matching tangent and curvature vector of both supports (None on coincident points)."""
+    tol = tol or default_tolerance()
+    if (p2 - p1).Length < tol.resolution_length:
+        return None
+    arr = lambda v: np.array([v.x, v.y, v.z], float)                           # noqa: E731
+    bez = blend_section_g2(arr(p1), arr(bt1), arr(k1), arr(p2), arr(bt2), arr(k2), tension, tol)
+    bsp = Part.BezierCurve()
+    bsp.setPoles([App.Vector(*map(float, q)) for q in bez.poles])
+    return Part.Wire([bsp.toShape()])
 
 
 def _make_blend_section(p1, bt1, p2, bt2, tension, tol=None):
@@ -141,7 +184,7 @@ def _read_blend_inputs(obj):
     for idx, (cont, name) in enumerate(((spec["cont1"], "Support1"), (spec["cont2"], "Support2")), 1):
         ref = getattr(obj, name, None)
         spec["supp%d" % idx] = None
-        if cont == "G1" and not _is_unset(ref):
+        if cont in ("G1", "G2") and not _is_unset(ref):
             try:
                 spec["supp%d" % idx] = _shape_from_linksub(ref)
             except Exception as exc:
@@ -170,7 +213,18 @@ def _compute_blend(spec, topdata):
         pts2 = list(reversed(pts2))
         tans2 = [App.Vector(-t.x, -t.y, -t.z) for t in reversed(tans2)]
 
-    profiles = []
+    g2 = spec["cont1"] == "G2" and spec["cont2"] == "G2"
+    if "G2" in (spec["cont1"], spec["cont2"]) and not g2:
+        topdata.diagnostics.warning(
+            "AS_CONTINUITY_DOWNGRADED", location="Blend",
+            message_fr="G2 demandée d'un seul côté : les deux côtés sont raccordés en G1 (la section quintique "
+                       "exige deux contraintes de courbure).")
+    if g2 and (supp1 is None or supp2 is None):
+        topdata.diagnostics.warning(
+            "AS_CONTINUITY_DOWNGRADED", location="Blend",
+            message_fr="G2 demandée sans support sur chaque côté : dégradée en G1/G0.")
+        g2 = False
+    ends = []
     for p1, t1, p2, t2 in zip(pts1, tans1, pts2, tans2):
         # Direction de raccord côté Curve1
         if supp1 is not None:
@@ -185,8 +239,24 @@ def _compute_blend(spec, topdata):
         else:
             d = p1 - p2
             bt2 = d.normalize() if d.Length > 1e-9 else _perp_to(t2)
+        ends.append((p1, bt1, p2, bt2))
 
-        sec = _make_blend_section(p1, bt1, p2, bt2, tension, tol)
+    curvatures = None
+    if g2:
+        curvatures = [(_support_curvature_vector(supp1, p1, bt1), _support_curvature_vector(supp2, p2, bt2))
+                      for p1, bt1, p2, bt2 in ends]
+        if any(k1 is None or k2 is None for k1, k2 in curvatures):
+            topdata.diagnostics.warning(
+                "AS_CONTINUITY_DOWNGRADED", location="Blend",
+                message_fr="Courbure du support illisible : toutes les sections sont construites en G1.")
+            curvatures = None
+
+    profiles = []
+    for i, (p1, bt1, p2, bt2) in enumerate(ends):
+        if curvatures is not None:
+            sec = _make_g2_section(p1, bt1, curvatures[i][0], p2, bt2, curvatures[i][1], tension, tol)
+        else:
+            sec = _make_blend_section(p1, bt1, p2, bt2, tension, tol)
         if sec is not None:
             profiles.append(sec)
 
