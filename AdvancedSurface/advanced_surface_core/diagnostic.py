@@ -1,0 +1,143 @@
+# -*- coding: utf-8 -*-
+"""Typed diagnostics and errors (CATIA CATGmoInputError / CATGmoInternalError equivalent).
+
+Codes reuse the CATIA naming scheme so behaviour can be compared with CATIA:
+``GSMMODELINPUT_ERR_nnnn`` (invalid user input), ``GSMMODELINTERNAL_ERR_nnnn``
+(internal failure), ``TopOp*`` (kernel operators).
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass, field
+from enum import Enum
+from typing import Any, Iterable
+
+__all__ = [
+    "Severity", "Diagnostic", "DiagnosticCollector",
+    "AsError", "AsInputError", "AsInternalError", "KNOWN_CODES", "describe_code",
+]
+
+
+class Severity(str, Enum):
+    INFO = "info"
+    WARNING = "warning"
+    ERROR = "error"
+
+
+#: code -> French message template (CATIA codes observed in the binaries).
+KNOWN_CODES: dict[str, str] = {
+    "GSMMODELINPUT_ERR_2300": "Near : aucun élément de référence exploitable.",
+    "GSMMODELINPUT_ERR_8100": "Surface Simplification : le corps d'entrée est invalide ou infini.",
+    "GSMMODELINTERNAL_ERR_900": "Erreur interne : l'opérateur n'a pas pu être créé.",
+    "GSMMODELINTERNAL_ERR_2800": "Erreur interne : l'opérateur n'a produit aucun résultat.",
+    "TopOpIntTopRibSewing_ERR_6146": "Couture : erreur grave pendant la propagation des faces à supprimer.",
+    "TopOpIntHybOpInvalidRunManagement_ERR_7551": "Opérateur hybride exécuté plusieurs fois.",
+    "TopOpInAllTopo_ERR_7505": "Offset variable : données internes invalides.",
+    "TopOpIntRibbonInternalError": "Erreur interne de ruban (filet).",
+    "TopOpIntRibbonRelimitation": "Échec de relimitation du ruban.",
+    "AS_INPUT_MISSING": "Entrée obligatoire manquante.",
+    "AS_INPUT_INVALID": "Entrée invalide.",
+    "AS_ELEMENT_LOST": "Élément référencé introuvable après mise à jour.",
+    "AS_ELEMENT_AMBIGUOUS": "Référence ambiguë : plusieurs éléments candidats.",
+    "AS_RESULT_INVALID": "Le résultat n'est pas un B-Rep valide.",
+}
+
+
+def describe_code(code: str) -> str:
+    return KNOWN_CODES.get(code, code)
+
+
+@dataclass
+class Diagnostic:
+    code: str
+    severity: Severity = Severity.ERROR
+    message_fr: str = ""
+    location: str = ""            # e.g. "CATGSMAssemble.cpp:184" or feature name
+    elements: list[str] = field(default_factory=list)   # stable element ids (as_id)
+    data: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        self.severity = Severity(self.severity)
+        if not self.message_fr:
+            self.message_fr = describe_code(self.code)
+
+    def to_dict(self) -> dict[str, Any]:
+        d = asdict(self)
+        d["severity"] = self.severity.value
+        return d
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> "Diagnostic":
+        return cls(code=d["code"], severity=Severity(d.get("severity", "error")),
+                   message_fr=d.get("message_fr", ""), location=d.get("location", ""),
+                   elements=list(d.get("elements", [])), data=dict(d.get("data", {})))
+
+
+class DiagnosticCollector:
+    """Ordered list of diagnostics with JSON round-trip."""
+
+    def __init__(self) -> None:
+        self._items: list[Diagnostic] = []
+
+    def add(self, diag: Diagnostic) -> Diagnostic:
+        self._items.append(diag)
+        return diag
+
+    def error(self, code: str, **kw: Any) -> Diagnostic:
+        return self.add(Diagnostic(code, Severity.ERROR, **kw))
+
+    def warning(self, code: str, **kw: Any) -> Diagnostic:
+        return self.add(Diagnostic(code, Severity.WARNING, **kw))
+
+    def info(self, code: str, **kw: Any) -> Diagnostic:
+        return self.add(Diagnostic(code, Severity.INFO, **kw))
+
+    def extend(self, items: Iterable[Diagnostic]) -> None:
+        self._items.extend(items)
+
+    def __iter__(self):
+        return iter(self._items)
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+    @property
+    def has_errors(self) -> bool:
+        return any(d.severity is Severity.ERROR for d in self._items)
+
+    @property
+    def items(self) -> list[Diagnostic]:
+        return list(self._items)
+
+    def to_json(self) -> str:
+        return json.dumps([d.to_dict() for d in self._items], ensure_ascii=False, sort_keys=True)
+
+    @classmethod
+    def from_json(cls, text: str) -> "DiagnosticCollector":
+        col = cls()
+        try:
+            data = json.loads(text) if text else []
+        except ValueError:
+            data = []
+        col.extend(Diagnostic.from_dict(d) for d in data)
+        return col
+
+
+class AsError(Exception):
+    """Base error carrying a Diagnostic."""
+
+    severity = Severity.ERROR
+
+    def __init__(self, code: str, message_fr: str = "", *, location: str = "",
+                 elements: Iterable[str] = (), data: dict[str, Any] | None = None) -> None:
+        self.diagnostic = Diagnostic(code, Severity.ERROR, message_fr, location,
+                                     list(elements), dict(data or {}))
+        super().__init__("%s: %s" % (code, self.diagnostic.message_fr))
+
+
+class AsInputError(AsError):
+    """Invalid user input (CATGmoInputError): maps to operator return code 200."""
+
+
+class AsInternalError(AsError):
+    """Internal failure (CATGmoInternalError): maps to operator return code 300."""
