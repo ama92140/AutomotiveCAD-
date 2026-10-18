@@ -79,7 +79,7 @@ CATALOG = [
           G_HYBRID, "HybridOps", "make_healing_object"),
     Entry("AdvancedSurface_Extrapolate", "Extrapoler", "Prolonge une courbe (G1/G2) ou le bord d'une face (G1)",
           G_HYBRID, "HybridTopo", "make_extrapolate_object"),
-    Entry("AdvancedSurface_Untrim", "Rétablir la surface", "Rend à une face sa surface support non découpée",
+    Entry("AdvancedSurface_Untrim", "Restaurer", "Restauration (Untrim) : rend à une face sa surface support non découpée",
           G_HYBRID, "HybridTopo", "make_untrim_object"),
     Entry("AdvancedSurface_Disassemble", "Éclater", "Éclate un élément en faces ou arêtes",
           G_HYBRID, "HybridTopo", "make_disassemble_object"),
