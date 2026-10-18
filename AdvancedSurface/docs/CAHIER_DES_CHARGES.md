@@ -497,7 +497,8 @@ Chaque phase se termine par : tests verts, comparaison oracle (§12.1) sur ≥ 3
 |---|---|---|
 | **P0** socle (§2, §3) | **Fait** | `tolerance`, `diagnostic`, `journal`, `naming`, `op_base`, `build`, `config`, `replace`, `persist` dans `advanced_surface_core/` ; 56 tests purs. Option A du nommage (journal explicite) retenue. |
 | Intégration au cadre `Build` | **Fait** pour Blend, Fill, Offset, Loft, Sweep | `execute_with_build()` (`advanced_surface_services/common.py`) ; chaque feature persiste `AsAlgoLevel`, `AsDiagnosticsJson`, `AsJournalJson` ; 57 tests FreeCAD. |
-| P1 `as_math`, fil de fer | À faire | |
+| P1 `as_math` (§4) | **En grande partie fait** | `mathkit/` : racines 1D, intégration adaptative (4 règles), suivi de branche prédicteur-correcteur, DIRECT + Nelder-Mead, spline à tangentes circulaires. Reste : traversée des points singuliers (forme quadratique), interpolation « clever », arbre de boîtes. |
+| P1 fil de fer (§5) | **Partiel** | Fait : constructions pures (plans ×8, droites ×5, cercles ×7) et features FreeCAD `Plane`/`Line`/`Circle`. Reste : Point, Conic, Helix, Spiral, Spine, Boundary, Corner, Connect, Intersect, Project, Combine, Parallel, Extremum, Polyline, panneaux, exposition dans le registre de commandes. |
 | P2 hybride (Join, Trim/Split, Healing…) | À faire | |
 | P3 mise à niveau Fill/Loft/Blend/Sweep | À faire | Fill G1/G2 + frontières intérieures ; Loft guides/spine/couplage ; Blend G2/couplage ; dé-vrillage du Sweep. |
 
@@ -506,4 +507,5 @@ Chaque phase se termine par : tests verts, comparaison oracle (§12.1) sur ≥ 3
 - Blend : les seuils `1e-9` de directions dégénérées sont conservés (comportement inchangé) ; seule la distance « points confondus » suit `resolution_length`.
 - Nommage : les identifiants du journal sont posés (faces/arêtes créées) ; les références aval (`naming.resolve`) ne sont pas encore consommées par les features (arrive avec les opérations qui ciblent des sous-éléments, P2).
 - Défaut corrigé au passage : le test de fermeture de contour de Fill déclarait fermé tout contour dont la dernière arête était retournée.
-- Le répertoire `Mod/AdvancedSurface` du profil FreeCAD (v1-1) pointe vers une autre copie du dépôt ; l'interface graphique n'utilise donc pas cette branche tant que la jonction n'est pas repointée.
+- Le répertoire `Mod/AdvancedSurface` du profil FreeCAD (v1-1) pointe vers une autre copie du dépôt (`freecad-automotive-audit`, qui traite le RAG 3D) ; l'interface graphique n'utilise donc pas cette branche tant que la jonction n'est pas repointée. Les tests AS sont isolés de cette copie (`tests/_as_paths.py`).
+- Les tests `test_advancedsurface_*` et `test_as_core_*` passent dans les deux ordres (alphabétique et inverse) : 234 réussis.
