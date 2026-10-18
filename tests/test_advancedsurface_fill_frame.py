@@ -138,3 +138,42 @@ def test_tangency_face_on_reversed_edge_warns_with_typed_diagnostic(doc):
     sorted_entries, _closed, _warn = validate_and_sort_entries(entries, diagnostics=col)
     assert sorted_entries[1]["reversed"] is True
     assert [d.code for d in col] == ["AS_TANGENCY_FACE_REVERSED"]
+
+
+# ------------------------------------------------------------------------- inner constraints (P3)
+def _raised_inner_curve(doc, z=4.0):
+    obj = doc.addObject("Part::Feature", "Inner")
+    obj.Shape = Part.makeCircle(2.0, App.Vector(5, 5, z))
+    return obj
+
+
+def test_inner_curve_is_followed_and_reported(doc):
+    fill = make_fill_object(doc)
+    inner = [{"obj": _raised_inner_curve(doc), "edge": "Edge1", "face": "", "order": 0}]
+    result, outcome = apply_fill(fill, _square_entries(doc), inner=inner)
+    assert result.success, [d.message_fr for d in outcome.errors]
+    assert fill.Shape.BoundBox.ZMax > 3.5                              # pulled up to the inner circle
+    codes = _codes(fill)
+    assert "AS_INNER_DEVIATION" in codes or "AS_INNER_OFF_SURFACE" in codes
+
+
+def test_inner_point_is_traversed(doc):
+    pt = doc.addObject("Part::Feature", "Pt")
+    pt.Shape = Part.Vertex(App.Vector(5, 5, 3))
+    fill = make_fill_object(doc)
+    result, _ = apply_fill(fill, _square_entries(doc), points=[(pt, "Vertex1")])
+    assert result.success
+    assert fill.Shape.distToShape(Part.Vertex(App.Vector(5, 5, 3)))[0] < 0.05
+
+
+def test_inner_entry_must_be_an_edge(doc):
+    fill = make_fill_object(doc)
+    bad = [{"obj": _raised_inner_curve(doc), "edge": "Face1", "face": "", "order": 0}]
+    result, outcome = apply_fill(fill, _square_entries(doc), inner=bad)
+    assert result.success is False and outcome.errors[0].code == "AS_INPUT_INVALID"
+
+
+def test_inner_point_must_be_a_vertex(doc):
+    fill = make_fill_object(doc)
+    result, outcome = apply_fill(fill, _square_entries(doc), points=[(_raised_inner_curve(doc), "Edge1")])
+    assert result.success is False and outcome.errors[0].code == "AS_INPUT_INVALID"

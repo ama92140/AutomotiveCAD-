@@ -30,6 +30,7 @@ résultat, journal des faces/arêtes créées, persistance du niveau d'algorithm
 """
 
 import FreeCAD as App
+import Part
 
 from advanced_surface_core.build import run_build
 from advanced_surface_core.diagnostic import AsInputError, AsInternalError
@@ -223,10 +224,42 @@ def _read_fill_inputs(entries, tol):
     return {"entries": entries, "tol": tol}
 
 
-def apply_fill(obj, entries, tol=None):
+_INNER_DEVIATION_WARN = 0.01          # mm : above this the surface does not really follow an inner curve
+
+
+def _check_entries(entries, what):
+    for e in entries:
+        if not e.get("obj") or not str(e.get("edge", "")).startswith("Edge"):
+            raise AsInputError("AS_INPUT_INVALID", "Fill : contrainte %s : arête 'EdgeN' attendue." % what,
+                               location="Fill", data={"edge": str(e.get("edge", ""))})
+
+
+def _report_inner_deviation(shape, inner, diagnostics):
+    """Largest distance from the inner constraint curves to the filled surface (samples along each curve)."""
+    if not inner or shape is None or shape.isNull():
+        return
+    worst = 0.0
+    for e in inner:
+        try:
+            edge = e["obj"].Shape.getElement(e["edge"])
+            for u in [edge.FirstParameter + (edge.LastParameter - edge.FirstParameter) * k / 8.0 for k in range(9)]:
+                worst = max(worst, shape.distToShape(Part.Vertex(edge.valueAt(u)))[0])
+        except Exception:
+            continue
+    if worst > _INNER_DEVIATION_WARN:
+        diagnostics.warning("AS_INNER_OFF_SURFACE", location="Fill", data={"deviation": worst},
+                            message_fr="Fill : la surface s'écarte de %.4g mm d'une contrainte intérieure." % worst)
+    else:
+        diagnostics.info("AS_INNER_DEVIATION", location="Fill", data={"deviation": worst},
+                         message_fr="Fill : écart maximal aux contraintes intérieures %.3g mm." % worst)
+
+
+def apply_fill(obj, entries, tol=None, inner=None, points=None):
     """Applique les entrées à un ``Surface::Filling``, recalcule et valide.
 
-    ``entries`` : liste de dicts ``{"obj", "edge", "face", "order"}``.
+    ``entries`` : liste de dicts ``{"obj", "edge", "face", "order"}`` (contour).
+    ``inner``   : contraintes intérieures, mêmes dicts (courbes que la surface doit suivre, avec tangence
+                  optionnelle) ; ``points`` : liste de ``(objet, "VertexN")`` que la surface doit traverser.
     Retourne ``(OperationResult, BuildOutcome)``. N'ouvre ni ne ferme de transaction
     (c'est le rôle de l'appelant : panneau ou commande API).
     """
@@ -249,6 +282,18 @@ def apply_fill(obj, entries, tol=None):
         obj.BoundaryEdges = edges
         obj.BoundaryFaces = faces
         obj.BoundaryOrder = orders
+        if inner:
+            _check_entries(inner, "inner")
+            i_edges, i_faces, i_orders = build_surface_filling_args(inner, topdata.diagnostics)
+            obj.UnboundEdges, obj.UnboundFaces, obj.UnboundOrder = i_edges, i_faces, i_orders
+        else:
+            obj.UnboundEdges, obj.UnboundFaces, obj.UnboundOrder = [], [], []
+        if points:
+            for item in points:
+                if len(item) != 2 or not str(item[1]).startswith("Vertex"):
+                    raise AsInputError("AS_INPUT_INVALID", "Fill : un point de passage doit être (objet, 'VertexN').",
+                                       location="Fill", data={"point": str(item)})
+        obj.Points = list(points or [])
         doc = getattr(obj, "Document", None) or App.ActiveDocument
         doc.recompute()
         shape = getattr(obj, "Shape", None)
@@ -256,6 +301,7 @@ def apply_fill(obj, entries, tol=None):
             raise AsInternalError("GSMMODELINTERNAL_ERR_2800",
                                   "Fill : Surface::Filling n'a produit aucune forme.",
                                   location="Fill")
+        _report_inner_deviation(shape, inner, topdata.diagnostics)
         op = topdata.journal.begin_op("Fill")
         ids = topdata.journal.ids
         topdata.journal.report_creation(op, [ids.next(op, "face") for _ in shape.Faces], role="face")
