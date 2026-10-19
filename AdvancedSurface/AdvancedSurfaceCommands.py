@@ -37,10 +37,12 @@ CONSTRUCTION_COMMAND_NAMES = [
 ]
 
 # Features du catalogue déclaratif (fil de fer, hybride, filets, analyse, GSO) : un panneau générique pour toutes.
-from FeatureCatalog import CATALOG, GROUPS, by_group, icon_for_command, icon_name  # noqa: E402
+from FeatureCatalog import (CATALOG, GROUPS, LAYOUT, by_group, icon_for_command, icon_name,  # noqa: E402
+                            layout_groups)
 
 FEATURE_COMMAND_NAMES = [entry.command for entry in CATALOG]
 FEATURE_GROUPS = GROUPS
+GROUP_COMMAND_NAMES = [g.command for g in layout_groups()]       # menus déroulants de la disposition CATIA
 
 
 def _command_icon(command, fallback):
@@ -329,6 +331,24 @@ class _FeatureCommand(_BaseCommand):
             _report_command_failure("Cmd" + self.entry.command, exc)
 
 
+class _GroupCommand:
+    """Menu déroulant (flyout) de la barre : FreeCAD affiche la dernière commande choisie, la première au départ."""
+
+    def __init__(self, group):
+        self.group = group
+
+    def GetCommands(self):
+        return tuple(self.group.commands)
+
+    def GetResources(self):
+        first = self.group.commands[0]
+        return {"Pixmap": _command_icon(first, "AdvancedSurface_Workbench.svg"), "MenuText": self.group.label,
+                "ToolTip": self.group.tooltip}
+
+    def IsActive(self):
+        return App.ActiveDocument is not None
+
+
 _REGISTERED = False
 
 
@@ -347,4 +367,6 @@ def register_commands():
     Gui.addCommand("AdvancedSurface_ConstructionLine", CmdConstructionLine())
     for entry in CATALOG:
         Gui.addCommand(entry.command, _FeatureCommand(entry))
+    for group in layout_groups():                       # après toutes les commandes qu'ils contiennent
+        Gui.addCommand(group.command, _GroupCommand(group))
     _REGISTERED = True

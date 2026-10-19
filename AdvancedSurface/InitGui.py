@@ -93,27 +93,12 @@ class AdvancedSurfaceWorkbench(Gui.Workbench):
             if callable(register):
                 register()
 
-            command_names = getattr(AdvancedSurfaceCommands, "COMMAND_NAMES", []) or []
-            construction_names = getattr(
-                AdvancedSurfaceCommands, "CONSTRUCTION_COMMAND_NAMES", []
-            ) or []
+            # Disposition calquée sur CATIA GSD : une barre par famille, menus déroulants (voir FeatureCatalog.LAYOUT)
+            from FeatureCatalog import LAYOUT, layout_flat_commands, layout_toolbar_items
 
-            if command_names:
-                self.appendToolbar("Advanced Surface", command_names)
-                self.appendMenu("Advanced Surface", command_names)
-            if construction_names:
-                self.appendToolbar("Advanced Surface - Construction", construction_names)
-                self.appendMenu(
-                    ["Advanced Surface", "Éléments de construction"], construction_names
-                )
-
-            groups = getattr(AdvancedSurfaceCommands, "FEATURE_GROUPS", []) or []
-            catalog = getattr(AdvancedSurfaceCommands, "CATALOG", []) or []
-            for group in groups:
-                names = [e.command for e in catalog if e.group == group]
-                if names:
-                    self.appendToolbar("Advanced Surface - " + group, names)
-                    self.appendMenu(["Advanced Surface", group], names)
+            for title, items in LAYOUT:
+                self.appendToolbar("Advanced Surface - " + title, layout_toolbar_items(items))
+                self.appendMenu(["Advanced Surface", title], layout_flat_commands(items))
 
             try:
                 Gui.updateLocale()

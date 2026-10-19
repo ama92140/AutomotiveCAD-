@@ -62,7 +62,7 @@ def test_advancedsurface_command_module_registers_expected_commands(freecad_test
     module.register_commands()
 
     assert set(gui._commands) == (set(module.COMMAND_NAMES) | set(module.CONSTRUCTION_COMMAND_NAMES)
-                                  | set(module.FEATURE_COMMAND_NAMES))
+                                  | set(module.FEATURE_COMMAND_NAMES) | set(module.GROUP_COMMAND_NAMES))
 
 
 def test_automotive_command_module_registers_expected_commands(freecad_testbed, fresh_import_state):

@@ -374,3 +374,31 @@ def test_show_panel_falls_back_to_the_task_panel_when_disabled(doc, floating):
     g.Control.showDialog = lambda p: calls.append(p)
     obj, panel = _panel(doc, "AdvancedSurface_WfPoint")
     assert FD.show_panel(panel, g) is None and calls == [panel]
+
+
+# ------------------------------------------------------------------------- disposition CATIA
+def test_layout_places_every_command_exactly_once():
+    legacy = ["AdvancedSurface_Loft", "AdvancedSurface_Sweep", "AdvancedSurface_Fill", "AdvancedSurface_ThroughCurves",
+              "AdvancedSurface_Offset", "AdvancedSurface_Blend", "AdvancedSurface_ConstructionPoint", "AdvancedSurface_ConstructionLine"]
+    placed = [c for _t, items in FC.LAYOUT for c in FC.layout_flat_commands(items)]
+    assert sorted(placed) == sorted(legacy + FC.command_names())            # nothing missing, nothing twice
+
+
+def test_layout_structure_follows_catia():
+    titles = [t for t, _ in FC.LAYOUT]
+    assert titles == ["Linéaires", "Surfaces", "Opérations", "Analyses", "Surfaces optimisées", "Formes développées"]
+    groups = FC.layout_groups()
+    ids = [g.command for g in groups]
+    assert len(ids) == len(set(ids)) and not set(ids) & set(FC.command_names())
+    assert all(len(g.commands) >= 2 for g in groups)                        # a drop-down with a single entry would be pointless
+    labels = {g.label for g in groups}
+    assert {"Cercle-Conique", "Coin-Raccord", "Joindre-Ajuster", "Découpages", "Congés"} <= labels
+    slots = sum(len(FC.layout_toolbar_items(items)) for _t, items in FC.LAYOUT)
+    assert slots < 0.7 * (len(FC.CATALOG) + 8)                              # far fewer buttons than commands
+
+
+def test_reflect_line_sits_with_projection_and_untrim_with_join():
+    by = {g.label: g.commands for g in FC.layout_groups()}
+    assert "AdvancedSurface_ReflectLine" in by["Projection-Combinaison"]
+    assert "AdvancedSurface_Untrim" in by["Joindre-Ajuster"]
+    assert by["Courbes"][0] == "AdvancedSurface_WfHelix"

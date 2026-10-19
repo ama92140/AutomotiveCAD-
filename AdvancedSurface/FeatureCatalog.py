@@ -178,3 +178,81 @@ def command_names():
 def by_group():
     """{groupe: [entrées]} dans l'ordre d'affichage."""
     return {g: [e for e in CATALOG if e.group == g] for g in GROUPS}
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Disposition des barres d'outils, calquée sur l'atelier Generative Shape Design de CATIA
+# (barres « Linéaires », « Surfaces », « Opérations », « Analyses », « Surfaces optimisées », « Formes développées »
+# et leurs menus déroulants : Droite-Axe, Projection-Combinaison, Cercle-Conique, Courbes, Coin-Raccord,
+# Joindre-Ajuster, Découpages, Congés).
+# ---------------------------------------------------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Group:
+    command: str            # identifiant de la commande de groupe (menu déroulant)
+    label: str
+    tooltip: str
+    commands: tuple         # commandes du déroulant, la première est la commande par défaut
+
+
+_A = "AdvancedSurface_"
+
+LAYOUT = [
+    ("Linéaires", [
+        Group(_A + "GrpPoints", "Points", "Point (coordonnées, sur courbe, sur plan…)", (_A + "WfPoint", _A + "ConstructionPoint")),
+        Group(_A + "GrpLines", "Droite-Polyligne", "Droite et polyligne",
+              (_A + "WfLine", _A + "WfPolyline", _A + "ConstructionLine")),
+        _A + "WfPlane",
+        Group(_A + "GrpProjection", "Projection-Combinaison", "Projection, combinaison et lignes de reflet",
+              (_A + "WfProjection", _A + "WfCombine", _A + "ReflectLine")),
+        _A + "WfIntersection",
+        _A + "WfBoundary",
+        Group(_A + "GrpCircleConic", "Cercle-Conique", "Cercle et conique", (_A + "WfCircle", _A + "WfConic")),
+        Group(_A + "GrpCurves", "Courbes", "Hélice, spirale, spine et courbe parallèle",
+              (_A + "WfHelix", _A + "WfSpiral", _A + "WfSpine", _A + "WfParallel")),
+        Group(_A + "GrpCorner", "Coin-Raccord", "Coin et courbe de raccord", (_A + "WfCorner", _A + "WfConnect")),
+        _A + "WfExtremum",
+    ]),
+    ("Surfaces", [
+        _A + "Sweep", _A + "Fill", _A + "Loft", _A + "ThroughCurves", _A + "Blend", _A + "Offset",
+    ]),
+    ("Opérations", [
+        Group(_A + "GrpJoin", "Joindre-Ajuster", "Assembler, réparer, restaurer, éclater",
+              (_A + "Join", _A + "Healing", _A + "Untrim", _A + "Disassemble")),
+        Group(_A + "GrpSplit", "Découpages", "Découper et couper", (_A + "Split", _A + "Trim")),
+        Group(_A + "GrpFillets", "Congés", "Filet face-face et filet d'arêtes", (_A + "FaceFillet", _A + "EdgeFillet")),
+        _A + "Extrapolate",
+        Group(_A + "GrpOrient", "Inverser-Proche", "Inverser l'orientation, élément le plus proche",
+              (_A + "Invert", _A + "Near")),
+        _A + "Simplify",
+    ]),
+    ("Analyses", [
+        _A + "Comb",
+        Group(_A + "GrpSurfaceAnalysis", "Analyses de surface", "Contrôle de raccord, courbure, dépouille, distance",
+              (_A + "ConnectChecker", _A + "CurvatureAnalysis", _A + "DraftAnalysis", _A + "DistanceAnalysis")),
+    ]),
+    ("Surfaces optimisées", [
+        _A + "Junction", _A + "Bump", _A + "Wrap", _A + "Morph", _A + "SeatDiabolo",
+    ]),
+    ("Formes développées", [
+        _A + "Develop", _A + "Unfold",
+    ]),
+]
+
+
+def layout_groups():
+    """Les commandes de groupe (menus déroulants) de la disposition, dans l'ordre."""
+    return [item for _title, items in LAYOUT for item in items if isinstance(item, Group)]
+
+
+def layout_toolbar_items(items):
+    """Identifiants de commandes d'une barre : commandes simples et commandes de groupe."""
+    return [i.command if isinstance(i, Group) else i for i in items]
+
+
+def layout_flat_commands(items):
+    """Toutes les commandes d'une barre, déroulants déployés (pour les menus)."""
+    out = []
+    for i in items:
+        out.extend(i.commands if isinstance(i, Group) else (i,))
+    return out
