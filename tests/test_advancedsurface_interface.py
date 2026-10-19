@@ -281,3 +281,96 @@ def test_legacy_commands_have_icons_too():
     assert set(FC.LEGACY_ICONS) == legacy and all(FC.icon_for_command(c) for c in legacy)
     assert not set(FC.LEGACY_ICONS) & set(FC.ICONS)
     assert set(FC.all_icon_names()) >= {"I_Sweep", "I_Point", "I_Line", "I_Join"}
+
+
+# ------------------------------------------------------------------------- dialogue flottant
+import FloatingDialog as FD  # noqa: E402
+
+
+class _Params:
+    def __init__(self, **values):
+        self.values = dict(values)
+
+    def GetBool(self, k, d):
+        return self.values.get(k, d)
+
+    def GetInt(self, k, d):
+        return self.values.get(k, d)
+
+    def SetInt(self, k, v):
+        self.values[k] = v
+
+
+@pytest.fixture
+def floating(monkeypatch):
+    params = _Params()
+    monkeypatch.setattr(FD, "_params", lambda: params)
+    monkeypatch.setattr(FD, "_OPEN", None)
+    return params
+
+
+def _fake_gui_with_window():
+    fake = _FakeGui()
+    fake.getMainWindow = lambda: None
+    return fake
+
+
+def test_floating_dialog_keeps_the_panel_open_while_the_computation_fails(doc, gui, floating):
+    obj, panel = _panel(doc, "AdvancedSurface_Join")
+    dlg = FD.FloatingDialog(panel)
+    dlg._ok()                                                           # no element: accept() refuses
+    assert not dlg._finished and doc.getObject(obj.Name) is not None
+    a = _feat(doc, "A", Part.makeLine(V(0, 0, 0), V(10, 0, 0)))
+    panel.editors["Elements"].write([(a, "")])
+    dlg._ok()
+    assert dlg._finished and obj.OperationSuccess
+
+
+def test_floating_dialog_cancel_and_window_close_remove_the_object(doc, gui, floating):
+    obj, panel = _panel(doc, "AdvancedSurface_WfPoint")
+    name = obj.Name
+    dlg = FD.FloatingDialog(panel)
+    dlg.cancel_btn.click()
+    assert dlg._finished and doc.getObject(name) is None
+    obj2, panel2 = _panel(doc, "AdvancedSurface_WfPoint")
+    name2 = obj2.Name
+    dlg2 = FD.FloatingDialog(panel2)
+    dlg2.show()
+    dlg2.close()                                                        # the window's cross behaves as Cancel
+    assert dlg2._finished and doc.getObject(name2) is None
+
+
+def test_floating_dialog_preview_recomputes_and_geometry_is_remembered(doc, gui, floating):
+    obj, panel = _panel(doc, "AdvancedSurface_WfPoint")
+    panel.live.setChecked(False)
+    dlg = FD.FloatingDialog(panel)
+    panel.editors["Point1"].write((4.0, 5.0, 6.0))
+    dlg.preview_btn.click()
+    assert (obj.Shape.Point - V(4, 5, 6)).Length < 1e-9
+    dlg.move(37, 41)
+    dlg.resize(500, 600)
+    dlg.cancel_btn.click()
+    assert (floating.values["DialogWidth"], floating.values["DialogHeight"]) == (500, 600)
+    assert "DialogX" in floating.values and "DialogY" in floating.values
+
+
+def test_show_panel_floats_by_default_and_replaces_the_previous_dialog(doc, gui, floating):
+    g = _fake_gui_with_window()
+    obj1, p1 = _panel(doc, "AdvancedSurface_WfPoint")
+    name1 = obj1.Name
+    d1 = FD.show_panel(p1, g)
+    assert d1 is not None and FD._OPEN is d1
+    obj2, p2 = _panel(doc, "AdvancedSurface_WfPoint")
+    d2 = FD.show_panel(p2, g)
+    assert FD._OPEN is d2 and d1._finished and doc.getObject(name1) is None        # only one command at a time
+    d2.cancel_btn.click()
+    assert FD._OPEN is None
+
+
+def test_show_panel_falls_back_to_the_task_panel_when_disabled(doc, floating):
+    floating.values["FloatingDialogs"] = False
+    calls = []
+    g = _fake_gui_with_window()
+    g.Control.showDialog = lambda p: calls.append(p)
+    obj, panel = _panel(doc, "AdvancedSurface_WfPoint")
+    assert FD.show_panel(panel, g) is None and calls == [panel]

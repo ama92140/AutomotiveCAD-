@@ -41,6 +41,12 @@ import os
 
 import FreeCAD as App
 import FreeCADGui as Gui
+
+try:                                                     # dialogue flottant (voir FloatingDialog) ; repli : panneau Tâches
+    from FloatingDialog import show as show_dialog
+except Exception:                                        # pragma: no cover - Qt indisponible
+    def show_dialog(panel):
+        return Gui.Control.showDialog(panel)
 import Part
 
 import numpy as np
@@ -1174,13 +1180,13 @@ class ViewProviderSweep:
     def doubleClicked(self, vobj):
         if Gui.ActiveDocument:
             from TaskPanelSweep import TaskPanelSweep
-            Gui.Control.showDialog(TaskPanelSweep(vobj.Object))
+            show_dialog(TaskPanelSweep(vobj.Object))
             return True
         return False
 
     def setEdit(self, vobj, mode):
         from TaskPanelSweep import TaskPanelSweep
-        Gui.Control.showDialog(TaskPanelSweep(vobj.Object))
+        show_dialog(TaskPanelSweep(vobj.Object))
         return True
 
     def unsetEdit(self, vobj, mode):

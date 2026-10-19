@@ -4,6 +4,12 @@
 import os
 import FreeCAD as App
 import FreeCADGui as Gui
+
+try:                                                     # dialogue flottant (voir FloatingDialog) ; repli : panneau Tâches
+    from FloatingDialog import show as show_dialog
+except Exception:                                        # pragma: no cover - Qt indisponible
+    def show_dialog(panel):
+        return Gui.Control.showDialog(panel)
 import Part
 
 from advanced_surface_core.diagnostic import AsInputError, AsInternalError
@@ -191,7 +197,7 @@ class ViewProviderLoft:
 
     def setEdit(self, vobj, mode):
         from TaskPanelLoft import TaskPanelLoft
-        Gui.Control.showDialog(TaskPanelLoft(vobj.Object))
+        show_dialog(TaskPanelLoft(vobj.Object))
         return True
 
     def unsetEdit(self, vobj, mode):

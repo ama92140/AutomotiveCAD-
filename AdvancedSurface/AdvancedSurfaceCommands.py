@@ -7,6 +7,12 @@ import traceback
 import FreeCAD as App
 import FreeCADGui as Gui
 
+try:                                                     # dialogue flottant (voir FloatingDialog) ; repli : panneau Tâches
+    from FloatingDialog import show as show_dialog
+except Exception:                                        # pragma: no cover - Qt indisponible
+    def show_dialog(panel):
+        return Gui.Control.showDialog(panel)
+
 from advanced_surface_core.transactions import (
     abort_panel_transaction,
     begin_panel_transaction,
@@ -84,7 +90,7 @@ def _create_with_panel(doc, label, factory, panel_cls):
             abort_panel_transaction(session)
             return None
         track_temporary_object(session, obj)
-        Gui.Control.showDialog(panel_cls(obj, transaction=session))
+        show_dialog(panel_cls(obj, transaction=session))
         return obj
     except Exception:
         abort_panel_transaction(session)
@@ -315,7 +321,7 @@ class _FeatureCommand(_BaseCommand):
                 panel = FeaturePanel(obj, self.entry, transaction=session, selection=selection)
                 if selection:
                     panel.recompute()
-                Gui.Control.showDialog(panel)
+                show_dialog(panel)
             except Exception:
                 abort_panel_transaction(session)
                 raise
