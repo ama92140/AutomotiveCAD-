@@ -402,3 +402,9 @@ def test_reflect_line_sits_with_projection_and_untrim_with_join():
     assert "AdvancedSurface_ReflectLine" in by["Projection-Combinaison"]
     assert "AdvancedSurface_Untrim" in by["Joindre-Ajuster"]
     assert by["Courbes"][0] == "AdvancedSurface_WfHelix"
+
+
+def test_extremum_is_in_the_points_dropdown():
+    by = {g.label: g.commands for g in FC.layout_groups()}
+    assert by["Points"][:2] == ("AdvancedSurface_WfPoint", "AdvancedSurface_WfExtremum")
+    assert "AdvancedSurface_WfExtremum" not in FC.layout_toolbar_items(dict(FC.LAYOUT)["Linéaires"])

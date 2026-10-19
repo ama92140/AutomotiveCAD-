@@ -199,7 +199,8 @@ _A = "AdvancedSurface_"
 
 LAYOUT = [
     ("Linéaires", [
-        Group(_A + "GrpPoints", "Points", "Point (coordonnées, sur courbe, sur plan…)", (_A + "WfPoint", _A + "ConstructionPoint")),
+        Group(_A + "GrpPoints", "Points", "Point (coordonnées, sur courbe, sur plan…) et point extrémum",
+              (_A + "WfPoint", _A + "WfExtremum", _A + "ConstructionPoint")),
         Group(_A + "GrpLines", "Droite-Polyligne", "Droite et polyligne",
               (_A + "WfLine", _A + "WfPolyline", _A + "ConstructionLine")),
         _A + "WfPlane",
@@ -211,7 +212,6 @@ LAYOUT = [
         Group(_A + "GrpCurves", "Courbes", "Hélice, spirale, spine et courbe parallèle",
               (_A + "WfHelix", _A + "WfSpiral", _A + "WfSpine", _A + "WfParallel")),
         Group(_A + "GrpCorner", "Coin-Raccord", "Coin et courbe de raccord", (_A + "WfCorner", _A + "WfConnect")),
-        _A + "WfExtremum",
     ]),
     ("Surfaces", [
         _A + "Sweep", _A + "Fill", _A + "Loft", _A + "ThroughCurves", _A + "Blend", _A + "Offset",
