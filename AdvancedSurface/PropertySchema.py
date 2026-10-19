@@ -44,6 +44,58 @@ POINT_LINKS = {
 }
 
 
+#: Champs affichés par sous-type pour les features à plusieurs modes de création (comme la boîte « Définition de point » de
+#: CATIA : on choisit le type en haut, seuls les champs de ce type s'affichent). ``SubType`` est toujours affiché en tête ;
+#: ``COMMON`` s'ajoute à tous les sous-types. Un sous-type absent de la table affiche tous les champs.
+SUBTYPE_FIELDS = {
+    "Point": {
+        "Coordonnées": ("Point1",),
+        "Sur courbe": ("Line1", "UseRatio", "Distance", "Ratio", "FromEnd"),
+        "Sur plan": ("RefPlane", "Point1"),
+        "Entre deux points": ("Point1", "Point2", "Ratio"),
+        "Centre": ("Line1",),
+        "Tangent": ("Line1", "Direction", "Solution"),
+        "Extrémité": ("Line1", "FromEnd"),
+    },
+    "Plane": {
+        "3 points": ("Point1", "Point2", "Point3"),
+        "Point et normale": ("Point1", "Normal"),
+        "Équation": ("Equation",),
+        "2 droites": ("Line1", "Line2"),
+        "Point et droite": ("Point1", "Line1"),
+        "Décalage": ("RefPlane", "Distance"),
+        "Angle": ("RefPlane", "Line1", "Angle"),
+        "Moyen": ("Points",),
+    },
+    "Line": {
+        "Point-Point": ("Point1", "Point2", "UseExtents"),
+        "Point-Direction": ("Point1", "Direction"),
+        "Angle": ("Line1", "Point1", "Angle"),
+        "Bissectrice": ("Line1", "Line2", "Solution"),
+        "Normale à un plan": ("RefPlane", "Point1"),
+    },
+    "Circle": {
+        "Centre-Rayon": ("Center", "Normal", "Radius"),
+        "Centre-Point": ("Center", "Point1", "Normal"),
+        "3 points": ("Point1", "Point2", "Point3"),
+        "2 points-Rayon": ("Point1", "Point2", "Radius", "Normal", "Side"),
+        "Centre-Axe": ("Point1", "Line1"),
+        "Bitangent-Rayon": ("Line1", "Line2", "Radius", "Solution"),
+        "Tritangent": ("Line1", "Line2", "Line3", "Solution"),
+    },
+}
+
+#: champs communs à tous les sous-types d'une feature
+COMMON = {
+    "Plane": ("Size",),
+    "Line": ("Length1", "Length2"),
+    "Circle": ("StartAngle", "EndAngle"),
+}
+
+#: libellé du sélecteur de sous-type
+SUBTYPE_LABEL = {"Point": "Type de point :", "Plane": "Type de plan :", "Line": "Type de droite :", "Circle": "Type de cercle :"}
+
+
 @dataclass
 class FieldSpec:
     name: str
@@ -51,6 +103,18 @@ class FieldSpec:
     label: str
     tooltip: str = ""
     choices: list = field(default_factory=list)
+
+
+DIALOG_TITLE = {"Point": "Définition de point", "Plane": "Définition de plan", "Line": "Définition de droite",
+                "Circle": "Définition de cercle"}
+
+
+def dialog_title(kind, default):
+    return DIALOG_TITLE.get(kind, default)
+
+
+def subtype_label(kind, default):
+    return SUBTYPE_LABEL.get(kind, default)
 
 
 def _label(name, doc):
@@ -94,7 +158,14 @@ def required_links(entry_kind, obj):
 
 
 def visible_fields(entry_kind, obj, fields):
-    """Champs à afficher : les liens non nécessaires au sous-type sont masqués."""
+    """Champs à afficher. Features à modes de création : seul le contenu du type choisi (``SUBTYPE_FIELDS``) ;
+    sinon les liens non nécessaires au sous-type sont masqués."""
+    table = SUBTYPE_FIELDS.get(entry_kind)
+    if table is not None:
+        names = table.get(str(getattr(obj, "SubType", "")))
+        if names is not None:
+            keep = {"SubType"} | set(names) | set(COMMON.get(entry_kind, ()))
+            return [f for f in fields if f.name in keep]
     needed = required_links(entry_kind, obj) if entry_kind else None
     if needed is None:
         return list(fields)

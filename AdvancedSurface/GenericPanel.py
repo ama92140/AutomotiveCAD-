@@ -291,7 +291,7 @@ class FeaturePanel:
         self.editors = {}
         self._rows = {}
         self.form = QtWidgets.QWidget()
-        self.form.setWindowTitle(entry.label)
+        self.form.setWindowTitle(PS.dialog_title(entry.kind, entry.label))
         root = QtWidgets.QVBoxLayout(self.form)
         hint = QtWidgets.QLabel(entry.tooltip)
         hint.setWordWrap(True)
@@ -302,7 +302,7 @@ class FeaturePanel:
         for spec in self.fields:
             editor = make_editor(spec)
             editor.setToolTip(spec.tooltip)
-            label = QtWidgets.QLabel(spec.label)
+            label = QtWidgets.QLabel(PS.subtype_label(entry.kind, spec.label) if spec.name == "SubType" else spec.label)
             label.setWordWrap(True)
             label.setToolTip(spec.tooltip)
             self._grid.addRow(label, editor)

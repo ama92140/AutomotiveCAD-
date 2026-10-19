@@ -179,7 +179,7 @@ def test_every_panel_builds(doc, gui):
         obj = getattr(importlib.import_module(entry.module), entry.factory)(doc, "P_" + entry.command.split("_", 1)[1])
         panel = GP.FeaturePanel(obj, entry)
         assert set(panel.editors) == {f.name for f in panel.fields}
-        assert panel.form.windowTitle() == entry.label
+        assert panel.form.windowTitle() == PS.dialog_title(entry.kind, entry.label)
 
 
 def test_editing_a_value_recomputes_live(doc, gui):
@@ -408,3 +408,60 @@ def test_extremum_is_in_the_points_dropdown():
     by = {g.label: g.commands for g in FC.layout_groups()}
     assert by["Points"][:2] == ("AdvancedSurface_WfPoint", "AdvancedSurface_WfExtremum")
     assert "AdvancedSurface_WfExtremum" not in FC.layout_toolbar_items(dict(FC.LAYOUT)["Linéaires"])
+
+
+# ------------------------------------------------------------------------- un type -> ses champs (comme CATIA)
+_KIND_FACTORY = {"Point": ("WireframeCurves", "make_point_object"), "Plane": ("WireframeFeatures", "make_plane_object"),
+                 "Line": ("WireframeFeatures", "make_line_object"), "Circle": ("WireframeFeatures", "make_circle_object")}
+
+
+@pytest.mark.parametrize("kind", sorted(PS.SUBTYPE_FIELDS))
+def test_every_subtype_has_a_field_list_made_of_real_properties(doc, kind):
+    module, factory = _KIND_FACTORY[kind]
+    obj = getattr(importlib.import_module(module), factory)(doc)
+    fields = PS.describe(obj)
+    names = {f.name for f in fields}
+    choices = next(f.choices for f in fields if f.name == "SubType")
+    assert set(PS.SUBTYPE_FIELDS[kind]) == set(choices)                  # every mode is described, none invented
+    for sub, listed in PS.SUBTYPE_FIELDS[kind].items():
+        assert set(listed) <= names, (kind, sub, set(listed) - names)
+    assert set(PS.COMMON.get(kind, ())) <= names
+
+
+def test_point_panel_shows_only_the_fields_of_the_chosen_type(doc, gui):
+    obj, panel = _panel(doc, "AdvancedSurface_WfPoint")
+    shown = lambda: {n for n, (_l, ed) in panel._rows.items() if not ed.isHidden()}           # noqa: E731
+    assert shown() == {"SubType", "Point1"}                                                   # Coordonnées : X, Y, Z only
+    panel.editors["SubType"].write("Entre deux points")
+    panel.editors["SubType"].changed.emit()
+    assert shown() == {"SubType", "Point1", "Point2", "Ratio"}
+    panel.editors["SubType"].write("Sur courbe")
+    panel.editors["SubType"].changed.emit()
+    assert shown() == {"SubType", "Line1", "UseRatio", "Distance", "Ratio", "FromEnd"}
+    assert panel._rows["SubType"][0].text() == "Type de point :"
+
+
+def test_plane_line_circle_panels_follow_their_type(doc, gui):
+    obj, panel = _panel(doc, "AdvancedSurface_WfPlane")
+    shown = lambda: {n for n, (_l, ed) in panel._rows.items() if not ed.isHidden()}           # noqa: E731
+    assert shown() == {"SubType", "Point1", "Point2", "Point3", "Size"}
+    panel.editors["SubType"].write("Décalage")
+    panel.editors["SubType"].changed.emit()
+    assert shown() == {"SubType", "RefPlane", "Distance", "Size"}
+    obj2, p2 = _panel(doc, "AdvancedSurface_WfCircle")
+    p2.editors["SubType"].write("Tritangent")
+    p2.editors["SubType"].changed.emit()
+    assert {n for n, (_l, ed) in p2._rows.items() if not ed.isHidden()} == {
+        "SubType", "Line1", "Line2", "Line3", "Solution", "StartAngle", "EndAngle"}
+    obj3, p3 = _panel(doc, "AdvancedSurface_WfLine")
+    assert "Direction" not in {n for n, (_l, ed) in p3._rows.items() if not ed.isHidden()}
+
+
+def test_features_without_modes_still_show_everything(doc, gui):
+    obj, panel = _panel(doc, "AdvancedSurface_Join")
+    assert all(not ed.isHidden() for _l, ed in panel._rows.values())
+
+
+def test_multi_mode_dialogs_are_titled_like_catia(doc, gui):
+    _o, panel = _panel(doc, "AdvancedSurface_WfPoint")
+    assert panel.form.windowTitle() == "Définition de point"
