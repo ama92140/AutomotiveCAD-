@@ -70,6 +70,16 @@ SUBTYPE_FIELDS = {
         "Equation": ("EqA", "EqB", "EqC", "EqD", "RefPoint", "RefAxes"),
         "Moyen": ("Points",),
     },
+    "Corner": {
+        "Coin sur support": ("OnVertex", "Line1", "Trim1", "Line2", "Trim2", "Support", "Radius"),
+        "Coin en 3D": ("OnVertex", "Line1", "Trim1", "Line2", "Trim2", "DirRef", "Radius"),
+    },
+    "Connect": {
+        "Normal": ("ConnPoint1", "Line1", "Continuity", "Tension1", "ConnPoint2", "Line2", "Continuity2", "Tension2",
+                   "TrimSupports"),
+        "Courbe de référence": ("RefCurve", "ConnPoint1", "Line1", "Continuity", "Tension1", "ConnPoint2", "Line2",
+                                "Continuity2", "Tension2", "TrimSupports"),
+    },
     "Projection": {
         "Normale": ("Line1", "Line2", "NearestSolution", "Smoothing"),
         "Selon une direction": ("Line1", "Line2", "Direction", "NearestSolution", "Smoothing"),
@@ -106,6 +116,11 @@ SUBTYPE_FIELDS = {
 #: ordre des lignes du panneau quand il diffère de l'ordre de première apparition dans ``SUBTYPE_FIELDS`` (le type d'abord ;
 #: les sections « Référence » et « Projection » en dernier, comme dans la boîte de CATIA)
 FIELD_ORDER = {
+    "Corner": ("OnVertex", "Line1", "Trim1", "Line2", "Trim2", "Support", "DirRef", "Radius"),
+    "Connect": ("RefCurve", "ConnPoint1", "Line1", "Continuity", "Tension1", "ConnPoint2", "Line2", "Continuity2", "Tension2",
+                "TrimSupports"),
+    "Conic": ("Support", "Point1", "Point2", "Direction", "Direction2", "UseTangentPoint", "TangentPoint", "UseParameter",
+              "Parameter", "Point3", "PassPoint2", "PassPoint3", "PassTangent1", "PassTangent2", "ParabolicDefault"),
     "Circle": ("CenterElement", "Center", "Line1", "Trim1", "Line2", "Trim2", "Line3", "Trim3", "Point1", "Point2", "Point3",
                "OnSupport3", "Support", "Radius", "ProjectPoint", "OnSupport", "AxisManual", "Normal"),
     "Intersection": ("Line1", "ExtendLinear1", "Line2", "ExtendLinear2", "CurveResult", "SolidResult", "ExtrapolateFirst",
@@ -162,6 +177,35 @@ LABELS = {
     ("ReflectLine", "Origin"): {"Conique": "Origine :"},
     ("ReflectLine", "Angle"): {s: "Angle :" for s in ("Cylindriques", "Conique")},
     ("ReflectLine", "AngleReference"): {s: "Référence de l'angle :" for s in ("Cylindriques", "Conique")},
+    ("Corner", "OnVertex"): {"*": "Coin sur sommet"},
+    ("Corner", "Line1"): {"*": "Élément 1 :"},
+    ("Corner", "Line2"): {"*": "Élément 2 :"},
+    ("Corner", "Trim1"): {"*": "Découpe et assemblage de l'élément 1"},
+    ("Corner", "Trim2"): {"*": "Découpe et assemblage de l'élément 2"},
+    ("Corner", "Support"): {"*": "Support :"},
+    ("Corner", "DirRef"): {"*": "Direction :"},
+    ("Corner", "Radius"): {"*": "Rayon :"},
+    ("Connect", "RefCurve"): {"*": "Courbe de référence :"},
+    ("Connect", "ConnPoint1"): {"*": "Point :"}, ("Connect", "ConnPoint2"): {"*": "Point :"},
+    ("Connect", "Line1"): {"*": "Courbe :"}, ("Connect", "Line2"): {"*": "Courbe :"},
+    ("Connect", "Continuity"): {"*": "Continuité :"}, ("Connect", "Continuity2"): {"*": "Continuité :"},
+    ("Connect", "Tension1"): {"*": "Tension :"}, ("Connect", "Tension2"): {"*": "Tension :"},
+    ("Connect", "TrimSupports"): {"*": "Découpe des appuis"},
+    ("Conic", "Support"): {"*": "Support :"},
+    ("Conic", "Point1"): {"*": "Point début :"},
+    ("Conic", "Point2"): {"*": "Point fin :"},
+    ("Conic", "Direction"): {"*": "Tangente début :"},
+    ("Conic", "Direction2"): {"*": "Tangente fin :"},
+    ("Conic", "UseTangentPoint"): {"*": "Pt Tgt Intersection"},
+    ("Conic", "TangentPoint"): {"*": "Point :"},
+    ("Conic", "UseParameter"): {"*": "Paramètre"},
+    ("Conic", "Parameter"): {"*": "Valeur :"},
+    ("Conic", "Point3"): {"*": "Point 1 :"},
+    ("Conic", "PassPoint2"): {"*": "Point 2 :"},
+    ("Conic", "PassPoint3"): {"*": "Point 3 :"},
+    ("Conic", "PassTangent1"): {"*": "Tangente 1 :"},
+    ("Conic", "PassTangent2"): {"*": "Tangente 2 :"},
+    ("Conic", "ParabolicDefault"): {"*": "Résultat parabolique par défaut"},
     ("Circle", "Center"): {"*": "Centre :"},
     ("Circle", "CenterElement"): {"*": "Élément centre :"},
     ("Circle", "Point1"): {"Centre - Point": "Point :", "2 Points - Rayon": "Point 1 :", "3 Points": "Point 1 :",
@@ -257,6 +301,10 @@ PLACEHOLDERS_BY_SUBTYPE = {
                             "Equation": "Aucune sélection"},
     ("Line", "Support"): {"Angle/Normale à une courbe": "Défaut (Plan)"},
     ("Circle", "Support"): {"*": "Défaut (Plan)"},
+    ("Corner", "Support"): {"*": "Défaut (Plan)"},
+    ("Corner", "DirRef"): {"*": "Par défaut (Calculé)"},
+    ("Connect", "Line1"): {"Courbe de référence": "Défaut (Aucun)"},
+    ("Connect", "Line2"): {"Courbe de référence": "Défaut (Aucun)"},
 }
 
 #: boutons d'action par sous-type : (feature, sous-type) -> ((nom de l'action, libellé), …) ; voir ``apply_action``
@@ -265,6 +313,10 @@ ACTIONS = {
     ("Point", "Entre deux points"): (("midpoint", "Point milieu"),),
     **{("Circle", t): (("next_solution", "Solution suivante"),)
        for t in ("2 Points - Rayon", "Bitangent - Rayon", "Bitangent - Point", "Tritangent", "Centre - Tangente")},
+    ("Corner", "Coin sur support"): (("next_solution", "Solution suivante"),),
+    ("Corner", "Coin en 3D"): (("next_solution", "Solution suivante"),),
+    ("Connect", "Normal"): (("reverse1", "Inverser la direction"), ("reverse2", "Inverser la direction")),
+    ("Connect", "Courbe de référence"): (("reverse1", "Inverser la direction"), ("reverse2", "Inverser la direction")),
     ("Parallel", ""): (("reverse", "Inverser la direction"),),
     ("Offset3D", ""): (("reverse_offset", "Inverser la direction"),),
     ("Plane", "Décalé"): (("reverse", "Inverser la Direction"),),
@@ -288,6 +340,11 @@ SECTIONS_BY_KIND = {
                      "Options d'extrapolation": ("ExtrapolateFirst", "NonIntersecting")},
     "Parallel": {"Paramètres": ("ParallelMode", "Corner"), "Lissage": ("Smoothing",)},
     "Circle": {"Relimitations du cercle": ("LimitMode", "StartAngle", "EndAngle")},
+    "Connect": {"Première Courbe": ("ConnPoint1", "Line1", "Continuity", "Tension1"),
+                "Seconde Courbe": ("ConnPoint2", "Line2", "Continuity2", "Tension2")},
+    "Conic": {"Impositions aux extrémités": ("Point1", "Point2", "Direction", "Direction2", "UseTangentPoint", "TangentPoint"),
+              "Impositions aux points de passage": ("UseParameter", "Parameter", "Point3", "PassPoint2", "PassPoint3",
+                                                    "PassTangent1", "PassTangent2")},
     "Offset3D": {"Paramètres des coins 3D": ("Radius", "Tension")},
 }
 
@@ -299,12 +356,19 @@ def sections(entry_kind):
 
 #: champs masqués des features sans table de sous-types (propriétés techniques absentes de la boîte CATIA)
 HIDDEN = {
+    "Conic": ("UsePassPoint",),
     "Parallel": ("OffsetMode", "Reverse"),
     "Offset3D": ("Pull",),
 }
 
 #: champs grisés tant qu'une autre propriété n'a pas la bonne valeur : (feature, champ) -> (propriété, valeurs)
 ENABLED_WHEN = {
+    ("Connect", "Continuity"): ("SubType", ("Normal",)), ("Connect", "Tension1"): ("SubType", ("Normal",)),
+    ("Connect", "Continuity2"): ("SubType", ("Normal",)), ("Connect", "Tension2"): ("SubType", ("Normal",)),
+    ("Conic", "Parameter"): ("UseParameter", (True,)),
+    **{("Conic", n): ("UseParameter", (False,)) for n in ("Point3", "PassPoint2", "PassPoint3", "PassTangent1", "PassTangent2")},
+    ("Conic", "TangentPoint"): ("UseTangentPoint", (True,)),
+    ("Conic", "Direction"): ("UseTangentPoint", (False,)), ("Conic", "Direction2"): ("UseTangentPoint", (False,)),
     ("Circle", "Normal"): ("AxisManual", (True,)),
     ("Circle", "StartAngle"): ("LimitMode", ("Arc",)),
     ("Circle", "EndAngle"): ("LimitMode", ("Arc",)),
@@ -334,7 +398,7 @@ COMMON = {
 }
 
 #: libellé du sélecteur de sous-type
-SUBTYPE_LABEL = {"Point": "Type de point :", "Plane": "Type de plan :", "Line": "Type de droite :", "Circle": "Type de cercle :",
+SUBTYPE_LABEL = {"Corner": "Type de coin :", "Connect": "Type du raccordement :", "Point": "Type de point :", "Plane": "Type de plan :", "Line": "Type de droite :", "Circle": "Type de cercle :",
                  "Projection": "Type de projection :", "Combine": "Type de combinaison :", "ReflectLine": "TYPE :"}
 
 #: listes de choix affichées en boutons radio (comme CATIA) : (feature, champ) -> nombre de colonnes
@@ -357,7 +421,9 @@ class FieldSpec:
 
 
 #: champs de sélection facultatifs : texte affiché tant que rien n'est choisi (comme « Défaut (Origine) » de CATIA)
-DEFAULT_PLACEHOLDERS = {"PullRef": "Défaut (axe Z)", "Law": "Aucune (constante)", "RefPoint": "Défaut (Origine)", "RefAxes": "Par défaut (Absolu)", "ProjSurface": "Défaut (Aucun)",
+DEFAULT_PLACEHOLDERS = {"DirRef": "Par défaut (Calculé)", "PassPoint2": "Aucune sélection", "PassPoint3": "Aucune sélection",
+                        "PassTangent1": "Aucune sélection", "PassTangent2": "Aucune sélection", "ConnPoint1": "Aucune sélection",
+                        "ConnPoint2": "Aucune sélection", "PullRef": "Défaut (axe Z)", "Law": "Aucune (constante)", "RefPoint": "Défaut (Origine)", "RefAxes": "Par défaut (Absolu)", "ProjSurface": "Défaut (Aucun)",
                         "Support": "Défaut (Aucun)", "BisectorPoint": "Défaut (Intersection)", "StartUntil": "Aucune sélection",
                         "EndUntil": "Aucune sélection"}
 
@@ -410,6 +476,23 @@ def after_subtype_change(entry_kind, obj):
     return False
 
 
+#: boutons d'action placés sous un champ plutôt qu'en bas de la boîte : (feature, action) -> champ
+ANCHORED_ACTIONS = {("Connect", "reverse1"): "Tension1", ("Connect", "reverse2"): "Tension2"}
+
+
+def anchored_actions(entry_kind, field_name):
+    return [act for (kind, act), anchor in ANCHORED_ACTIONS.items() if kind == entry_kind and anchor == field_name]
+
+
+def action_label(entry_kind, action):
+    for (kind, _sub), actions in ACTIONS.items():
+        if kind == entry_kind:
+            for name, label in actions:
+                if name == action:
+                    return label
+    return action
+
+
 def actions_for(entry_kind, obj):
     return ACTIONS.get((entry_kind, str(getattr(obj, "SubType", ""))), ())
 
@@ -429,6 +512,13 @@ def apply_action(entry_kind, obj, action):
                 obj.EqA, obj.EqB, obj.EqC = d.x, d.y, d.z
             except Exception:
                 pass
+        return
+    if entry_kind == "Connect" and action in ("reverse1", "reverse2"):
+        name = "ReverseDir1" if action == "reverse1" else "ReverseDir2"
+        setattr(obj, name, not bool(getattr(obj, name)))
+        return
+    if entry_kind == "Corner" and action == "next_solution":
+        obj.Solution = int(obj.Solution) + 1
         return
     if entry_kind == "Circle" and action == "next_solution":
         obj.Solution = int(obj.Solution) + 1
@@ -465,7 +555,8 @@ def apply_action(entry_kind, obj, action):
         obj.RefPoint = None
         obj.FromEnd = bool((here - b).Length < (here - a).Length)
 
-DIALOG_TITLE = {"Intersection": "Définition de l'intersection", "Parallel": "Définition de la courbe parallèle",
+DIALOG_TITLE = {"Corner": "Définition du coin", "Connect": "Définition d'une courbe de raccord",
+                "Conic": "Définition de la conique", "Intersection": "Définition de l'intersection", "Parallel": "Définition de la courbe parallèle",
                 "Offset3D": "Définition de la courbe parallèle 3D", "Point": "Définition de point", "Plane": "Définition du plan", "Line": "Définition de la droite",
                 "Circle": "Définition du cercle", "Projection": "Définition de la projection",
                 "Combine": "Définition de la combinaison", "ReflectLine": "Définition de la ligne de reflet"}

@@ -391,6 +391,7 @@ class FeaturePanel:
         root.addWidget(hint)
         self._grid = QtWidgets.QFormLayout()
         root.addLayout(self._grid)
+        self._anchored = {}                      # action -> bouton placé sous un champ
         self._headers = {}                       # intitulé de section -> étiquette (« Référence », « Projection »)
         self._ref_header = None
         for spec in self.fields:
@@ -408,6 +409,11 @@ class FeaturePanel:
             self.editors[spec.name] = editor
             self._rows[spec.name] = (label, editor)
             editor.write(PS.get_value(obj, spec))
+            for action in PS.anchored_actions(entry.kind, spec.name):          # button placed under its field (« Inverser… »)
+                button = QtWidgets.QPushButton(PS.action_label(entry.kind, action))
+                button.clicked.connect(lambda _c=False, n=action: self.run_action(n))
+                self._grid.addRow(button)
+                self._anchored[action] = button
         self._action_box = QtWidgets.QWidget()                   # boutons d'action du sous-type (« Point milieu »…)
         self._action_lay = QtWidgets.QHBoxLayout(self._action_box)
         self._action_lay.setContentsMargins(0, 0, 0, 0)
@@ -564,7 +570,10 @@ class FeaturePanel:
             self.deactivate()
 
     def _refresh_actions(self):
-        wanted = PS.actions_for(self.entry.kind, self.obj)
+        all_actions = PS.actions_for(self.entry.kind, self.obj)
+        for action, button in self._anchored.items():
+            button.setVisible(any(name == action for name, _label in all_actions))
+        wanted = [(n, t) for n, t in all_actions if n not in self._anchored]
         if [name for name, _label in wanted] == [b.property("action") for b in self._action_buttons]:
             return
         for b in self._action_buttons:
@@ -604,8 +613,8 @@ class FeaturePanel:
             spec = next(f for f in self.fields if f.name == name)
             if name != "SubType":
                 label.setText(PS.field_label(self.entry.kind, self.obj, spec))
-            if hasattr(editor, "edit") and name in PS.DEFAULT_PLACEHOLDERS:
-                editor.edit.setPlaceholderText(PS.placeholder(self.entry.kind, self.obj, name))
+            if hasattr(editor, "edit") and (name in PS.DEFAULT_PLACEHOLDERS or (self.entry.kind, name) in PS.PLACEHOLDERS_BY_SUBTYPE):
+                editor.edit.setPlaceholderText(PS.placeholder(self.entry.kind, self.obj, name) or "Aucune sélection")
             enabled = PS.is_enabled(self.entry.kind, self.obj, name)           # greyed, not hidden, as in CATIA
             label.setEnabled(enabled)
             editor.setEnabled(enabled)

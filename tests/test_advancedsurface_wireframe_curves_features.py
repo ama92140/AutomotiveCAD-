@@ -245,6 +245,31 @@ def test_conic_through_point(doc):
     assert c.Shape.distToShape(Part.Vertex(V(10, 4, 0)))[0] < 1e-6
 
 
+def test_conic_tangent_point_support_and_unapplied_constraints(doc):
+    c = W.make_conic_object(doc)
+    c.UseTangentPoint, c.TangentPoint = True, V(10, 10, 0)
+    c.Direction, c.Direction2 = V(1, 0, 0), V(0, 0, 1)                              # ignored: the tangents come from the point
+    doc.recompute()
+    assert c.OperationSuccess, [d.message_fr for d in load_diagnostics(c).items]
+    assert c.Shape.distToShape(Part.Vertex(V(10, 5, 0)))[0] < 1e-6                  # the parabola passes through the middle
+    floor = _feat(doc, "Floor", Part.makePlane(40, 40, V(-5, -5, 0)))
+    f = W.make_conic_object(doc, "F")
+    f.Point1, f.Point2, f.Support = V(0, 0, 3), V(20, 0, 4), (floor, ["Face1"])
+    doc.recompute()
+    assert f.OperationSuccess and abs(f.Shape.BoundBox.ZMax) < 1e-9                 # drawn in the support plane
+    other = _feat(doc, "Other", Part.Vertex(V(5, 1, 0)))
+    c.PassPoint2 = (other, ["Vertex1"])
+    doc.recompute()
+    assert c.OperationSuccess and "AS_OPTION_NOT_APPLIED" in _codes(c)
+
+
+def test_conic_unchecked_parameter_means_a_passing_point(doc):
+    c = W.make_conic_object(doc)
+    c.UseParameter, c.Point3 = False, V(10, 4, 0)
+    doc.recompute()
+    assert c.OperationSuccess and c.Shape.distToShape(Part.Vertex(V(10, 4, 0)))[0] < 1e-6
+
+
 # ------------------------------------------------------------------------- Helix / Spiral
 def test_helix_cylindrical(doc):
     h = W.make_helix_object(doc)
@@ -327,10 +352,60 @@ def test_connect_g2_between_arcs(doc):
     arc1 = _feat(doc, "A1", Part.Arc(V(10, 0, 0), V(7.07, 7.07, 0) * 1.0, V(0, 10, 0)).toShape())
     b = _line(doc, "B", (-10, 20, 0), (-20, 20, 0))
     c = W.make_connect_object(doc)
-    c.Line1, c.Line2, c.Continuity = (arc1, ["Edge1"]), (b, ["Edge1"]), "G2"
+    c.Line1, c.Line2, c.Continuity, c.Continuity2 = (arc1, ["Edge1"]), (b, ["Edge1"]), "Courbure", "Courbure"
     c.End1, c.End2 = True, False
     doc.recompute()
     assert c.OperationSuccess and c.Shape.Edges
+
+
+def test_connect_point_selects_the_end_and_reverse_flips_the_tangent(doc):
+    a = _line(doc, "A", (0, 0, 0), (10, 0, 0))
+    b = _line(doc, "B", (20, 10, 0), (30, 10, 0))
+    start = _feat(doc, "Start", Part.Vertex(V(0.5, 0, 0)))                      # nearer to the start of A
+    c = W.make_connect_object(doc)
+    c.Line1, c.Line2, c.ConnPoint1 = (a, ["Edge1"]), (b, ["Edge1"]), (start, ["Vertex1"])
+    doc.recompute()
+    assert c.OperationSuccess, [d.message_fr for d in load_diagnostics(c).items]
+    e = c.Shape.Edges[0]
+    assert (e.valueAt(e.FirstParameter) - V(0, 0, 0)).Length < 1e-9                # leaves from the start of A, going backwards
+    c.ConnPoint1 = None
+    c.ReverseDir1 = True                                                          # from the end of A, but with the opposite tangent
+    doc.recompute()
+    e = c.Shape.Edges[0]
+    assert (e.valueAt(e.FirstParameter) - V(10, 0, 0)).Length < 1e-9
+    assert e.tangentAt(e.FirstParameter).getAngle(V(-1, 0, 0)) < 1e-6
+
+
+def test_connect_continuity_per_side_and_point_continuity(doc):
+    a = _line(doc, "A", (0, 0, 0), (10, 0, 0))
+    b = _line(doc, "B", (20, 10, 0), (30, 10, 0))
+    c = W.make_connect_object(doc)
+    c.Line1, c.Line2, c.Continuity, c.Continuity2 = (a, ["Edge1"]), (b, ["Edge1"]), "Point", "Point"
+    doc.recompute()
+    e = c.Shape.Edges[0]                                                          # point continuity: a straight connection
+    assert c.OperationSuccess and abs(e.Length - V(10, 10, 0).Length) < 1e-6
+    c.Continuity, c.Continuity2 = "Tangence", "Point"                             # the highest one sets the curve degree
+    doc.recompute()
+    assert c.OperationSuccess and c.Shape.Edges[0].Length > V(10, 10, 0).Length + 1e-3
+
+
+def test_connect_on_a_reference_curve_and_unapplied_options(doc):
+    ring = _feat(doc, "Ring", Part.makeCircle(10.0))
+    p1 = _feat(doc, "P1", Part.Vertex(V(10, 0, 0)))
+    p2 = _feat(doc, "P2", Part.Vertex(V(0, 10, 0)))
+    c = W.make_connect_object(doc)
+    c.SubType = "Courbe de référence"
+    c.RefCurve, c.ConnPoint1, c.ConnPoint2 = (ring, ["Edge1"]), (p1, ["Vertex1"]), (p2, ["Vertex1"])
+    doc.recompute()
+    assert c.OperationSuccess, [d.message_fr for d in load_diagnostics(c).items]
+    assert abs(c.Shape.Length - 10.0 * math.pi / 2.0) < 1e-6                       # the quarter of circle between the points
+    c.TrimSupports = True
+    doc.recompute()
+    assert c.OperationSuccess and "AS_OPTION_NOT_APPLIED" in _codes(c)
+    d = W.make_connect_object(doc, "D")
+    d.SubType = "Courbe de référence"
+    doc.recompute()
+    assert not d.OperationSuccess and "AS_INPUT_MISSING" in _codes(d)
 
 
 def test_connect_missing_curve(doc):
@@ -350,6 +425,48 @@ def test_corner_arc(doc):
     e = k.Shape.Edges[0]
     assert type(e.Curve).__name__ in ("Circle", "ArcOfCircle")
     assert abs(e.Curve.Radius - 5.0) < 1e-9
+
+
+def test_corner_trims_and_assembles_the_elements(doc):
+    a = _line(doc, "A", (0, 0, 0), (20, 0, 0))
+    b = _line(doc, "B", (0, 0, 0), (0, 20, 0))
+    k = W.make_corner_object(doc)
+    k.Line1, k.Line2, k.Radius = (a, ["Edge1"]), (b, ["Edge1"]), 5.0
+    k.Trim1 = k.Trim2 = True
+    inner = []
+    for solution in range(4):
+        k.Solution = solution
+        doc.recompute()
+        assert k.OperationSuccess, [d.message_fr for d in load_diagnostics(k).items]
+        if abs(k.Shape.Length - (30.0 + 5.0 * math.pi / 2.0)) < 1e-6:
+            inner.append(solution)
+    assert inner and k.Shape.ShapeType == "Wire" and len(k.Shape.Edges) == 3        # the corner in the angle : both lines cut to 15 mm
+    k.Trim1 = k.Trim2 = False
+    doc.recompute()
+    assert k.Shape.ShapeType == "Edge"
+    k.OnVertex = True
+    doc.recompute()
+    assert k.OperationSuccess and "AS_OPTION_NOT_APPLIED" in _codes(k)
+
+
+def test_corner_in_a_support_plane_or_along_a_direction(doc):
+    a = _line(doc, "A", (0, 0, 0), (20, 0, 0))
+    b = _line(doc, "B", (0, 0, 5), (0, 20, 5))                                      # not coplanar with A
+    k = W.make_corner_object(doc)
+    k.Line1, k.Line2, k.Radius = (a, ["Edge1"]), (b, ["Edge1"]), 5.0
+    doc.recompute()
+    assert not k.OperationSuccess and "AS_INPUT_INVALID" in _codes(k)               # skew lines without a plane
+    floor = _feat(doc, "Floor", Part.makePlane(40, 40, V(-10, -10, 0)))
+    k.Support = (floor, ["Face1"])
+    doc.recompute()                                                                 # « Coin sur support » : drawn in the support plane
+    assert k.OperationSuccess, [d.message_fr for d in load_diagnostics(k).items]
+    assert abs(k.Shape.BoundBox.ZMin) < 1e-9 and abs(k.Shape.BoundBox.ZMax) < 1e-9
+    z = _line(doc, "Z", (0, 0, 0), (0, 0, 10))
+    d = W.make_corner_object(doc, "D")
+    d.SubType = "Coin en 3D"
+    d.Line1, d.Line2, d.Radius, d.DirRef = (a, ["Edge1"]), (b, ["Edge1"]), 5.0, (z, ["Edge1"])
+    doc.recompute()                                                                 # « Coin en 3D » along the Z direction
+    assert d.OperationSuccess and abs(d.Shape.BoundBox.ZMax) < 1e-9
 
 
 def test_corner_parallel_lines(doc):

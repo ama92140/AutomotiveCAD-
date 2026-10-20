@@ -419,20 +419,50 @@ def _compute_point(spec, topdata):
 # Conic
 # ---------------------------------------------------------------------------
 
+def _support_plane(obj):
+    """Support plane (conic, corner), or None when no support is chosen."""
+    if _is_unset(getattr(obj, "Support", None)):
+        return None
+    return _plane_from_ref(obj.Support, "Support")
+
+
+def _flatten(vec, normal, origin=None):
+    """Point (``origin`` given) or direction projected on the plane of normal ``normal`` through ``origin``."""
+    vec = np.asarray(vec, float)
+    if origin is None:
+        return vec - float(np.dot(vec, normal)) * normal
+    return vec - float(np.dot(vec - origin, normal)) * normal
+
+
 def _read_conic(obj):
     p0, p2 = _v(obj.Point1), _v(obj.Point2)
     t0, t2 = _v(obj.Direction), _v(obj.Direction2)
-    if bool(obj.UsePassPoint):
-        arc, kind = K.conic_from_passing_point(p0, t0, p2, t2, _v(obj.Point3))
+    notes = []
+    if bool(obj.UseTangentPoint):                                   # the tangents meet at the chosen point
+        corner = _v(obj.TangentPoint)
+        t0, t2 = corner - p0, p2 - corner
+    through = _v(obj.Point3)
+    support = _support_plane(obj)
+    if support is not None:                                         # the conic is drawn in the support plane
+        normal, origin = np.asarray(support.normal, float), np.asarray(support.origin, float)
+        p0, p2, through = (_flatten(p, normal, origin) for p in (p0, p2, through))
+        t0, t2 = _flatten(t0, normal), _flatten(t2, normal)
+    for name in ("PassPoint2", "PassPoint3", "PassTangent1", "PassTangent2"):
+        if not _is_unset(getattr(obj, name, None)):
+            notes.append("Imposition « %s » : non appliquée (un seul point de passage est géré)." % name)
+    if bool(obj.UsePassPoint) or not bool(obj.UseParameter):
+        arc, kind = K.conic_from_passing_point(p0, t0, p2, t2, through)
     else:
         arc, kind = K.conic_from_tangents(p0, t0, p2, t2, float(obj.Parameter))
-    return {"arc": arc, "kind": kind}
+    return {"arc": arc, "kind": kind, "notes": notes}
 
 
 def _compute_conic(spec, topdata):
     shape = _to_bspline(spec["arc"]).toShape()
     topdata.diagnostics.info("AS_CONIC_KIND", location="Wireframe", message_fr="Conique : %s." % spec["kind"],
                              data={"kind": spec["kind"]})
+    for note in spec.get("notes", ()):
+        topdata.diagnostics.warning("AS_OPTION_NOT_APPLIED", location="Wireframe", message_fr=note)
     _journal(topdata, shape, "edge")
     return shape
 
@@ -534,18 +564,57 @@ def _end_condition(edge, at_end: bool, arriving: bool):
     return p, t, k
 
 
+CONNECT_TYPES = ["Normal", "Courbe de référence"]
+CONTINUITIES = ["Point", "Tangence", "Courbure"]
+_G_OF = {"Point": "G0", "Tangence": "G1", "Courbure": "G2"}
+
+
+def _end_of(edge, ref, default_end):
+    """True for the end of the curve, False for its start: the one nearest to the chosen point, else ``default_end``."""
+    if _is_unset(ref):
+        return bool(default_end)
+    p = reference_origin(ref)
+    a, b = _v(edge.valueAt(edge.FirstParameter)), _v(edge.valueAt(edge.LastParameter))
+    return bool(np.linalg.norm(p - b) < np.linalg.norm(p - a))
+
+
 def _read_connect(obj):
+    if str(obj.SubType) == "Courbe de référence":
+        _need(obj, ("RefCurve", "ConnPoint1", "ConnPoint2"), "Courbe de référence")
+        ref = _edge(obj, "RefCurve")
+        u = [min(max(ref.Curve.parameter(_fc(reference_origin(getattr(obj, n)))), ref.FirstParameter), ref.LastParameter)
+             for n in ("ConnPoint1", "ConnPoint2")]
+        if abs(u[1] - u[0]) <= 1e-12:
+            raise AsInputError("AS_INPUT_INVALID", "Courbe de référence : les deux points se projettent au même endroit.",
+                               location="Wireframe", data={"field": "ConnPoint2"})
+        return {"reference": Part.Edge(ref.Curve, min(u), max(u)), "reverse": u[0] > u[1], "notes": _connect_notes(obj)}
     _need(obj, ("Line1", "Line2"), "Raccord")
     e1, e2 = _edge(obj, "Line1"), _edge(obj, "Line2")
-    p0, t0, k0 = _end_condition(e1, bool(obj.End1), arriving=False)
-    p1, t1, k1 = _end_condition(e2, bool(obj.End2), arriving=True)
-    curve = K.connect_curve(p0, t0, p1, t1, continuity=str(obj.Continuity), tension0=float(obj.Tension1),
-                            tension1=float(obj.Tension2), curvature0=k0, curvature1=k1)
-    return {"curve": curve}
+    p0, t0, k0 = _end_condition(e1, _end_of(e1, obj.ConnPoint1, obj.End1), arriving=False)
+    p1, t1, k1 = _end_condition(e2, _end_of(e2, obj.ConnPoint2, obj.End2), arriving=True)
+    if bool(obj.ReverseDir1):
+        t0 = -t0
+    if bool(obj.ReverseDir2):
+        t1 = -t1
+    c1, c2 = str(obj.Continuity), str(obj.Continuity2)
+    order = {"Point": 0, "Tangence": 1, "Courbure": 2}
+    cont = _G_OF[max(c1, c2, key=lambda c: order[c])]               # one curve degree for both ends : the highest continuity
+    curve = K.connect_curve(p0, t0, p1, t1, continuity=cont, tension0=float(obj.Tension1), tension1=float(obj.Tension2),
+                            curvature0=k0 if c1 == "Courbure" else None, curvature1=k1 if c2 == "Courbure" else None)
+    return {"curve": curve, "notes": _connect_notes(obj)}
+
+
+def _connect_notes(obj):
+    return ["Découpe des appuis : non appliquée."] if bool(obj.TrimSupports) else []
 
 
 def _compute_connect(spec, topdata):
-    shape = _to_bspline(spec["curve"]).toShape()
+    if "reference" in spec:
+        shape = spec["reference"]
+    else:
+        shape = _to_bspline(spec["curve"]).toShape()
+    for note in spec.get("notes", ()):
+        topdata.diagnostics.warning("AS_OPTION_NOT_APPLIED", location="Wireframe", message_fr=note)
     _journal(topdata, shape, "edge")
     return shape
 
@@ -554,9 +623,38 @@ def _compute_connect(spec, topdata):
 # Corner (planar, straight edges)
 # ---------------------------------------------------------------------------
 
+CORNER_TYPES = ["Coin sur support", "Coin en 3D"]
+
+
+def _corner_plane(obj):
+    """(origin or None, normal) of the plane in which the corner is drawn: the support plane, or the plane normal to the chosen
+    direction (« Coin en 3D ») ; None when the elements' own plane is used."""
+    if str(obj.SubType) == "Coin sur support":
+        support = _support_plane(obj)
+        return None if support is None else (np.asarray(support.origin, float), np.asarray(support.normal, float))
+    if _is_unset(getattr(obj, "DirRef", None)):
+        return None
+    target, subs = _target_and_sub(obj.DirRef)
+    shape = target.Shape.getElement(subs[0]) if subs else target.Shape
+    if shape.Faces:
+        plane = _plane_from_ref(obj.DirRef, "DirRef")
+        return np.asarray(plane.origin, float), np.asarray(plane.normal, float)
+    d = _line_from_ref(obj.DirRef, "DirRef").direction
+    return None, np.asarray(d, float) / np.linalg.norm(d)
+
+
 def _read_corner(obj):
     _need(obj, ("Line1", "Line2"), "Coin")
     l1, l2 = _line_from_ref(obj.Line1, "Line1"), _line_from_ref(obj.Line2, "Line2")
+    plane = _corner_plane(obj)
+    if plane is not None:                                           # both elements are first projected in the corner plane
+        origin, normal = plane
+        origin = l1.origin if origin is None else origin
+        d1, d2 = _flatten(l1.direction, normal), _flatten(l2.direction, normal)
+        if min(np.linalg.norm(d1), np.linalg.norm(d2)) <= 1e-9:
+            raise AsInputError("AS_INPUT_INVALID", "Coin : un élément est perpendiculaire au plan du coin.", location="Wireframe")
+        l1 = C.Line(_flatten(l1.origin, normal, origin), d1 / np.linalg.norm(d1))
+        l2 = C.Line(_flatten(l2.origin, normal, origin), d2 / np.linalg.norm(d2))
     circ = _pick(C.circle_bitangent_lines_radius(l1, l2, float(obj.Radius)), int(obj.Solution), "le coin")
     t1, t2 = l1.project(circ.center), l2.project(circ.center)
     corner = C.line_line_intersection(l1, l2)
@@ -564,11 +662,26 @@ def _read_corner(obj):
         raise AsInputError("AS_INPUT_INVALID", "Coin : les droites sont parallèles.", location="Wireframe")
     toward = corner - circ.center
     mid = circ.center + circ.radius * toward / np.linalg.norm(toward) if np.linalg.norm(toward) > 1e-12 else t1
-    return {"t1": t1, "mid": mid, "t2": t2}
+    notes = ["Coin sur sommet : non appliqué."] if bool(obj.OnVertex) else []
+    pieces = []
+    for flag, name, tangent in ((bool(obj.Trim1), "Line1", t1), (bool(obj.Trim2), "Line2", t2)):
+        if flag:                                                    # keep the part of the element away from the corner
+            e = _edge(obj, name)
+            ends = [_v(e.valueAt(e.FirstParameter)), _v(e.valueAt(e.LastParameter))]
+            far = max(ends, key=lambda q: np.linalg.norm(q - corner))
+            if np.linalg.norm(far - tangent) > default_tolerance().resolution_length:
+                pieces.append((far, tangent))
+    return {"t1": t1, "mid": mid, "t2": t2, "pieces": pieces, "notes": notes}
 
 
 def _compute_corner(spec, topdata):
-    shape = Part.Arc(_fc(spec["t1"]), _fc(spec["mid"]), _fc(spec["t2"])).toShape()
+    arc = Part.Arc(_fc(spec["t1"]), _fc(spec["mid"]), _fc(spec["t2"])).toShape()
+    shape = arc
+    if spec["pieces"]:                                              # « Découpe et assemblage » : trimmed elements + corner arc
+        edges = [Part.LineSegment(_fc(a), _fc(b)).toShape() for a, b in spec["pieces"]] + [arc]
+        shape = Part.Wire(Part.__sortEdges__(edges))
+    for note in spec.get("notes", ()):
+        topdata.diagnostics.warning("AS_OPTION_NOT_APPLIED", location="Wireframe", message_fr=note)
     _journal(topdata, shape, "edge")
     return shape
 
@@ -762,10 +875,23 @@ def make_conic_object(doc, name="AdvancedConic"):
     _prop(obj, "App::PropertyVector", "Point3", "Point de passage")
     _prop(obj, "App::PropertyBool", "UsePassPoint", "Imposer le point de passage au lieu du paramètre")
     _prop(obj, "App::PropertyFloat", "Parameter", "Paramètre de conique ]0,1[ : 0.5 parabole, <0.5 ellipse, >0.5 hyperbole")
+    _prop(obj, "App::PropertyLinkSub", "Support", "Support (plan de la conique)")
+    _prop(obj, "App::PropertyBool", "UseTangentPoint", "Pt Tgt Intersection : les tangentes se coupent en un point")
+    _prop(obj, "App::PropertyVector", "TangentPoint", "Point d'intersection des tangentes")
+    _prop(obj, "App::PropertyBool", "UseParameter", "Paramètre : conique définie par son paramètre")
+    _prop(obj, "App::PropertyLinkSub", "PassPoint2", "Point 2 imposé")
+    _prop(obj, "App::PropertyLinkSub", "PassPoint3", "Point 3 imposé")
+    _prop(obj, "App::PropertyLinkSub", "PassTangent1", "Tangente 1 imposée")
+    _prop(obj, "App::PropertyLinkSub", "PassTangent2", "Tangente 2 imposée")
+    _prop(obj, "App::PropertyBool", "ParabolicDefault", "Résultat parabolique par défaut")
     obj.Point1, obj.Point2 = App.Vector(0, 0, 0), App.Vector(20, 0, 0)
     obj.Direction, obj.Direction2 = App.Vector(1, 1, 0), App.Vector(1, -1, 0)
     obj.Parameter = 0.5
     obj.UsePassPoint = False
+    obj.UseTangentPoint = False
+    obj.TangentPoint = App.Vector(10, 10, 0)
+    obj.UseParameter = True
+    obj.ParabolicDefault = True
     return _finish(obj, ConicProxy, doc)
 
 
@@ -812,13 +938,26 @@ def make_connect_object(doc, name="AdvancedConnect"):
     if doc is None:
         return None
     obj = doc.addObject("Part::FeaturePython", name)
-    _prop(obj, "App::PropertyLinkSub", "Line1", "Courbe 1")
-    _prop(obj, "App::PropertyLinkSub", "Line2", "Courbe 2")
+    _prop(obj, "App::PropertyEnumeration", "SubType", "Type du raccordement")
+    obj.SubType = CONNECT_TYPES
+    obj.SubType = CONNECT_TYPES[0]
+    _prop(obj, "App::PropertyLinkSub", "RefCurve", "Courbe de référence")
+    _prop(obj, "App::PropertyLinkSub", "ConnPoint1", "Première courbe : point de raccord")
+    _prop(obj, "App::PropertyLinkSub", "ConnPoint2", "Seconde courbe : point de raccord")
+    _prop(obj, "App::PropertyLinkSub", "Line1", "Première courbe")
+    _prop(obj, "App::PropertyLinkSub", "Line2", "Seconde courbe")
     _prop(obj, "App::PropertyBool", "End1", "Courbe 1 : extrémité de fin (sinon début)")
     _prop(obj, "App::PropertyBool", "End2", "Courbe 2 : extrémité de fin (sinon début)")
-    _prop(obj, "App::PropertyEnumeration", "Continuity", "Continuité")
-    obj.Continuity = ["G0", "G1", "G2"]
-    obj.Continuity = "G1"
+    _prop(obj, "App::PropertyBool", "ReverseDir1", "Première courbe : inverser la direction")
+    _prop(obj, "App::PropertyBool", "ReverseDir2", "Seconde courbe : inverser la direction")
+    _prop(obj, "App::PropertyBool", "TrimSupports", "Découpe des appuis")
+    _prop(obj, "App::PropertyEnumeration", "Continuity", "Continuité (première courbe)")
+    obj.Continuity = CONTINUITIES
+    obj.Continuity = "Tangence"
+    _prop(obj, "App::PropertyEnumeration", "Continuity2", "Continuité (seconde courbe)")
+    obj.Continuity2 = CONTINUITIES
+    obj.Continuity2 = "Tangence"
+    obj.ReverseDir1 = obj.ReverseDir2 = obj.TrimSupports = False
     _prop(obj, "App::PropertyFloat", "Tension1", "Tension côté courbe 1")
     _prop(obj, "App::PropertyFloat", "Tension2", "Tension côté courbe 2")
     obj.End1, obj.End2, obj.Tension1, obj.Tension2 = True, False, 1.0, 1.0
@@ -834,7 +973,16 @@ def make_corner_object(doc, name="AdvancedCorner"):
     _prop(obj, "App::PropertyLinkSub", "Line2", "Droite 2")
     _prop(obj, "App::PropertyFloat", "Radius", "Rayon (mm)")
     _prop(obj, "App::PropertyInteger", "Solution", "Indice de solution (0..3)")
+    _prop(obj, "App::PropertyEnumeration", "SubType", "Type de coin")
+    obj.SubType = CORNER_TYPES
+    obj.SubType = CORNER_TYPES[0]
+    _prop(obj, "App::PropertyBool", "OnVertex", "Coin sur sommet")
+    _prop(obj, "App::PropertyBool", "Trim1", "Découpe et assemblage de l'élément 1")
+    _prop(obj, "App::PropertyBool", "Trim2", "Découpe et assemblage de l'élément 2")
+    _prop(obj, "App::PropertyLinkSub", "Support", "Support (plan du coin)")
+    _prop(obj, "App::PropertyLinkSub", "DirRef", "Direction (droite ou plan) : coin en 3D")
     obj.Radius, obj.Solution = 5.0, 0
+    obj.OnVertex = obj.Trim1 = obj.Trim2 = False
     ensure_result_properties(obj)
     return _finish(obj, CornerProxy, doc)
 

@@ -424,7 +424,8 @@ _KIND_FACTORY = {"Point": ("WireframeCurves", "make_point_object"), "Plane": ("W
                  "Line": ("WireframeFeatures", "make_line_object"),
                  "Projection": ("WireframeOps", "make_projection_object"), "Combine": ("WireframeOps", "make_combine_object"),
                  "ReflectLine": ("ReflectLine", "make_reflect_line_object"),
-                 "Intersection": ("WireframeOps", "make_intersection_object"), "Parallel": ("WireframeOps", "make_parallel_object"),
+                 "Intersection": ("WireframeOps", "make_intersection_object"),
+                 "Corner": ("WireframeCurves", "make_corner_object"), "Connect": ("WireframeCurves", "make_connect_object"), "Parallel": ("WireframeOps", "make_parallel_object"),
                  "Offset3D": ("CurveOps", "make_offset3d_object"), "Circle": ("WireframeFeatures", "make_circle_object")}
 
 
@@ -751,6 +752,54 @@ def test_circle_next_solution_button_wraps_around(doc, gui):
     assert seen == [1, 2, 3]                                                                  # four solutions for two crossing lines
     panel.run_action("next_solution")                                                         # past the last solution
     assert obj.Solution == 0 and obj.OperationSuccess
+
+
+def test_corner_connect_and_conic_panels_follow_the_catia_dialogs(doc, gui):
+    shown = lambda panel: {n for n, (_l, ed) in panel._rows.items() if not ed.isHidden()}       # noqa: E731
+    obj, panel = _panel(doc, "AdvancedSurface_WfCorner")
+    assert panel.form.windowTitle() == "Définition du coin" and panel._rows["SubType"][0].text() == "Type de coin :"
+    assert list(obj.getEnumerationsOfProperty("SubType")) == ["Coin sur support", "Coin en 3D"]
+    base = ["OnVertex", "Line1", "Trim1", "Line2", "Trim2"]
+    rows = [f.name for f in panel.fields]
+    assert shown(panel) == {"SubType"} | set(base) | {"Support", "Radius"}
+    assert [n for n in rows if n in shown(panel) and n != "SubType"] == base + ["Support", "Radius"]
+    assert panel.editors["Support"].edit.placeholderText() == "Défaut (Plan)"
+    panel.editors["SubType"].write("Coin en 3D")
+    panel.editors["SubType"].changed.emit()
+    assert shown(panel) == {"SubType"} | set(base) | {"DirRef", "Radius"}
+    assert panel.editors["DirRef"].edit.placeholderText() == "Par défaut (Calculé)"
+    assert panel._rows["DirRef"][0].text() == "Direction :" and [b.text() for b in panel._action_buttons] == ["Solution suivante"]
+    obj2, p2 = _panel(doc, "AdvancedSurface_WfConnect")
+    assert p2.form.windowTitle() == "Définition d'une courbe de raccord"
+    assert p2._rows["SubType"][0].text() == "Type du raccordement :"
+    first = ["ConnPoint1", "Line1", "Continuity", "Tension1"]
+    second = ["ConnPoint2", "Line2", "Continuity2", "Tension2"]
+    assert shown(p2) == {"SubType"} | set(first) | set(second) | {"TrimSupports"}
+    assert set(p2._headers) == {"Première Courbe", "Seconde Courbe"}
+    assert p2.editors["Continuity"].isEnabled() and p2.editors["Tension2"].isEnabled()
+    assert set(p2._anchored) == {"reverse1", "reverse2"} and all(not b.isHidden() for b in p2._anchored.values())
+    assert [b.text() for b in p2._action_buttons] == []                                          # the buttons sit under their curve
+    p2.run_action("reverse1")
+    assert obj2.ReverseDir1 is True
+    p2.editors["SubType"].write("Courbe de référence")
+    p2.editors["SubType"].changed.emit()
+    assert "RefCurve" in shown(p2) and not p2.editors["Continuity"].isEnabled()                 # greyed for a reference curve
+    assert p2.editors["Line1"].edit.placeholderText() == "Défaut (Aucun)"
+    obj3, p3 = _panel(doc, "AdvancedSurface_WfConic")
+    assert p3.form.windowTitle() == "Définition de la conique"
+    assert "UsePassPoint" not in shown(p3) and {"Support", "Point1", "Point2", "UseParameter", "Parameter", "Point3"} <= shown(p3)
+    assert set(p3._headers) == {"Impositions aux extrémités", "Impositions aux points de passage"}
+    assert [f.name for f in p3.fields][:8] == ["Support", "Point1", "Point2", "Direction", "Direction2", "UseTangentPoint",
+                                               "TangentPoint", "UseParameter"]
+    assert p3.editors["Parameter"].isEnabled() and not p3.editors["Point3"].isEnabled()          # parameter mode by default
+    assert p3.editors["Direction"].isEnabled() and not p3.editors["TangentPoint"].isEnabled()
+    p3.editors["UseParameter"].write(False)
+    p3.editors["UseParameter"].changed.emit()
+    assert not p3.editors["Parameter"].isEnabled() and p3.editors["Point3"].isEnabled()
+    p3.editors["UseTangentPoint"].write(True)
+    p3.editors["UseTangentPoint"].changed.emit()
+    assert p3.editors["TangentPoint"].isEnabled() and not p3.editors["Direction"].isEnabled()
+    assert p3._rows["UseTangentPoint"][0].text() == "Pt Tgt Intersection"
 
 
 def test_features_without_modes_still_show_everything(doc, gui):
