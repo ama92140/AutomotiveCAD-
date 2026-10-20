@@ -559,6 +559,7 @@ def test_panel_rows_follow_the_catia_order_for_points(doc, gui):
 def test_view_style_makes_points_and_curves_visible():
     class _View:
         Visibility = False
+        DisplayMode = "Flat Lines"
         PointSize = 2.0
         PointColor = (0.0, 0.0, 0.0)
         LineWidth = 1.0
@@ -569,15 +570,33 @@ def test_view_style_makes_points_and_curves_visible():
 
     point = _Obj(Part.Vertex(V(0, 0, 0)))
     GP.apply_view_style(point)
-    assert point.ViewObject.Visibility is True and point.ViewObject.PointSize >= 8.0
+    # a lone vertex is only drawn in the Points display mode of the Part view (what the old construction point relied on)
+    assert point.ViewObject.Visibility is True and point.ViewObject.DisplayMode == "Points" and point.ViewObject.PointSize >= 8.0
     line = _Obj(Part.makeLine(V(0, 0, 0), V(1, 0, 0)))
     GP.apply_view_style(line)
-    assert line.ViewObject.Visibility is True and line.ViewObject.LineWidth >= 2.0
+    assert line.ViewObject.Visibility is True and line.ViewObject.LineWidth >= 2.0 and line.ViewObject.DisplayMode == "Flat Lines"
     face = _Obj(Part.makePlane(1, 1))
     GP.apply_view_style(face)
-    assert face.ViewObject.Visibility is True and face.ViewObject.PointSize == 2.0              # faces are left as they are
+    assert face.ViewObject.Visibility is True and face.ViewObject.PointSize == 2.0 and face.ViewObject.DisplayMode == "Flat Lines"
     headless = types.SimpleNamespace(ViewObject=None, Shape=Part.Vertex(V(0, 0, 0)))
     GP.apply_view_style(headless)                                                               # no GUI: nothing happens
+
+
+def test_recompute_never_changes_the_visibility_the_user_chose(doc):
+    from advanced_surface_services.common import style_result_view
+    from WireframeCurves import make_point_object
+
+    class _View:
+        Visibility = False
+        DisplayMode = "Flat Lines"
+        PointSize = 2.0
+        PointColor = (0.0, 0.0, 0.0)
+
+    p = make_point_object(doc)
+    view = _View()
+    holder = types.SimpleNamespace(Shape=p.Shape, ViewObject=view)
+    style_result_view(holder)
+    assert view.Visibility is False and view.DisplayMode == "Points"                              # style yes, visibility untouched
 
 
 def test_panel_recompute_applies_the_view_style(doc, gui):
@@ -590,3 +609,51 @@ def test_panel_recompute_applies_the_view_style(doc, gui):
     finally:
         GP.apply_view_style = orig
     assert calls == [obj.Name]
+
+
+def test_result_view_provider_picks_points_mode_for_vertices_only():
+    import ViewProviders as VP
+
+    class _VObj:
+        Proxy = None
+        DisplayMode = "Flat Lines"
+        PointSize = 2.0
+        PointColor = (0.0, 0.0, 0.0)
+        LineWidth = 1.0
+        LineColor = (0.0, 0.0, 0.0)
+
+    class _Obj:
+        def __init__(self, shape):
+            self.Shape, self.ViewObject = shape, _VObj()
+            self.ViewObject.Object = self
+
+    point = _Obj(Part.Vertex(V(0, 0, 0)))
+    assert VP.attach_result_view(point) is True and isinstance(point.ViewObject.Proxy, VP.ViewProviderResult)
+    assert point.ViewObject.PointSize == 8.0
+    assert point.ViewObject.Proxy.getDefaultDisplayMode() == "Points" and "Points" in point.ViewObject.Proxy.getDisplayModes(None)
+    assert VP.attach_result_view(point) is False                                   # already attached: left alone
+    point.Shape = Part.makeLine(V(0, 0, 0), V(1, 0, 0))                          # becomes a curve: the mode follows
+    point.ViewObject.Proxy.updateData(point, "Shape")
+    assert point.ViewObject.DisplayMode == "Flat Lines" and point.ViewObject.LineWidth == 2.0
+    face = _Obj(Part.makePlane(1, 1))
+    VP.attach_result_view(face)
+    face.ViewObject.Proxy.updateData(face, "Shape")
+    assert face.ViewObject.Proxy.getDefaultDisplayMode() == "Flat Lines" and face.ViewObject.LineWidth == 1.0   # faces untouched
+    assert VP.attach_result_view(types.SimpleNamespace(ViewObject=None)) is False                              # headless
+
+
+def test_each_property_is_set_even_if_one_is_refused():
+    from advanced_surface_services.common import style_result_view
+
+    class _View:
+        PointSize = 2.0
+        PointColor = (0.0, 0.0, 0.0)
+
+        def __setattr__(self, name, value):
+            if name == "DisplayMode":
+                raise ValueError("not part of the enumeration")                   # what the headless GUI does
+            object.__setattr__(self, name, value)
+
+    holder = types.SimpleNamespace(Shape=Part.Vertex(V(0, 0, 0)), ViewObject=_View())
+    style_result_view(holder)
+    assert holder.ViewObject.PointSize == 8.0 and holder.ViewObject.PointColor == (1.0, 0.8, 0.0)

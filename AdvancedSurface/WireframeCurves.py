@@ -476,6 +476,11 @@ class _Proxy:
 
     def __init__(self, obj):
         obj.Proxy = self
+        try:                                              # fournisseur de vue lisible (points/courbes) ; GUI seulement
+            from ViewProviders import attach_result_view
+            attach_result_view(obj)
+        except ImportError:
+            pass
 
     def execute(self, obj):
         execute_with_build(obj, self.label, self.expected, type(self).reader, type(self).computer)

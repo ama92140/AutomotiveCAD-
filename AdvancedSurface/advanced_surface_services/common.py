@@ -12,6 +12,34 @@ from advanced_surface_core.results import persist_result
 from advanced_surface_core.validation import finalize_result
 
 
+def style_result_view(obj: Any) -> None:
+    """Affichage lisible d'un résultat de courbe ou de point (sans effet hors interface graphique).
+
+    Dans la vue Part, un sommet isolé n'est dessiné qu'en mode d'affichage « Points » (comme le faisait l'ancien point de
+    construction) ; les points sont agrandis et colorés, les courbes épaissies. La visibilité n'est pas modifiée."""
+    view = getattr(obj, "ViewObject", None)
+    if view is None:
+        return
+    try:
+        shape = obj.Shape
+        if shape.isNull():
+            return
+        vertices_only = bool(shape.Vertexes) and not shape.Edges
+        curves_only = bool(shape.Edges) and not shape.Faces
+    except Exception:
+        return
+    settings = []
+    if vertices_only:
+        settings = [("DisplayMode", "Points"), ("PointSize", 8.0), ("PointColor", (1.0, 0.8, 0.0))]
+    elif curves_only:
+        settings = [("LineWidth", max(float(getattr(view, "LineWidth", 2.0) or 2.0), 2.0))]
+    for prop, value in settings:
+        try:                                           # une propriété refusée n'empêche pas les autres
+            setattr(view, prop, value)
+        except Exception:
+            pass
+
+
 def execute_and_validate(obj: Any, label: str, expected_types: tuple[str, ...], algorithm: Callable[[], Any], require_volume: bool = False):
     warnings: list[str] = []
     errors: list[str] = []
@@ -49,6 +77,7 @@ def execute_with_build(obj: Any, label: str, expected_types: tuple[str, ...],
     outcome = run_build(obj, read_inputs, compute, feature_uid=str(getattr(obj, "Name", label)))
     shape = outcome.shape if outcome.shape is not None else Part.Shape()
     obj.Shape = shape
+    style_result_view(obj)
     errors = [d.message_fr or d.code for d in outcome.diagnostics if d.severity is Severity.ERROR]
     warnings = [d.message_fr or d.code for d in outcome.diagnostics if d.severity is Severity.WARNING]
     for message in errors:

@@ -23,28 +23,22 @@ except ImportError:                               # pragma: no cover - dépend d
 from advanced_surface_core.persist import load_diagnostics
 from advanced_surface_core.transactions import abort_panel_transaction, commit_panel_transaction
 import PropertySchema as PS
+from advanced_surface_services.common import style_result_view
 
 _COLORS = {"error": "#b00020", "warning": "#856404", "info": "#2e6b2e"}
 
 
 def apply_view_style(obj):
-    """Rend le résultat visible et lisible dans la vue 3D : objet affiché, points gros et colorés (un sommet à l'origine,
-    à 2 px, se confond avec les axes), traits épaissis. Sans effet hors interface graphique."""
+    """À l'ouverture et à chaque aperçu : l'objet est affiché et son style de résultat appliqué (voir
+    ``style_result_view``). Sans effet hors interface graphique."""
     view = getattr(obj, "ViewObject", None)
     if view is None:
         return
     try:
         view.Visibility = True
-        shape = obj.Shape
-        if shape.isNull():
-            return
-        if shape.Vertexes and not shape.Edges:
-            view.PointSize = 8.0
-            view.PointColor = (1.0, 0.45, 0.0)
-        elif shape.Edges and not shape.Faces:
-            view.LineWidth = max(float(getattr(view, "LineWidth", 2.0)), 2.0)
     except Exception:
         pass
+    style_result_view(obj)
 
 
 def _gui():
