@@ -94,11 +94,12 @@ class AdvancedSurfaceWorkbench(Gui.Workbench):
                 register()
 
             # Disposition calquée sur CATIA GSD : une barre par famille, menus déroulants (voir FeatureCatalog.LAYOUT)
-            from FeatureCatalog import LAYOUT, layout_flat_commands, layout_toolbar_items
+            from FeatureCatalog import LAYOUT, MENU_LAYOUT, MENU_TITLE, layout_toolbar_items
 
             for title, items in LAYOUT:
                 self.appendToolbar("Advanced Surface - " + title, layout_toolbar_items(items))
-                self.appendMenu(["Advanced Surface", title], layout_flat_commands(items))
+            for title, commands in MENU_LAYOUT:                 # menu « Insertion » comme dans CATIA
+                self.appendMenu([MENU_TITLE, title], commands)
 
             try:
                 Gui.updateLocale()

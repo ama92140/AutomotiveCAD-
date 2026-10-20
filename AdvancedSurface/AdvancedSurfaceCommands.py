@@ -101,7 +101,7 @@ def _create_with_panel(doc, label, factory, panel_cls):
 
 class CmdAdvancedLoft(_BaseCommand):
     NAME = "AdvancedSurface_Loft"
-    MENU = "Advanced Loft"
+    MENU = "Surface multi-sections"
     TOOLTIP = "Create and edit an advanced loft"
 
     def Activated(self):
@@ -121,7 +121,7 @@ class CmdAdvancedLoft(_BaseCommand):
 
 class CmdAdvancedSweep(_BaseCommand):
     NAME = "AdvancedSurface_Sweep"
-    MENU = "Advanced Sweep"
+    MENU = "Balayage"
     TOOLTIP = "Create and edit an advanced sweep surface (spine + profiles)"
 
     def Activated(self):
@@ -141,7 +141,7 @@ class CmdAdvancedSweep(_BaseCommand):
 
 class CmdAdvancedFill(_BaseCommand):
     NAME = "AdvancedSurface_Fill"
-    MENU = "Advanced Fill"
+    MENU = "Remplissage"
     TOOLTIP = "Create a fill surface from a closed boundary of edges/wires"
 
     def Activated(self):
@@ -161,7 +161,7 @@ class CmdAdvancedFill(_BaseCommand):
 
 class CmdAdvancedThroughCurves(_BaseCommand):
     NAME = "AdvancedSurface_ThroughCurves"
-    MENU = "Through Curves"
+    MENU = "Surface par courbes"
     TOOLTIP = (
         "Create a B-Spline surface through section curves (GeomFill_NSections). "
         "NX Through Curves / CATIA Multi-sections Surface."
@@ -189,7 +189,7 @@ class CmdAdvancedThroughCurves(_BaseCommand):
 
 class CmdOffsetSurface(_BaseCommand):
     NAME = "AdvancedSurface_Offset"
-    MENU = "Parallèle d'une surface"
+    MENU = "Décalage"
     TOOLTIP = "Crée une surface parallèle (offset) à distance constante"
 
     def Activated(self):
@@ -242,7 +242,7 @@ class CmdBlendSurface(_BaseCommand):
 
 class CmdConstructionPoint(_BaseCommand):
     NAME = "AdvancedSurface_ConstructionPoint"
-    MENU = "Point de construction"
+    MENU = "Point (ancien panneau)"
     TOOLTIP = (
         "Point de construction CATIA-like :\n"
         "  • Coordonnées\n"
@@ -266,7 +266,7 @@ class CmdConstructionPoint(_BaseCommand):
 
 class CmdConstructionLine(_BaseCommand):
     NAME = "AdvancedSurface_ConstructionLine"
-    MENU = "Ligne de construction"
+    MENU = "Droite (ancien panneau)"
     TOOLTIP = (
         "Ligne de construction CATIA-like :\n"
         "  • Par 2 points\n"

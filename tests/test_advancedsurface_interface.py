@@ -391,13 +391,15 @@ def test_layout_places_every_command_exactly_once():
 
 def test_layout_structure_follows_catia():
     titles = [t for t, _ in FC.LAYOUT]
-    assert titles == ["Linéaires", "Surfaces", "Opérations", "Analyses", "Surfaces optimisées", "Formes développées"]
+    assert titles == ["Linéaires", "Surfaces", "Opérations", "Analyses", "Surfaces optimisées", "Formes développées",
+                      "Gabarits BiW"]
     groups = FC.layout_groups()
     ids = [g.command for g in groups]
     assert len(ids) == len(set(ids)) and not set(ids) & set(FC.command_names())
     assert all(len(g.commands) >= 2 for g in groups)                        # a drop-down with a single entry would be pointless
     labels = {g.label for g in groups}
-    assert {"Cercle-Conique", "Coin-Raccord", "Joindre-Ajuster", "Découpages", "Congés"} <= labels
+    assert {"Points", "Droite-Axe", "Projection-Combinaison", "Cercle-Conique", "Courbes", "Joindre-Ajuster",
+            "Découpages", "Congés", "Analyse"} <= labels                    # the flyouts of the CATIA help
     slots = sum(len(FC.layout_toolbar_items(items)) for _t, items in FC.LAYOUT)
     assert slots < 0.7 * (len(FC.CATALOG) + 8)                              # far fewer buttons than commands
 
@@ -788,3 +790,37 @@ def test_button_without_selection_arms_the_field(doc, gui):
     panel.deactivate()
     panel.editors["Line2"].pick_btn.click()                                                      # nothing selected in the view
     assert panel._active == "Line2"
+
+
+def test_toolbars_follow_the_catia_help_order():
+    """Ordre des barres de l'aide CATIA GSD (« Toolbars ») : Points, Droite-Axe, Plan, Projection-Combinaison, Parallèle,
+    Intersection, Cercle-Conique, Courbes ; Surfaces : Offset, Sweep, Fill, Multi-sections, Blend."""
+    toolbars = dict(FC.LAYOUT)
+    labels = [i.label if isinstance(i, FC.Group) else FC.BY_COMMAND[i].label for i in toolbars["Linéaires"]]
+    assert labels == ["Points", "Droite-Axe", "Plan", "Projection-Combinaison", "Courbe parallèle", "Intersection",
+                      "Cercle-Conique", "Courbes"]
+    surfaces = [i.label if isinstance(i, FC.Group) else i.split("_")[1] for i in toolbars["Surfaces"]]
+    assert surfaces == ["Offset", "Sweep", "Fill", "Multi-sections", "Blend"]
+    by = {g.label: g.commands for g in FC.layout_groups()}
+    assert by["Cercle-Conique"] == tuple("AdvancedSurface_" + n for n in ("WfCircle", "WfCorner", "WfConnect", "WfConic"))
+    assert [FC.BY_COMMAND[c].label for c in by["Analyse"]][:2] == ["Analyse de connexion", "Analyse de courbure"]
+    assert dict(FC.LAYOUT)["Gabarits BiW"] == ["AdvancedSurface_Junction", "AdvancedSurface_SeatDiabolo"]
+
+
+def test_insertion_menu_lists_every_command_once_in_catia_submenus():
+    legacy = ["AdvancedSurface_Loft", "AdvancedSurface_Sweep", "AdvancedSurface_Fill", "AdvancedSurface_ThroughCurves",
+              "AdvancedSurface_Offset", "AdvancedSurface_Blend", "AdvancedSurface_ConstructionPoint", "AdvancedSurface_ConstructionLine"]
+    listed = [c for _t, commands in FC.MENU_LAYOUT for c in commands]
+    assert sorted(listed) == sorted(legacy + FC.command_names())
+    assert FC.MENU_TITLE == "Insertion"
+    assert [t for t, _ in FC.MENU_LAYOUT] == ["Fil de fer", "Surfaces", "Opérations", "Analyse", "Surfaces optimisées",
+                                              "Formes développées", "Gabarits BiW"]
+
+
+def test_labels_use_the_french_names_of_the_catia_command_headers():
+    wanted = {"AdvancedSurface_WfPolyline": "Polydroite", "AdvancedSurface_WfBoundary": "Limite", "AdvancedSurface_Join": "Assemblage",
+              "AdvancedSurface_Split": "Coupe", "AdvancedSurface_Trim": "Découpage assemblé", "AdvancedSurface_Untrim": "Restaurer",
+              "AdvancedSurface_Extrapolate": "Extrapolation", "AdvancedSurface_Bump": "Bombage", "AdvancedSurface_SeatDiabolo": "Diabolo",
+              "AdvancedSurface_Unfold": "Dépliage", "AdvancedSurface_Develop": "Développé"}
+    for command, label in wanted.items():
+        assert FC.BY_COMMAND[command].label == label
