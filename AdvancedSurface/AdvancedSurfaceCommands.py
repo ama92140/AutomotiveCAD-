@@ -321,8 +321,7 @@ class _FeatureCommand(_BaseCommand):
                     return
                 track_temporary_object(session, obj)
                 panel = FeaturePanel(obj, self.entry, transaction=session, selection=selection)
-                if selection:
-                    panel.recompute()
+                panel.recompute()                      # affiche le résultat initial (et applique le style de la vue)
                 show_dialog(panel)
             except Exception:
                 abort_panel_transaction(session)

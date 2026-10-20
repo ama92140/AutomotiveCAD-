@@ -553,3 +553,40 @@ def test_panel_rows_follow_the_catia_order_for_points(doc, gui):
     rows = [f.name for f in panel.fields]
     assert rows[:4] == ["SubType", "Point1", "RefPoint", "RefAxes"]                              # X Y Z, then the Référence block
     assert rows.index("Line1") > rows.index("RefAxes") and rows.index("Point2") > rows.index("Line1")
+
+
+# ------------------------------------------------------------------------- affichage du résultat
+def test_view_style_makes_points_and_curves_visible():
+    class _View:
+        Visibility = False
+        PointSize = 2.0
+        PointColor = (0.0, 0.0, 0.0)
+        LineWidth = 1.0
+
+    class _Obj:
+        def __init__(self, shape):
+            self.Shape, self.ViewObject = shape, _View()
+
+    point = _Obj(Part.Vertex(V(0, 0, 0)))
+    GP.apply_view_style(point)
+    assert point.ViewObject.Visibility is True and point.ViewObject.PointSize >= 8.0
+    line = _Obj(Part.makeLine(V(0, 0, 0), V(1, 0, 0)))
+    GP.apply_view_style(line)
+    assert line.ViewObject.Visibility is True and line.ViewObject.LineWidth >= 2.0
+    face = _Obj(Part.makePlane(1, 1))
+    GP.apply_view_style(face)
+    assert face.ViewObject.Visibility is True and face.ViewObject.PointSize == 2.0              # faces are left as they are
+    headless = types.SimpleNamespace(ViewObject=None, Shape=Part.Vertex(V(0, 0, 0)))
+    GP.apply_view_style(headless)                                                               # no GUI: nothing happens
+
+
+def test_panel_recompute_applies_the_view_style(doc, gui):
+    obj, panel = _panel(doc, "AdvancedSurface_WfPoint")
+    calls = []
+    orig = GP.apply_view_style
+    GP.apply_view_style = lambda o: calls.append(o.Name)
+    try:
+        panel.recompute()
+    finally:
+        GP.apply_view_style = orig
+    assert calls == [obj.Name]
