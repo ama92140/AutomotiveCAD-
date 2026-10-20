@@ -49,11 +49,16 @@ class _FakeGui:
 
     def __init__(self, selection=()):
         self.closed = 0
-        self.Selection = types.SimpleNamespace(getSelectionEx=lambda: list(selection))
+        self.observers, self.cleared = [], 0
+        self.Selection = types.SimpleNamespace(getSelectionEx=lambda: list(selection), addObserver=self.observers.append,
+                                               removeObserver=self.observers.remove, clearSelection=self._clear)
         self.Control = types.SimpleNamespace(closeDialog=self._close)
 
     def _close(self):
         self.closed += 1
+
+    def _clear(self):
+        self.cleared += 1
 
     def SendMsgToActiveView(self, *_a):
         return None
@@ -675,3 +680,111 @@ def test_style_keeps_curve_end_points_small_and_default_line_is_long_enough(doc)
     assert holder.ViewObject.PointSize == 2.0 and holder.ViewObject.LineWidth == 2.0
     line = make_line_object(doc)
     assert line.OperationSuccess and line.Shape.Length >= 10.0 - 1e-9
+
+
+# ------------------------------------------------------------------------- sélection depuis la vue 3D
+def _click(panel, obj, sub="", pos=(0.0, 0.0, 0.0)):
+    panel.on_pick(obj.Document.Name, obj.Name, sub, pos)
+
+
+def test_first_required_field_is_armed_and_the_observer_registered(doc, gui):
+    obj, panel = _panel(doc, "AdvancedSurface_Split")
+    assert panel._active == "Line1" and len(gui.observers) == 1
+    assert "Cliquez dans la vue 3D" in panel.status.text()
+
+
+def test_clicks_fill_the_fields_in_turn_and_clear_the_view_selection(doc, gui):
+    a = _feat(doc, "A", Part.makeLine(V(0, 0, 0), V(10, 0, 0)))
+    b = _feat(doc, "B", Part.makeLine(V(4, -5, 0), V(4, 5, 0)))
+    obj, panel = _panel(doc, "AdvancedSurface_Split")
+    _click(panel, a, "Edge1")
+    assert panel.editors["Line1"].read() == (a, "Edge1") and panel._active == "Line2"           # moved on to the next field
+    _click(panel, b, "Edge1")
+    assert panel.editors["Line2"].read() == (b, "Edge1") and panel._active is None              # nothing left to fill
+    assert gui.cleared == 2 and obj.Line1[0] is a and obj.Line2[0] is b                          # applied to the feature at once
+
+
+def test_list_fields_stay_armed_and_a_second_click_removes_the_element(doc, gui):
+    a, b = (_feat(doc, n, Part.makeLine(V(0, 0, 0), V(1, 0, 0))) for n in "AB")
+    obj, panel = _panel(doc, "AdvancedSurface_Join")
+    _click(panel, a)
+    _click(panel, b, "Edge1")
+    assert panel.editors["Elements"].read() == [(a, ""), (b, "Edge1")] and panel._active == "Elements"
+    _click(panel, a)
+    assert panel.editors["Elements"].read() == [(b, "Edge1")]
+
+
+def test_wrong_element_type_is_refused_with_a_message(doc, gui):
+    box = _feat(doc, "Box", Part.makeBox(1, 1, 1))
+    obj, panel = _panel(doc, "AdvancedSurface_ReflectLine")
+    assert panel._active == "Face1"
+    _click(panel, box, "Edge3")
+    assert panel.editors["Face1"].read() is None and "cliquez sur une face" in panel.status.text()
+    _click(panel, box, "Face2")
+    assert panel.editors["Face1"].read() == (box, "Face2")
+
+
+def test_vector_field_picks_a_vertex_exactly_or_the_click_position(doc, gui):
+    line = _feat(doc, "L", Part.makeLine(V(0, 0, 0), V(0, 0, 8)))
+    obj, panel = _panel(doc, "AdvancedSurface_WfPoint")
+    assert panel._active is None                                                                 # coordinates: nothing armed by default
+    panel.editors["Point1"].pick_btn.click()
+    assert panel._active == "Point1"
+    _click(panel, line, "Vertex2", pos=(0.1, 0.1, 7.9))
+    assert panel.editors["Point1"].read() == (0.0, 0.0, 8.0) and panel._active is None           # exact vertex, then disarmed
+    panel.editors["Point1"].pick_btn.click()
+    _click(panel, line, "Edge1", pos=(0.0, 0.0, 3.5))
+    assert panel.editors["Point1"].read() == (0.0, 0.0, 3.5)
+    assert (obj.Shape.Point - V(0, 0, 3.5)).Length < 1e-12
+
+
+def test_optional_reference_fields_are_not_armed_by_themselves_but_can_be_clicked(doc, gui):
+    ref = _feat(doc, "Ref", Part.Vertex(V(5, 0, 0)))
+    obj, panel = _panel(doc, "AdvancedSurface_WfPoint")
+    panel.editors["RefPoint"].activated.emit()
+    assert panel._active == "RefPoint"
+    _click(panel, ref, "")
+    assert panel.editors["RefPoint"].read() == (ref, "")
+
+
+def test_second_click_on_the_field_disarms_it_and_hiding_it_disarms_too(doc, gui):
+    obj, panel = _panel(doc, "AdvancedSurface_WfPoint")
+    panel.editors["SubType"].write("Centre")
+    panel.editors["SubType"].changed.emit()
+    panel.activate_first_empty()
+    assert panel._active == "Line1"                                                              # the first required field of this type
+    panel.editors["Line1"].activated.emit()
+    assert panel._active is None
+    panel.editors["Line1"].activated.emit()
+    assert panel._active == "Line1"
+    panel.editors["SubType"].write("Entre deux points")
+    panel.editors["SubType"].changed.emit()
+    assert panel._active is None                                                                 # Line1 is no longer shown
+
+
+def test_own_object_and_unarmed_clicks_are_ignored(doc, gui):
+    a = _feat(doc, "A", Part.makeLine(V(0, 0, 0), V(1, 0, 0)))
+    obj, panel = _panel(doc, "AdvancedSurface_Split")
+    _click(panel, obj, "Edge1")                                                                  # the preview object itself
+    assert panel.editors["Line1"].read() is None
+    panel.deactivate()
+    _click(panel, a, "Edge1")
+    assert panel.editors["Line1"].read() is None
+
+
+def test_observer_is_removed_when_the_panel_closes(doc, gui):
+    obj, panel = _panel(doc, "AdvancedSurface_Split")
+    assert len(gui.observers) == 1
+    panel.reject()
+    assert gui.observers == []
+    a = _feat(doc, "A", Part.makeLine(V(0, 0, 0), V(10, 0, 0)))
+    obj2, p2 = _panel(doc, "AdvancedSurface_Join")
+    p2.editors["Elements"].write([(a, "")])
+    assert len(gui.observers) == 1 and p2.accept() is True and gui.observers == []
+
+
+def test_button_without_selection_arms_the_field(doc, gui):
+    obj, panel = _panel(doc, "AdvancedSurface_Split")
+    panel.deactivate()
+    panel.editors["Line2"].pick_btn.click()                                                      # nothing selected in the view
+    assert panel._active == "Line2"

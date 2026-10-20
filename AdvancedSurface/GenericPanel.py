@@ -54,6 +54,11 @@ class _Editor(QtWidgets.QWidget):
     """Éditeur d'un champ : ``read()`` lève ValueError si le contenu est invalide."""
 
     changed = QtCore.Signal()
+    activated = QtCore.Signal()               # l'utilisateur veut renseigner ce champ en cliquant dans la vue 3D
+
+    def set_active(self, active):
+        """Surlignage du champ en attente d'une sélection dans la vue (bleu, comme CATIA)."""
+        self.setStyleSheet("QLineEdit, QDoubleSpinBox {background:#cfe5ff; border:1px solid #2f6fd0;}" if active else "")
 
     def read(self):
         raise NotImplementedError
@@ -157,6 +162,11 @@ class _VectorEditor(_Editor):
             box.valueChanged.connect(lambda _v: self.changed.emit())
             lay.addWidget(box)
             self.boxes.append(box)
+        self.pick_btn = QtWidgets.QPushButton("⌖")
+        self.pick_btn.setFixedWidth(28)
+        self.pick_btn.setToolTip("Pointer dans la vue 3D (clic sur un sommet ou une surface)")
+        self.pick_btn.clicked.connect(self.activated.emit)
+        lay.addWidget(self.pick_btn)
 
     def read(self):
         return tuple(float(b.value()) for b in self.boxes)
@@ -210,6 +220,12 @@ class _LinkEditor(_Editor):
         lay.addWidget(self.clear_btn)
         self.pick_btn.clicked.connect(self._pick)
         self.clear_btn.clicked.connect(self._clear)
+        self.edit.installEventFilter(self)                       # un clic dans le champ l'arme pour la sélection dans la vue
+
+    def eventFilter(self, source, event):
+        if source is self.edit and event.type() == QtCore.QEvent.MouseButtonPress:
+            self.activated.emit()
+        return super().eventFilter(source, event)
 
     def _selection(self):
         out = []
@@ -221,8 +237,8 @@ class _LinkEditor(_Editor):
     def _pick(self):
         picked = PS.autofill([PS.FieldSpec("x", "linklist", "")], self._selection())
         entries = picked.get("x", [])
-        if not entries:
-            App.Console.PrintWarning("[AdvancedSurface] Aucune sélection.\n")
+        if not entries:                                          # rien de sélectionné : le champ attend un clic dans la vue
+            self.activated.emit()
             return
         self.write(self.items + entries if self.many else entries[0])
         self.changed.emit()
@@ -282,7 +298,7 @@ class _ObjectListEditor(_LinkEditor):
         picked = PS.autofill([PS.FieldSpec("x", "objlist", "")], self._selection())
         objs = picked.get("x", [])
         if not objs:
-            App.Console.PrintWarning("[AdvancedSurface] Aucune sélection.\n")
+            self.activated.emit()
             return
         self.write(self.items + [(o, "") for o in objs if all(o is not p for p, _ in self.items)])
         self.changed.emit()
@@ -293,6 +309,25 @@ class _ObjectListEditor(_LinkEditor):
     def write(self, value):
         self.items = [(o if not isinstance(o, tuple) else o[0], "") for o in (value or [])]
         self.edit.setText(", ".join(o.Label for o, _s in self.items))
+
+
+class _Observer:
+    """Observateur de sélection FreeCAD : transmet les clics de la vue 3D au panneau (voir ``FeaturePanel.on_pick``)."""
+
+    def __init__(self, panel):
+        self.panel = panel
+
+    def addSelection(self, doc, obj, sub, pos):
+        self.panel.on_pick(doc, obj, sub, pos)
+
+    def removeSelection(self, *_a):
+        pass
+
+    def setSelection(self, *_a):
+        pass
+
+    def clearSelection(self, *_a):
+        pass
 
 
 # ---------------------------------------------------------------------------
@@ -307,6 +342,8 @@ class FeaturePanel:
         self.fields = PS.row_order(entry.kind, PS.describe(obj))
         self.editors = {}
         self._rows = {}
+        self._active = None                      # champ en attente d'un clic dans la vue 3D
+        self._observer = None
         self.form = QtWidgets.QWidget()
         self.form.setWindowTitle(PS.dialog_title(entry.kind, entry.label))
         root = QtWidgets.QVBoxLayout(self.form)
@@ -340,14 +377,144 @@ class FeaturePanel:
         if selection:
             self.fill_from_selection(selection)
         self._refresh_visibility()
-        for editor in self.editors.values():
+        for name, editor in self.editors.items():
             editor.changed.connect(self._on_changed)
+            if hasattr(editor, "pick_btn"):
+                editor.activated.connect(lambda n=name: self.activate(n))
+        self.activate_first_empty()               # comme CATIA : le premier champ à renseigner attend déjà un clic dans la vue
 
     # -- état --------------------------------------------------------------------------------------------------
     def fill_from_selection(self, selection):
         visible = PS.visible_fields(self.entry.kind, self.obj, self.fields)          # jamais dans un champ masqué
         for name, value in PS.autofill(visible, selection).items():
             self.editors[name].write(value)
+
+    # -- sélection depuis la vue 3D ---------------------------------------------------------------------------
+    def _visible_names(self):
+        return [f.name for f in PS.visible_fields(self.entry.kind, self.obj, self.fields)]
+
+    def _is_empty(self, name):
+        value = self.editors[name].read()
+        return value is None or value == [] or value == ()
+
+    def _selection_fields(self):
+        visible = self._visible_names()
+        return [f.name for f in self.fields if f.kind in PS.SELECTION_KINDS and f.name in visible]
+
+    def activate(self, name):
+        """Arme le champ ``name`` : le prochain clic sur un élément de la vue 3D le renseigne."""
+        if name not in self.editors or name not in self._visible_names():
+            return
+        if self._active == name:                  # un second clic sur le champ le désarme
+            self.deactivate()
+            return
+        if self._active is not None:
+            self.editors[self._active].set_active(False)
+        self._active = name
+        self.editors[name].set_active(True)
+        self._register_observer()
+        self.show_status()
+
+    def deactivate(self):
+        if self._active is not None and self._active in self.editors:
+            self.editors[self._active].set_active(False)
+        self._active = None
+        self.show_status()
+
+    def activate_first_empty(self):
+        for name in self._selection_fields():
+            if self._is_empty(name) and name not in PS.DEFAULT_PLACEHOLDERS:     # les champs facultatifs ne s'arment pas seuls
+                self.activate(name)
+                return
+        if self._active is not None:
+            self.deactivate()
+
+    def _advance(self, after):
+        """Après une sélection : le champ vide suivant (les listes restent armées pour enchaîner les clics)."""
+        names = self._selection_fields()
+        start = names.index(after) + 1 if after in names else 0
+        for name in names[start:] + names[:start]:
+            if name != after and self._is_empty(name) and name not in PS.DEFAULT_PLACEHOLDERS:
+                self._active = None
+                self.activate(name)
+                return
+        self.deactivate()
+
+    def _register_observer(self):
+        if self._observer is not None:
+            return
+        try:
+            observer = _Observer(self)
+            _gui().Selection.addObserver(observer)
+            self._observer = observer
+        except Exception:                          # pas d'interface graphique (tests, console) : sélection par boutons seulement
+            self._observer = None
+
+    def _unregister_observer(self):
+        if self._observer is None:
+            return
+        try:
+            _gui().Selection.removeObserver(self._observer)
+        except Exception:
+            pass
+        self._observer = None
+
+    def on_pick(self, doc_name, obj_name, sub, pos):
+        """Clic dans la vue 3D sur ``obj_name``/``sub`` : renseigne le champ armé."""
+        if self._active is None:
+            return
+        doc = App.getDocument(doc_name) if doc_name in App.listDocuments() else None
+        target = doc.getObject(obj_name) if doc is not None else None
+        if target is None or target is self.obj:
+            return
+        name = self._active
+        spec = next(f for f in self.fields if f.name == name)
+        editor = self.editors[name]
+        sub = (sub or "").split(".")[-1] if sub else ""
+        if spec.kind == "vector":
+            point = None
+            try:
+                if sub.startswith("Vertex"):
+                    point = tuple(target.Shape.getElement(sub).Point)
+            except Exception:
+                point = None
+            point = point or tuple(pos)
+            editor.write(tuple(float(c) for c in point))
+            self._after_pick(name, advance=False)
+            return
+        expected = PS.expected_sub(name)
+        if sub and expected and not sub.startswith(expected):
+            self.show_status("%s : cliquez sur une %s (« %s » n'en est pas une)." % (spec.label, expected.lower(), sub))
+            return
+        if spec.kind == "link":
+            editor.write((target, sub))
+        elif spec.kind == "linklist":
+            items = list(editor.read())
+            same = [i for i, (o, s_) in enumerate(items) if o is target and s_ == sub]
+            if same:                              # recliquer sur un élément déjà choisi le retire
+                items.pop(same[0])
+            else:
+                items.append((target, sub))
+            editor.write(items)
+        else:                                      # objlist
+            objs = list(editor.read())
+            if any(o is target for o in objs):
+                objs = [o for o in objs if o is not target]
+            else:
+                objs.append(target)
+            editor.write(objs)
+        self._after_pick(name, advance=spec.kind == "link")
+
+    def _after_pick(self, name, advance):
+        try:                                       # la vue ne garde pas l'élément surligné : le prochain clic sera de nouveau détecté
+            _gui().Selection.clearSelection()
+        except Exception:
+            pass
+        self._on_changed()
+        if advance:
+            self._advance(name)
+        elif isinstance(self.editors[name], _VectorEditor):
+            self.deactivate()
 
     def _refresh_visibility(self):
         visible = {f.name for f in PS.visible_fields(self.entry.kind, self.obj, self.fields)}
@@ -356,6 +523,8 @@ class FeaturePanel:
             editor.setVisible(name in visible)
         if self._ref_header is not None:
             self._ref_header.setVisible(any(n in visible for n in PS.REFERENCE_FIELDS))
+        if self._active is not None and self._active not in visible:     # le champ armé vient d'être masqué
+            self.deactivate()
 
     def _on_changed(self):
         self._write_all()
@@ -396,6 +565,9 @@ class FeaturePanel:
         if not items and not extra:
             lines.append('<span style="color:%s">✔ Calcul réussi</span>' % _COLORS["info"] if getattr(self.obj, "OperationSuccess", False)
                          else "Statut : —")
+        if self._active is not None:
+            label = next((f.label for f in self.fields if f.name == self._active), self._active)
+            lines.insert(0, '<span style="color:#2f6fd0">▶ Cliquez dans la vue 3D : %s</span>' % label)
         self.status.setText("<br>".join(lines))
 
     # -- boutons -----------------------------------------------------------------------------------------------
@@ -409,6 +581,7 @@ class FeaturePanel:
             return False
         if not self.recompute():
             return False                                              # reste ouvert : les diagnostics expliquent
+        self._unregister_observer()
         commit_panel_transaction(self._transaction)
         _gui().Control.closeDialog()
         try:
@@ -418,6 +591,7 @@ class FeaturePanel:
         return True
 
     def reject(self):
+        self._unregister_observer()
         abort_panel_transaction(self._transaction)
         doc = self.obj.Document if hasattr(self.obj, "Document") else None
         try:

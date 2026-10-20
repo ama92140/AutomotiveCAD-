@@ -108,6 +108,16 @@ class FieldSpec:
 #: champs de sélection facultatifs : texte affiché tant que rien n'est choisi (comme « Défaut (Origine) » de CATIA)
 DEFAULT_PLACEHOLDERS = {"RefPoint": "Défaut (Origine)", "RefAxes": "Par défaut (Absolu)"}
 
+#: type d'élément attendu par les champs de sélection sans ambiguïté (les autres acceptent arête, face ou objet entier) :
+#: un clic sur un autre type d'élément est refusé avec un message (sélection depuis la vue 3D)
+EXPECTED_SUB = {"Face1": "Face", "Face2": "Face", "RefPlane": "Face", "RefSurface": "Face", "TargetSurface": "Face",
+                "Support1": "Face", "Support2": "Face", "RefPoint": "Vertex"}
+
+
+def expected_sub(name):
+    return EXPECTED_SUB.get(name, "")
+
+
 #: champs regroupés sous l'intitulé « Référence »
 REFERENCE_FIELDS = ("RefPoint", "RefAxes")
 
