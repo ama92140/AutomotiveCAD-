@@ -408,7 +408,7 @@ def test_reflect_line_sits_with_projection_and_untrim_with_join():
     by = {g.label: g.commands for g in FC.layout_groups()}
     assert "AdvancedSurface_ReflectLine" in by["Projection-Combinaison"]
     assert "AdvancedSurface_Untrim" in by["Joindre-Ajuster"]
-    assert by["Courbes"][0] == "AdvancedSurface_WfHelix"
+    assert by["Courbes"][:2] == ("AdvancedSurface_Spline", "AdvancedSurface_WfHelix")
 
 
 def test_extremum_is_in_the_points_dropdown():

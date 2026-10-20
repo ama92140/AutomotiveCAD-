@@ -81,6 +81,8 @@ KNOWN_CODES: dict[str, str] = {
     "AS_SEAT_BUILT": "Seat Diabolo construit (information).",
     "AS_NO_REFLECT_LINE": "Aucune ligne de reflet pour cet angle sur la face.",
     "AS_REFLECT_BUILT": "Ligne de reflet construite (information).",
+    "AS_SPLINE_BUILT": "Courbe par points construite (information).",
+    "AS_SPLINE_WF_IGNORED": "Type Wilson-Fowler : les contraintes par point sont ignorées.",
     "AS_HEALING_DONE": "Réparation effectuée (information).",
 }
 

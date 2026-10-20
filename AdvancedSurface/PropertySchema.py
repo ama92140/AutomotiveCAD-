@@ -111,7 +111,7 @@ DEFAULT_PLACEHOLDERS = {"RefPoint": "Défaut (Origine)", "RefAxes": "Par défaut
 #: type d'élément attendu par les champs de sélection sans ambiguïté (les autres acceptent arête, face ou objet entier) :
 #: un clic sur un autre type d'élément est refusé avec un message (sélection depuis la vue 3D)
 EXPECTED_SUB = {"Face1": "Face", "Face2": "Face", "RefPlane": "Face", "RefSurface": "Face", "TargetSurface": "Face",
-                "Support1": "Face", "Support2": "Face", "RefPoint": "Vertex"}
+                "Support1": "Face", "Support2": "Face", "RefPoint": "Vertex", "Points": "Vertex"}
 
 
 def expected_sub(name):
