@@ -89,6 +89,7 @@ KNOWN_CODES: dict[str, str] = {
     "AS_TRANSFORM_DONE": "Transformation effectuée (information).",
     "AS_LAW_BUILT": "Loi construite (information).",
     "AS_LAW_AMBIGUOUS": "La courbe de définition coupe plusieurs fois le plan normal à la droite.",
+    "AS_LINE_SUPPORT_IGNORED": "Le support n'est pas pris en compte pour ce type de droite.",
     "AS_REPEAT_BUILT": "Répétition construite (information).",
     "AS_REPEAT_TRUNCATED": "L'espacement dépasse la longueur disponible : instances tronquées.",
     "AS_ISO_BUILT": "Courbe isoparamétrique construite (information).",

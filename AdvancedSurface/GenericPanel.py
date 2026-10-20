@@ -356,7 +356,7 @@ class FeaturePanel:
         self._headers = {}                       # intitulé de section -> étiquette (« Référence », « Projection »)
         self._ref_header = None
         for spec in self.fields:
-            for title, names in PS.SECTIONS.items():
+            for title, names in PS.sections(entry.kind).items():
                 if spec.name in names and title not in self._headers:
                     self._headers[title] = QtWidgets.QLabel("<b>%s</b>" % title)
                     self._grid.addRow(self._headers[title])             # intitulé de section, comme CATIA
@@ -389,6 +389,7 @@ class FeaturePanel:
             editor.changed.connect(self._on_changed)
             if hasattr(editor, "pick_btn"):
                 editor.activated.connect(lambda n=name: self.activate(n))
+        self._last_sub = str(getattr(obj, "SubType", ""))
         self.activate_first_empty()               # comme CATIA : le premier champ à renseigner attend déjà un clic dans la vue
 
     # -- état --------------------------------------------------------------------------------------------------
@@ -569,8 +570,17 @@ class FeaturePanel:
         if self._active is not None and self._active not in visible:     # le champ armé vient d'être masqué
             self.deactivate()
 
+    def _sync_editors(self):
+        for spec in self.fields:
+            self.editors[spec.name].write(PS.get_value(self.obj, spec))
+
     def _on_changed(self):
         self._write_all()
+        sub = str(getattr(self.obj, "SubType", ""))
+        if sub != self._last_sub:                                  # new type : its own default values
+            self._last_sub = sub
+            if PS.after_subtype_change(self.entry.kind, self.obj):
+                self._sync_editors()
         self._refresh_visibility()
         if self.live.isChecked():
             self.recompute()

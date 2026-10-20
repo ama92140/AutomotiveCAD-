@@ -154,14 +154,21 @@ def test_line_zero_extent_is_rejected(doc):
 
 def test_line_angle_to_a_reference_edge(doc):
     ln = make_line_object(doc)
-    ln.SubType = "Angle"
+    ln.SubType = "Angle/Normale à une courbe"
     ln.Line1 = (_edge_obj(doc, "Ref", (0, 0, 0), (10, 0, 0)), ["Edge1"])
-    ln.Point1, ln.Angle = V(0, 5, 0), 90.0
+    ln.Angle = 90.0
     ln.Length1, ln.Length2 = 4.0, 0.0
     doc.recompute()
     assert ln.OperationSuccess
-    bb = ln.Shape.BoundBox
-    assert abs(bb.YMin - 5.0) < 1e-9 and abs(bb.YMax - 9.0) < 1e-9
+    bb = ln.Shape.BoundBox                                                  # from the start of the curve (default point)
+    assert abs(bb.YMin) < 1e-9 and abs(bb.YMax - 4.0) < 1e-9 and abs(bb.XMax) < 1e-9
+    pt = doc.addObject("Part::Feature", "Pt")
+    pt.Shape = Part.Vertex(V(6, 0, 0))
+    ln.RefPoint, ln.Angle = (pt, ["Vertex1"]), 45.0                          # through the chosen point of the curve
+    doc.recompute()
+    d = ln.Shape.tangentAt(ln.Shape.FirstParameter)
+    assert abs(ln.Shape.BoundBox.XMin - 6.0) < 1e-9 or abs(ln.Shape.BoundBox.XMax - 6.0) < 1e-9
+    assert abs(abs(d.x) - abs(d.y)) < 1e-9
 
 
 def test_line_bisector_solution_index(doc):
@@ -169,7 +176,7 @@ def test_line_bisector_solution_index(doc):
     ln.SubType = "Bissectrice"
     ln.Line1 = (_edge_obj(doc, "A", (0, 0, 0), (10, 0, 0)), ["Edge1"])
     ln.Line2 = (_edge_obj(doc, "B", (0, 0, 0), (0, 10, 0)), ["Edge1"])
-    ln.Solution = 0
+    ln.Solution, ln.Length1 = 0, 10.0
     doc.recompute()
     t0 = ln.Shape.tangentAt(ln.Shape.FirstParameter)
     assert abs(abs(t0.x) - abs(t0.y)) < 1e-9 and abs(t0.x * t0.y - 0.5) < 1e-9       # along (1,1)
@@ -183,12 +190,129 @@ def test_line_normal_to_plane(doc):
     base = doc.addObject("Part::Feature", "Base")
     base.Shape = Part.makePlane(10, 10)
     ln = make_line_object(doc)
-    ln.SubType = "Normale à un plan"
-    ln.RefPlane = (base, ["Face1"])
-    ln.Point1 = V(3, 4, 0)
+    ln.SubType = "Normale à une surface"
+    pt = doc.addObject("Part::Feature", "Pt")
+    pt.Shape = Part.Vertex(V(3, 4, 0))
+    ln.RefSurface, ln.RefPoint = (base, ["Face1"]), (pt, ["Vertex1"])
     ln.Length1 = 6.0
     doc.recompute()
     assert ln.OperationSuccess and abs(abs(ln.Shape.tangentAt(0).z) - 1.0) < 1e-9
+    assert abs(ln.Shape.BoundBox.XMin - 3.0) < 1e-9 and abs(ln.Shape.BoundBox.ZMax - 6.0) < 1e-9
+
+
+def test_line_normal_to_a_curved_surface_defaults_to_the_middle(doc):
+    cyl = doc.addObject("Part::Feature", "Cyl")
+    cyl.Shape = [f for f in Part.makeCylinder(5, 10).Faces if type(f.Surface).__name__ == "Cylinder"][0]
+    ln = make_line_object(doc)
+    ln.SubType, ln.RefSurface, ln.Length1 = "Normale à une surface", (cyl, ["Face1"]), 3.0
+    doc.recompute()
+    assert ln.OperationSuccess, [d.message_fr for d in load_diagnostics(ln).items]
+    d = ln.Shape.tangentAt(ln.Shape.FirstParameter)
+    assert abs(d.z) < 1e-9 and abs(ln.Shape.BoundBox.ZMin - 5.0) < 1e-6            # radial, at mid height
+
+
+def _line_obj(doc, sub="Point-Direction", **kw):
+    ln = make_line_object(doc)
+    ln.SubType = sub
+    for k, v in kw.items():
+        setattr(ln, k, v)
+    doc.recompute()
+    return ln
+
+
+def test_line_extension_types_symmetric_and_reverse(doc):
+    ln = _line_obj(doc, Point1=V(0, 0, 0), Direction=V(1, 0, 0), Length1=10.0, Length2=0.0)
+    assert abs(ln.Shape.BoundBox.XMin) < 1e-9 and abs(ln.Shape.BoundBox.XMax - 10.0) < 1e-9
+    ln.Symmetric = True
+    doc.recompute()
+    assert abs(ln.Shape.BoundBox.XMin + 10.0) < 1e-9 and abs(ln.Shape.BoundBox.XMax - 10.0) < 1e-9
+    ln.Symmetric, ln.Reverse, ln.Length2 = False, True, 2.0
+    doc.recompute()                                                         # walked the other way round: end on -X, start on +X
+    assert abs(ln.Shape.BoundBox.XMin + 10.0) < 1e-9 and abs(ln.Shape.BoundBox.XMax - 2.0) < 1e-9
+    ln.Reverse, ln.LengthType = False, "Infinie"
+    doc.recompute()
+    assert ln.Shape.Length > 1e4
+    ln.LengthType = "Point Fin Infini"
+    doc.recompute()
+    assert ln.Shape.BoundBox.XMax > 1e3 and abs(ln.Shape.BoundBox.XMin + 2.0) < 1e-9
+    ln.LengthType = "Point Début Infini"
+    doc.recompute()
+    assert ln.Shape.BoundBox.XMin < -1e3 and abs(ln.Shape.BoundBox.XMax - 10.0) < 1e-9
+
+
+def test_point_point_extends_before_and_after_the_points(doc):
+    ln = _line_obj(doc, "Point-Point", Point1=V(0, 0, 0), Point2=V(10, 0, 0), Length1=3.0, Length2=2.0)
+    assert abs(ln.Shape.BoundBox.XMin + 2.0) < 1e-9 and abs(ln.Shape.BoundBox.XMax - 13.0) < 1e-9
+
+
+def test_line_extends_until_a_point_a_surface_or_a_curve(doc):
+    wall = doc.addObject("Part::Feature", "Wall")
+    wall.Shape = Part.makePlane(20, 20, V(7, -5, -5), V(1, 0, 0))
+    pt = doc.addObject("Part::Feature", "Pt")
+    pt.Shape = Part.Vertex(V(-4, 0, 0))
+    cut = _edge_obj(doc, "Cut", (12, -3, 0), (12, 3, 0))
+    ln = _line_obj(doc, Point1=V(0, 0, 0), Direction=V(1, 0, 0), Length1=1.0, EndUntil=(wall, ["Face1"]), StartUntil=(pt, ["Vertex1"]))
+    assert ln.OperationSuccess, [d.message_fr for d in load_diagnostics(ln).items]
+    assert abs(ln.Shape.BoundBox.XMax - 7.0) < 1e-6 and abs(ln.Shape.BoundBox.XMin + 4.0) < 1e-6
+    ln.EndUntil = (cut, ["Edge1"])
+    doc.recompute()
+    assert ln.OperationSuccess and abs(ln.Shape.BoundBox.XMax - 12.0) < 1e-6
+    miss = _line_obj(doc, Point1=V(0, 0, 0), Direction=V(1, 0, 0), EndUntil=(wall, ["Face1"]))
+    miss.Direction = V(0, 1, 0)
+    doc.recompute()
+    assert not miss.OperationSuccess and "AS_INPUT_INVALID" in _codes(miss)
+
+
+def test_line_tangent_from_a_point_to_a_circle(doc):
+    circle = doc.addObject("Part::Feature", "C")
+    circle.Shape = Part.makeCircle(5.0)
+    pt = doc.addObject("Part::Feature", "P")
+    pt.Shape = Part.Vertex(V(13, 0, 0))
+    ln = _line_obj(doc, "Tangente", Line1=(circle, ["Edge1"]), Line2=(pt, ["Vertex1"]))
+    assert ln.OperationSuccess, [d.message_fr for d in load_diagnostics(ln).items]
+    a, b = ln.Shape.Vertexes[0].Point, ln.Shape.Vertexes[1].Point
+    start, end = (a, b) if abs(a.x - 13) < 1e-6 else (b, a)
+    assert abs(end.Length - 5.0) < 1e-6 and abs((end - start).dot(end)) < 1e-6          # tangent: perpendicular to the radius
+    first = end.y
+    ln.Solution = 1                                                                      # next solution: the other tangent
+    doc.recompute()
+    other = [v.Point for v in ln.Shape.Vertexes if abs(v.Point.x - 13) > 1e-6][0]
+    assert abs(other.y + first) < 1e-6
+    ln.Solution = 2                                                                      # wraps around
+    doc.recompute()
+    assert abs([v.Point for v in ln.Shape.Vertexes if abs(v.Point.x - 13) > 1e-6][0].y - first) < 1e-6
+
+
+def test_line_bitangent_to_two_circles(doc):
+    c1, c2 = doc.addObject("Part::Feature", "C1"), doc.addObject("Part::Feature", "C2")
+    c1.Shape, c2.Shape = Part.makeCircle(2.0), Part.makeCircle(2.0, V(10, 0, 0))
+    ln = _line_obj(doc, "Tangente", TangentMode="Bi-Tangente", Line1=(c1, ["Edge1"]), Line2=(c2, ["Edge1"]))
+    assert ln.OperationSuccess, [d.message_fr for d in load_diagnostics(ln).items]
+    assert ln.Shape.Length > 9.0                                                          # an outer (10) or an inner (9.17) tangent
+    seen = set()
+    for k in range(8):
+        ln.Solution = k
+        doc.recompute()
+        seen.add((round(ln.Shape.Vertexes[0].Point.x, 4), round(ln.Shape.Vertexes[0].Point.y, 4),
+                  round(ln.Shape.Vertexes[1].Point.x, 4), round(ln.Shape.Vertexes[1].Point.y, 4)))
+    assert len(seen) == 4                                                                 # 2 outer + 2 inner common tangents
+    far = doc.addObject("Part::Feature", "Far")
+    far.Shape = Part.makeCircle(1.0, V(0, 0, 5))                                          # not coplanar
+    bad = _line_obj(doc, "Tangente", TangentMode="Bi-Tangente", Line1=(c1, ["Edge1"]), Line2=(far, ["Edge1"]))
+    assert not bad.OperationSuccess and "AS_INPUT_INVALID" in _codes(bad)
+
+
+def test_line_bisector_through_a_chosen_point_and_support_warning(doc):
+    pt = doc.addObject("Part::Feature", "P")
+    pt.Shape = Part.Vertex(V(5, 0, 0))
+    ln = _line_obj(doc, "Bissectrice", Line1=(_edge_obj(doc, "A", (0, 0, 0), (10, 0, 0)), ["Edge1"]),
+                   Line2=(_edge_obj(doc, "B", (0, 0, 0), (0, 10, 0)), ["Edge1"]), BisectorPoint=(pt, ["Vertex1"]), Length1=4.0)
+    assert ln.OperationSuccess and abs(ln.Shape.BoundBox.XMin - 5.0) < 1e-9
+    floor = doc.addObject("Part::Feature", "F")
+    floor.Shape = Part.makePlane(10, 10)
+    ln.Support = (floor, ["Face1"])
+    doc.recompute()
+    assert ln.OperationSuccess and "AS_LINE_SUPPORT_IGNORED" in _codes(ln)
 
 
 # ------------------------------------------------------------------------ circles

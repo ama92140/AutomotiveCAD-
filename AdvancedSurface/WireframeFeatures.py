@@ -12,7 +12,7 @@ convertir en ``Part``.
 
 Sous-types
   Plane  : 3 points | Point et normale | Équation | 2 droites | Point et droite | Décalage | Angle | Moyen
-  Line   : Point-Point | Point-Direction | Angle | Bissectrice | Normale à un plan
+  Line   : Point-Point | Point-Direction | Angle/Normale à une courbe | Tangente | Normale à une surface | Bissectrice
   Circle : Centre-Rayon | Centre-Point | 3 points | 2 points-Rayon | Centre-Axe | Bitangent-Rayon | Tritangent
 
 Références (LinkSub) : droites = arête, plans = face plane (ou datum), Moyen = ``Points``.
@@ -35,7 +35,9 @@ G = "AdvancedSurface"
 
 PLANE_TYPES = ["3 points", "Point et normale", "Équation", "2 droites", "Point et droite",
                "Décalage", "Angle", "Moyen"]
-LINE_TYPES = ["Point-Point", "Point-Direction", "Angle", "Bissectrice", "Normale à un plan"]
+LINE_ANGLE = "Angle/Normale à une courbe"
+LINE_TYPES = ["Point-Point", "Point-Direction", LINE_ANGLE, "Tangente", "Normale à une surface", "Bissectrice"]
+LENGTH_TYPES = ["Longueur", "Point Début Infini", "Infinie", "Point Fin Infini"]
 CIRCLE_TYPES = ["Centre-Rayon", "Centre-Point", "3 points", "2 points-Rayon", "Centre-Axe",
                 "Bitangent-Rayon", "Tritangent"]
 
@@ -43,7 +45,8 @@ CIRCLE_TYPES = ["Centre-Rayon", "Centre-Point", "3 points", "2 points-Rayon", "C
 _REQUIRED_LINKS = {
     "Plane": {"2 droites": ("Line1", "Line2"), "Point et droite": ("Line1",),
               "Décalage": ("RefPlane",), "Angle": ("RefPlane", "Line1")},
-    "Line": {"Angle": ("Line1",), "Bissectrice": ("Line1", "Line2"), "Normale à un plan": ("RefPlane",)},
+    "Line": {"Angle/Normale à une courbe": ("Line1",), "Tangente": ("Line1", "Line2"), "Bissectrice": ("Line1", "Line2"),
+             "Normale à une surface": ("RefSurface",)},
     "Circle": {"Centre-Axe": ("Line1",), "Bitangent-Rayon": ("Line1", "Line2"),
                "Tritangent": ("Line1", "Line2", "Line3")},
 }
@@ -190,36 +193,165 @@ def _compute_plane(spec, topdata):
 # Line
 # ---------------------------------------------------------------------------
 
+_INFINITE = 1e4                                  # mm : length given to the "infinite" ends of a line (the view is fitted around it)
+
+
+def _point_of(ref, name):
+    """Position designated by a vertex sub-element or by an object reduced to one vertex."""
+    target = ref[0] if isinstance(ref, (tuple, list)) else ref
+    subs = [s for s in (ref[1] if isinstance(ref, (tuple, list)) and len(ref) > 1 and isinstance(ref[1], (list, tuple))
+                        else [ref[1]] if isinstance(ref, (tuple, list)) and len(ref) > 1 else []) if s]
+    try:
+        if subs and subs[0].startswith("Vertex"):
+            return _v(target.Shape.getElement(subs[0]).Point)
+        if len(target.Shape.Vertexes) == 1 and not target.Shape.Edges:
+            return _v(target.Shape.Vertexes[0].Point)
+    except Exception:
+        pass
+    raise AsInputError("AS_INPUT_INVALID", "%s : un point est attendu." % name, location="Wireframe", data={"field": name})
+
+
+def _line_param(line, point):
+    return float(np.dot(_v(point) - line.origin, line.direction)) if not isinstance(point, np.ndarray) \
+        else float(np.dot(point - line.origin, line.direction))
+
+
+def _until_param(line, ref, near, name):
+    """Abscissa on ``line`` of the element ``ref`` (point, curve or surface) the line must extend to."""
+    target = ref[0] if isinstance(ref, (tuple, list)) else ref
+    subs = [s for s in (ref[1] if isinstance(ref, (tuple, list)) and len(ref) > 1 and isinstance(ref[1], (list, tuple))
+                        else [ref[1]] if isinstance(ref, (tuple, list)) and len(ref) > 1 else []) if s]
+    fail = AsInputError("AS_INPUT_INVALID", "%s : la droite ne rencontre pas cet élément." % name, location="Wireframe",
+                        data={"field": name})
+    try:
+        shape = target.Shape.getElement(subs[0]) if subs else target.Shape
+        if shape.ShapeType == "Vertex" or (not shape.Edges and len(shape.Vertexes) == 1):
+            return _line_param(line, shape.Vertexes[0].Point)
+        fc_line = Part.Line()
+        fc_line.Location, fc_line.Direction = _fc(line.origin), _fc(line.direction)
+        if shape.ShapeType == "Face" or (not subs and shape.Faces):
+            face = shape if shape.ShapeType == "Face" else shape.Faces[0]
+            ts = [_line_param(line, np.array([h.X, h.Y, h.Z])) for g in fc_line.intersect(face.Surface) or [] for h in g]
+        else:
+            edge = shape if shape.ShapeType == "Edge" else shape.Edges[0]
+            seg = Part.LineSegment(_fc(line.point_at(-_INFINITE)), _fc(line.point_at(_INFINITE))).toShape()
+            dist, sols, _info = seg.distToShape(edge)
+            ts = [_line_param(line, _v(a)) for a, _b in sols[:1]]
+    except AsInputError:
+        raise
+    except Exception as exc:
+        raise AsInputError("AS_INPUT_INVALID", "%s : élément illisible (%s)." % (name, exc), location="Wireframe",
+                           data={"field": name}) from exc
+    if not ts:
+        raise fail
+    return min(ts, key=lambda t: abs(t - near))
+
+
+def _curve_normal(edge, tangent):
+    """Normal of the plane in which the angle is measured: the curve's plane, else the Z axis (X when the curve is vertical)."""
+    pts = [_v(edge.valueAt(u)) for u in np.linspace(edge.FirstParameter, edge.LastParameter, 17)]
+    try:
+        plane, rms = C.plane_mean(pts)
+        if rms <= default_tolerance().resolution_length * 10 and type(edge.Curve).__name__ not in ("Line", "LineSegment"):
+            return plane.normal
+    except AsInputError:
+        pass
+    axis = np.array([0.0, 0.0, 1.0]) if abs(tangent[2]) < 0.999 else np.array([1.0, 0.0, 0.0])
+    return axis
+
+
+def _on_curve_point(edge, ref):
+    """Parameter and position on ``edge`` of the chosen point (nearest point of the curve), else the start of the curve."""
+    if _is_unset(ref):
+        u = edge.FirstParameter
+    else:
+        u = min(max(edge.Curve.parameter(_fc(_point_of(ref, "RefPoint"))), edge.FirstParameter), edge.LastParameter)
+    return u, _v(edge.valueAt(u)), _v(edge.tangentAt(u))
+
+
+def _surface_point_normal(face, ref):
+    if _is_unset(ref):
+        u0, u1, v0, v1 = face.ParameterRange
+        u, v = 0.5 * (u0 + u1), 0.5 * (v0 + v1)
+    else:
+        u, v = face.Surface.parameter(_fc(_point_of(ref, "RefPoint")))
+    return _v(face.valueAt(u, v)), _v(face.normalAt(u, v))
+
+
 def _read_line(obj):
     sub = getattr(obj, "SubType", LINE_TYPES[0])
     _check_links("Line", sub, obj)
     p1, p2 = _v(obj.Point1), _v(obj.Point2)
+    base = 0.0                                              # length of the defining segment (Point-Point, Tangente)
+    notes = []
     if sub == "Point-Point":
         line = C.line_point_point(p1, p2)
-        t0, t1 = 0.0, float(np.linalg.norm(p2 - p1))
-        if not getattr(obj, "UseExtents", False):
-            return {"line": line, "t0": t0, "t1": t1}
+        base = float(np.linalg.norm(p2 - p1))
     elif sub == "Point-Direction":
         line = C.line_point_direction(p1, _v(obj.Direction))
-    elif sub == "Angle":
-        line = C.line_angle(_line_from_ref(obj.Line1, "Line1"), p1, float(obj.Angle))
+    elif sub == LINE_ANGLE:
+        edge = _element(obj.Line1, "Edge")
+        _u, point, tangent = _on_curve_point(edge, obj.RefPoint)
+        if not _is_unset(obj.Support):
+            normal = _plane_from_ref(obj.Support, "Support").normal
+        else:
+            normal = _curve_normal(edge, tangent)
+        line = C.line_angle(C.Line(point, tangent / np.linalg.norm(tangent)), point, float(obj.Angle), plane_normal=normal)
+    elif sub == "Tangente":
+        from LineTangents import bi_tangent_segments, mono_tangent_points
+        e1 = _element(obj.Line1, "Edge")
+        if str(obj.TangentMode) == "Mono-Tangente":
+            start = _point_of(obj.Line2, "Line2")
+            sols = [(start, c) for c in mono_tangent_points(e1, start)]
+        else:
+            sols = bi_tangent_segments(e1, _element(obj.Line2, "Edge"))
+        a, b = _pick_wrapped(sols, int(obj.Solution), "la droite tangente")
+        line = C.line_point_point(a, b)
+        base = float(np.linalg.norm(b - a))
     elif sub == "Bissectrice":
         line = C.line_bisecting(_line_from_ref(obj.Line1, "Line1"), _line_from_ref(obj.Line2, "Line2"),
-                                int(obj.Solution))
-    elif sub == "Normale à un plan":
-        line = C.line_normal_to_plane(_plane_from_ref(obj.RefPlane, "RefPlane"), p1)
+                                int(obj.Solution) % 2)
+        if not _is_unset(obj.BisectorPoint):                  # through the chosen point instead of the intersection
+            line = C.Line(_point_of(obj.BisectorPoint, "BisectorPoint"), line.direction)
+    elif sub == "Normale à une surface":
+        point, normal = _surface_point_normal(_element(obj.RefSurface, "Face"), obj.RefPoint)
+        line = C.Line(point, normal / np.linalg.norm(normal))
     else:
         raise AsInputError("AS_INPUT_INVALID", "Sous-type de droite inconnu : %s" % sub, location="Wireframe")
-    start, end = -float(obj.Length2), float(obj.Length1)
-    if end - start <= default_tolerance().resolution_length:
-        raise AsInputError("AS_INPUT_INVALID", "Longueur du segment nulle (Length1 + Length2).",
+    if sub in ("Point-Direction", "Bissectrice") and not _is_unset(obj.Support):
+        notes.append("Le support n'est pas pris en compte pour ce type de droite.")
+    if bool(obj.Reverse):                                    # same segment, walked the other way round
+        line = C.Line(line.point_at(base), -line.direction)
+    start, end = float(obj.Length2), float(obj.Length1)
+    if bool(obj.Symmetric):
+        start = end
+    t0, t1 = -start, base + end
+    if not _is_unset(obj.StartUntil):
+        t0 = _until_param(line, obj.StartUntil, t0, "StartUntil")
+    if not _is_unset(obj.EndUntil):
+        t1 = _until_param(line, obj.EndUntil, t1, "EndUntil")
+    length_type = str(obj.LengthType)
+    if length_type in ("Infinie", "Point Début Infini"):
+        t0 = -_INFINITE
+    if length_type in ("Infinie", "Point Fin Infini"):
+        t1 = base + _INFINITE
+    if t1 - t0 <= default_tolerance().resolution_length:
+        raise AsInputError("AS_INPUT_INVALID", "Longueur du segment nulle (Début + Fin).",
                            location="Wireframe", data={"field": "Length1"})
-    return {"line": line, "t0": start, "t1": end}
+    return {"line": line, "t0": t0, "t1": t1, "notes": notes}
+
+
+def _pick_wrapped(solutions, index, what):
+    if not solutions:
+        raise AsInputError("AS_INPUT_INVALID", "Aucune solution pour %s." % what, location="Wireframe")
+    return solutions[index % len(solutions)]                 # « Solution suivante » cycles through the solutions
 
 
 def _compute_line(spec, topdata):
     ln = spec["line"]
     shape = Part.LineSegment(_fc(ln.point_at(spec["t0"])), _fc(ln.point_at(spec["t1"]))).toShape()
+    for note in spec.get("notes", ()):
+        topdata.diagnostics.warning("AS_LINE_SUPPORT_IGNORED", location="Wireframe", message_fr=note)
     _journal(topdata, shape, "edge")
     return shape
 
@@ -371,14 +503,29 @@ def make_line_object(doc, name="AdvancedLine"):
     obj = doc.addObject("Part::FeaturePython", name)
     _common(obj, LINE_TYPES)
     _prop(obj, "App::PropertyVector", "Direction", "Direction")
-    _prop(obj, "App::PropertyFloat", "Length1", "Longueur côté + (mm)")
-    _prop(obj, "App::PropertyFloat", "Length2", "Longueur côté - (mm)")
-    _prop(obj, "App::PropertyBool", "UseExtents", "Point-Point : utiliser Length1/Length2 au lieu des deux points")
+    _prop(obj, "App::PropertyFloat", "Length1", "Fin : extension après le point d'arrivée (mm)")
+    _prop(obj, "App::PropertyFloat", "Length2", "Début : extension avant le point de départ (mm)")
+    _prop(obj, "App::PropertyLinkSub", "StartUntil", "Début : jusqu'à (point, courbe ou surface)")
+    _prop(obj, "App::PropertyLinkSub", "EndUntil", "Fin : jusqu'à (point, courbe ou surface)")
+    _prop(obj, "App::PropertyEnumeration", "LengthType", "Type de longueur")
+    obj.LengthType = LENGTH_TYPES
+    obj.LengthType = LENGTH_TYPES[0]
+    _prop(obj, "App::PropertyBool", "Symmetric", "Extension symétrique")
+    _prop(obj, "App::PropertyBool", "Reverse", "Inverser la direction")
+    _prop(obj, "App::PropertyLinkSub", "Support", "Support")
+    _prop(obj, "App::PropertyBool", "OnSupport", "Géométrie sur support")
+    _prop(obj, "App::PropertyLinkSub", "RefPoint", "Point de référence")
+    _prop(obj, "App::PropertyLinkSub", "BisectorPoint", "Bissectrice : point de passage (défaut : intersection)")
+    _prop(obj, "App::PropertyLinkSub", "RefSurface", "Surface")
+    _prop(obj, "App::PropertyEnumeration", "TangentMode", "Options de tangence")
+    obj.TangentMode = ["Mono-Tangente", "Bi-Tangente"]
+    obj.TangentMode = "Mono-Tangente"
     obj.Direction = App.Vector(1, 0, 0)
     obj.Point2 = App.Vector(10, 0, 0)                      # 10 mm : une droite de 1 mm se réduit à ses extrémités à l'écran
-    obj.Length1 = 10.0
+    obj.Length1 = 0.0                                      # Point-Point : la droite va d'un point à l'autre, sans extension
     obj.Length2 = 0.0
-    obj.UseExtents = False
+    obj.Angle = 45.0
+    obj.Symmetric = obj.Reverse = obj.OnSupport = False
     ensure_result_properties(obj)
     LineProxy(obj)
     doc.recompute()

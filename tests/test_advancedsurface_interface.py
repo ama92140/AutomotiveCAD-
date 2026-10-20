@@ -505,6 +505,56 @@ def test_plane_line_circle_panels_follow_their_type(doc, gui):
     assert "Direction" not in {n for n, (_l, ed) in p3._rows.items() if not ed.isHidden()}
 
 
+def test_line_panel_follows_the_catia_dialog_for_each_type(doc, gui):
+    obj, panel = _panel(doc, "AdvancedSurface_WfLine")
+    length = ["Length2", "StartUntil", "Length1", "EndUntil", "LengthType", "Symmetric"]
+    expected = {
+        "Point-Point": ["Point1", "Point2", "Support"] + length,
+        "Point-Direction": ["Point1", "Direction", "Support"] + length,
+        "Angle/Normale à une courbe": ["Line1", "Support", "RefPoint", "Angle"] + length + ["OnSupport"],
+        "Tangente": ["Line1", "Line2", "Support", "TangentMode"] + length,
+        "Normale à une surface": ["RefSurface", "RefPoint"] + length,
+        "Bissectrice": ["Line1", "Line2", "BisectorPoint", "Support"] + length,
+    }
+    rows = [f.name for f in panel.fields]
+    assert [c for c in obj.getEnumerationsOfProperty("SubType")] == list(expected)          # the six CATIA types, in order
+    for sub, names in expected.items():
+        panel.editors["SubType"].write(sub)
+        panel.editors["SubType"].changed.emit()
+        shown = {n for n, (_l, ed) in panel._rows.items() if not ed.isHidden()}
+        assert shown == {"SubType"} | set(names), sub
+        assert [n for n in rows if n in shown and n != "SubType"] == names, sub
+    assert panel._rows["Length2"][0].text() == "Début :" and panel._rows["Length1"][0].text() == "Fin :"
+    assert panel.editors["BisectorPoint"].edit.placeholderText() == "Défaut (Intersection)"
+    assert panel._ref_header is None or panel._ref_header.isHidden() or "RefPoint" not in shown
+
+
+def test_line_panel_buttons_and_type_defaults(doc, gui):
+    obj, panel = _panel(doc, "AdvancedSurface_WfLine")
+    assert panel.editors["Length1"].read() == 0.0                                           # Point-Point : no extension
+    panel.editors["SubType"].write("Point-Direction")
+    panel.editors["SubType"].changed.emit()
+    assert panel.editors["Length1"].read() == 20.0 and obj.Length1 == 20.0                  # CATIA default for the other types
+    assert [b.text() for b in panel._action_buttons] == ["Inverser la Direction"]
+    panel.run_action("reverse")
+    assert obj.Reverse is True
+    panel.run_action("reverse")
+    assert obj.Reverse is False
+    panel.editors["SubType"].write("Angle/Normale à une courbe")
+    panel.editors["SubType"].changed.emit()
+    assert [b.text() for b in panel._action_buttons] == ["Normale à la Courbe", "Inverser la Direction"]
+    panel.run_action("normal_to_curve")
+    assert obj.Angle == 90.0 and panel.editors["Angle"].read() == 90.0
+    panel.editors["SubType"].write("Tangente")
+    panel.editors["SubType"].changed.emit()
+    assert [b.text() for b in panel._action_buttons] == ["Inverser la Direction", "Solution suivante"]
+    panel.run_action("next_solution")
+    assert obj.Solution == 1
+    panel.editors["SubType"].write("Point-Point")
+    panel.editors["SubType"].changed.emit()
+    assert panel.editors["Length1"].read() == 0.0 and panel._action_buttons == []
+
+
 def test_features_without_modes_still_show_everything(doc, gui):
     obj, panel = _panel(doc, "AdvancedSurface_Join")
     assert all(not ed.isHidden() for _l, ed in panel._rows.values())

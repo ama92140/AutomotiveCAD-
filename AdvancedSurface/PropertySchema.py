@@ -68,11 +68,12 @@ SUBTYPE_FIELDS = {
         "Moyen": ("Points",),
     },
     "Line": {
-        "Point-Point": ("Point1", "Point2", "UseExtents"),
-        "Point-Direction": ("Point1", "Direction"),
-        "Angle": ("Line1", "Point1", "Angle"),
-        "Bissectrice": ("Line1", "Line2", "Solution"),
-        "Normale à un plan": ("RefPlane", "Point1"),
+        "Point-Point": ("Point1", "Point2", "Support"),
+        "Point-Direction": ("Point1", "Direction", "Support"),
+        "Angle/Normale à une courbe": ("Line1", "Support", "RefPoint", "Angle", "OnSupport"),
+        "Tangente": ("Line1", "Line2", "Support", "TangentMode"),
+        "Normale à une surface": ("RefSurface", "RefPoint"),
+        "Bissectrice": ("Line1", "Line2", "BisectorPoint", "Support"),
     },
     "Circle": {
         "Centre-Rayon": ("Center", "Normal", "Radius"),
@@ -88,6 +89,8 @@ SUBTYPE_FIELDS = {
 #: ordre des lignes du panneau quand il diffère de l'ordre de première apparition dans ``SUBTYPE_FIELDS`` (le type d'abord ;
 #: les sections « Référence » et « Projection » en dernier, comme dans la boîte de CATIA)
 FIELD_ORDER = {
+    "Line": ("Point1", "Point2", "Direction", "Line1", "RefSurface", "Line2", "BisectorPoint", "Support", "RefPoint", "Angle",
+             "TangentMode", "Length2", "StartUntil", "Length1", "EndUntil", "LengthType", "Symmetric", "OnSupport"),
     "Point": ("Point1", "Point2", "Line1", "RefPlane", "RefSurface", "CurveMode", "Direction", "PlaneH", "PlaneV", "Distance",
               "Ratio", "Euclidean", "Support", "Solution", "RefPoint", "RefAxes", "FromEnd", "ProjSurface"),
 }
@@ -116,27 +119,61 @@ LABELS = {
     ("Point", "Support"): {"Entre deux points": "Support :"},
     ("Point", "Euclidean"): {"Sur courbe": "Euclidien (sinon géodésique)"},
     ("Point", "FromEnd"): {"Sur courbe": "Inverser la direction", "Entre deux points": "Inverser la direction"},
+    ("Line", "Point1"): {"Point-Point": "Point 1 :", "Point-Direction": "Point :"},
+    ("Line", "Point2"): {"Point-Point": "Point 2 :"},
+    ("Line", "Direction"): {"Point-Direction": "Direction :"},
+    ("Line", "Line1"): {"Angle/Normale à une courbe": "Courbe :", "Tangente": "Courbe :", "Bissectrice": "Droite 1 :"},
+    ("Line", "Line2"): {"Tangente": "Élément 2 :", "Bissectrice": "Droite 2 :"},
+    ("Line", "RefSurface"): {"Normale à une surface": "Surface :"},
+    ("Line", "RefPoint"): {"Angle/Normale à une courbe": "Point :", "Normale à une surface": "Point :"},
+    ("Line", "BisectorPoint"): {"Bissectrice": "Point :"},
+    ("Line", "Support"): {"Point-Point": "Support :", "Point-Direction": "Support :", "Angle/Normale à une courbe": "Support :",
+                          "Tangente": "Support :", "Bissectrice": "Support :"},
+    ("Line", "Angle"): {"Angle/Normale à une courbe": "Angle :"},
+    ("Line", "TangentMode"): {"Tangente": "Type :"},
+    ("Line", "Length2"): {s: "Début :" for s in ("Point-Point", "Point-Direction", "Angle/Normale à une courbe", "Tangente",
+                                                  "Normale à une surface", "Bissectrice")},
+    ("Line", "Length1"): {s: "Fin :" for s in ("Point-Point", "Point-Direction", "Angle/Normale à une courbe", "Tangente",
+                                                "Normale à une surface", "Bissectrice")},
+    ("Line", "StartUntil"): {s: "Jusqu'à :" for s in ("Point-Point", "Point-Direction", "Angle/Normale à une courbe", "Tangente",
+                                                       "Normale à une surface", "Bissectrice")},
+    ("Line", "EndUntil"): {s: "Jusqu'à :" for s in ("Point-Point", "Point-Direction", "Angle/Normale à une courbe", "Tangente",
+                                                     "Normale à une surface", "Bissectrice")},
+    ("Line", "LengthType"): {s: "Type de longueur :" for s in ("Point-Point", "Point-Direction", "Angle/Normale à une courbe",
+                                                                "Tangente", "Normale à une surface", "Bissectrice")},
 }
 
 #: texte affiché dans un champ de sélection facultatif vide, selon le sous-type (« Défaut (Extrémité) » pour une courbe…)
 PLACEHOLDERS_BY_SUBTYPE = {
     ("Point", "RefPoint"): {"Coordonnées": "Défaut (Origine)", "Sur courbe": "Défaut (Extrémité)", "Sur plan": "Défaut (Origine)",
                             "Sur surface": "Défaut (Milieu)"},
+    ("Line", "RefPoint"): {"Angle/Normale à une courbe": "Défaut (Début)", "Normale à une surface": "Défaut (Milieu)"},
+    ("Line", "Support"): {"Angle/Normale à une courbe": "Défaut (Plan)"},
 }
 
 #: boutons d'action par sous-type : (feature, sous-type) -> ((nom de l'action, libellé), …) ; voir ``apply_action``
 ACTIONS = {
     ("Point", "Sur courbe"): (("nearest_end", "Extrémité la plus proche"), ("midpoint", "Point milieu")),
     ("Point", "Entre deux points"): (("midpoint", "Point milieu"),),
+    ("Line", "Point-Direction"): (("reverse", "Inverser la Direction"),),
+    ("Line", "Angle/Normale à une courbe"): (("normal_to_curve", "Normale à la Courbe"), ("reverse", "Inverser la Direction")),
+    ("Line", "Tangente"): (("reverse", "Inverser la Direction"), ("next_solution", "Solution suivante")),
+    ("Line", "Normale à une surface"): (("reverse", "Inverser la Direction"),),
+    ("Line", "Bissectrice"): (("reverse", "Inverser la Direction"), ("next_solution", "Solution suivante")),
 }
 
 #: sections du panneau : intitulé -> champs (l'intitulé s'affiche au-dessus du premier champ de la section)
 SECTIONS = {"Référence": ("RefPoint", "RefAxes"), "Projection": ("ProjSurface",)}
 
+
+def sections(entry_kind):
+    """Sections du panneau de la feature (seul le Point en a : les autres champs « Point » ne sont pas des références)."""
+    return SECTIONS if entry_kind == "Point" else {}
+
 #: champs communs à tous les sous-types d'une feature
 COMMON = {
     "Plane": ("Size",),
-    "Line": ("Length1", "Length2"),
+    "Line": ("Length2", "StartUntil", "Length1", "EndUntil", "LengthType", "Symmetric"),
     "Circle": ("StartAngle", "EndAngle"),
 }
 
@@ -155,13 +192,14 @@ class FieldSpec:
 
 #: champs de sélection facultatifs : texte affiché tant que rien n'est choisi (comme « Défaut (Origine) » de CATIA)
 DEFAULT_PLACEHOLDERS = {"RefPoint": "Défaut (Origine)", "RefAxes": "Par défaut (Absolu)", "ProjSurface": "Défaut (Aucun)",
-                        "Support": "Défaut (Aucun)"}
+                        "Support": "Défaut (Aucun)", "BisectorPoint": "Défaut (Intersection)", "StartUntil": "Aucune sélection",
+                        "EndUntil": "Aucune sélection"}
 
 #: type d'élément attendu par les champs de sélection sans ambiguïté (les autres acceptent arête, face ou objet entier) :
 #: un clic sur un autre type d'élément est refusé avec un message (sélection depuis la vue 3D)
 EXPECTED_SUB = {"Face1": "Face", "Face2": "Face", "RefPlane": "Face", "RefSurface": "Face", "TargetSurface": "Face",
                 "Support1": "Face", "Support2": "Face", "RefPoint": "Vertex", "Points": "Vertex", "ProjSurface": "Face",
-                "Support": "Face"}
+                "Support": "Face", "BisectorPoint": "Vertex"}
 
 
 def expected_sub(name):
@@ -191,6 +229,21 @@ def placeholder(entry_kind, obj, name):
     return DEFAULT_PLACEHOLDERS.get(name, "")
 
 
+def after_subtype_change(entry_kind, obj):
+    """Valeurs par défaut propres au type choisi ; True si l'objet a changé (les éditeurs sont alors relus)."""
+    if entry_kind != "Line":
+        return False
+    start, end = float(obj.Length2), float(obj.Length1)
+    if str(obj.SubType) == "Point-Point":
+        if start == 0.0 and end == 20.0:                         # the default extension of the other types
+            obj.Length1 = 0.0
+            return True
+    elif start == 0.0 and end == 0.0:
+        obj.Length1 = 20.0
+        return True
+    return False
+
+
 def actions_for(entry_kind, obj):
     return ACTIONS.get((entry_kind, str(getattr(obj, "SubType", ""))), ())
 
@@ -198,6 +251,14 @@ def actions_for(entry_kind, obj):
 def apply_action(entry_kind, obj, action):
     """Applique un bouton d'action aux propriétés de ``obj`` (le panneau relit ensuite les éditeurs)."""
     sub = str(getattr(obj, "SubType", ""))
+    if entry_kind == "Line":
+        if action == "reverse":
+            obj.Reverse = not bool(obj.Reverse)
+        elif action == "normal_to_curve":
+            obj.Angle = 90.0
+        elif action == "next_solution":
+            obj.Solution = int(obj.Solution) + 1
+        return
     if entry_kind != "Point":
         return
     if action == "midpoint":
