@@ -77,9 +77,50 @@ def test_point_on_curve_distance_and_ratio(doc):
     p.FromEnd = True
     doc.recompute()
     assert abs(p.Shape.Point.x - 7.0) < 1e-9
-    p.UseRatio, p.Ratio, p.FromEnd = True, 0.4, False
+    p.CurveMode, p.Ratio, p.FromEnd = "Fraction de longueur de courbe", 0.4, False
     doc.recompute()
     assert abs(p.Shape.Point.x - 4.0) < 1e-9
+    p.FromEnd = True                                                         # reversed: the ratio is measured from the end
+    doc.recompute()
+    assert abs(p.Shape.Point.x - 6.0) < 1e-9
+
+
+def test_point_on_curve_from_a_reference_point(doc):
+    ln = _line(doc, "L", (0, 0, 0), (10, 0, 0))
+    ref = _feat(doc, "R", Part.Vertex(V(4, 0, 0)))
+    p = W.make_point_object(doc)
+    p.SubType = "Sur courbe"
+    p.Line1, p.RefPoint, p.Distance = (ln, ["Edge1"]), (ref, ["Vertex1"]), 3.0
+    doc.recompute()
+    assert abs(p.Shape.Point.x - 7.0) < 1e-9
+    p.FromEnd = True                                                         # reversed: towards the start of the curve
+    doc.recompute()
+    assert abs(p.Shape.Point.x - 1.0) < 1e-9
+
+
+def test_point_on_curve_euclidean_and_along_direction(doc):
+    arc = _feat(doc, "A", Part.makeCircle(10.0, V(0, 0, 0), V(0, 0, 1), 0.0, 180.0))
+    p = W.make_point_object(doc)
+    p.SubType = "Sur courbe"
+    p.Line1, p.Distance, p.Euclidean = (arc, ["Edge1"]), 10.0, True
+    doc.recompute()
+    assert p.OperationSuccess, [d.message_fr for d in load_diagnostics(p).items]
+    chord = (p.Shape.Point - V(10, 0, 0)).Length
+    assert abs(chord - 10.0) < 1e-5 and abs(math.degrees(math.atan2(p.Shape.Point.y, p.Shape.Point.x)) - 60.0) < 1e-3
+    geo = W.make_point_object(doc, "G")
+    geo.SubType = "Sur courbe"
+    geo.Line1, geo.Distance = (arc, ["Edge1"]), 10.0
+    doc.recompute()
+    assert abs(math.degrees(math.atan2(geo.Shape.Point.y, geo.Shape.Point.x)) - math.degrees(1.0)) < 1e-3      # arc length 10 on r = 10
+    d = W.make_point_object(doc, "D")
+    d.SubType, d.CurveMode = "Sur courbe", "Distance selon direction"
+    d.Line1, d.Distance, d.Direction = (arc, ["Edge1"]), -10.0, V(1, 0, 0)
+    doc.recompute()
+    assert d.OperationSuccess and abs(d.Shape.Point.x) < 1e-6 and abs(d.Shape.Point.y - 10.0) < 1e-6
+    far = W.make_point_object(doc, "F")
+    far.SubType, far.Line1, far.Distance, far.Euclidean = "Sur courbe", (arc, ["Edge1"]), 50.0, True
+    doc.recompute()
+    assert not far.OperationSuccess and "AS_INPUT_INVALID" in _codes(far)
 
 
 def test_point_on_curve_out_of_range(doc):
@@ -92,28 +133,80 @@ def test_point_on_curve_out_of_range(doc):
     assert not p.OperationSuccess and "AS_INPUT_INVALID" in _codes(p)
 
 
-def test_point_centre_and_extremity(doc):
+def test_point_centre_of_circle_ellipse_and_sphere(doc):
     c = _feat(doc, "C", Part.makeCircle(5.0, V(1, 1, 0)))
     p = W.make_point_object(doc)
-    p.SubType = "Centre"
+    p.SubType = W.POINT_CENTER
     p.Line1 = (c, ["Edge1"])
     doc.recompute()
     assert (p.Shape.Point - V(1, 1, 0)).Length < 1e-9
-    ln = _line(doc, "L", (0, 0, 0), (10, 0, 0))
+    el = _feat(doc, "E", Part.Ellipse(V(0, 0, 0), 6.0, 3.0).toShape())
     q = W.make_point_object(doc, "Q")
-    q.SubType = "Extrémité"
-    q.Line1, q.FromEnd = (ln, ["Edge1"]), True
+    q.SubType, q.Line1 = W.POINT_CENTER, (el, ["Edge1"])
     doc.recompute()
-    assert abs(q.Shape.Point.x - 10.0) < 1e-12
+    assert q.OperationSuccess and q.Shape.Point.Length < 1e-9
+    sph = _feat(doc, "S", Part.makeSphere(4.0, V(2, 3, 4)))
+    r = W.make_point_object(doc, "R")
+    r.SubType, r.Line1 = W.POINT_CENTER, (sph, ["Face1"])
+    doc.recompute()
+    assert r.OperationSuccess and (r.Shape.Point - V(2, 3, 4)).Length < 1e-9
+    ln = _line(doc, "L", (0, 0, 0), (10, 0, 0))
+    bad = W.make_point_object(doc, "Bad")
+    bad.SubType, bad.Line1 = W.POINT_CENTER, (ln, ["Edge1"])
+    doc.recompute()
+    assert not bad.OperationSuccess and "AS_INPUT_INVALID" in _codes(bad)
 
 
-def test_point_on_plane_projection(doc):
+def test_point_on_plane_h_v_and_projection(doc):
     pl = _feat(doc, "P", Part.makePlane(10, 10, V(0, 0, 4)))
     p = W.make_point_object(doc)
     p.SubType = "Sur plan"
-    p.Point1, p.RefPlane = V(3, 3, 9), (pl, ["Face1"])
+    p.RefPlane, p.PlaneH, p.PlaneV = (pl, ["Face1"]), 3.0, 2.0
     doc.recompute()
-    assert (p.Shape.Point - V(3, 3, 4)).Length < 1e-9
+    assert p.OperationSuccess, [d.message_fr for d in load_diagnostics(p).items]
+    assert (p.Shape.Point - V(3, 2, 4)).Length < 1e-9                       # H, V from the origin projected on the plane
+    ref = _feat(doc, "R", Part.Vertex(V(5, 5, 9)))
+    p.RefPoint = (ref, ["Vertex1"])
+    doc.recompute()
+    assert (p.Shape.Point - V(8, 7, 4)).Length < 1e-9                       # H, V from the reference point projected on it
+    wall = _feat(doc, "W", Part.makePlane(40, 40, V(-5, -5, 12), V(0, 0, 1)))
+    p.ProjSurface = (wall, ["Face1"])
+    doc.recompute()
+    assert (p.Shape.Point - V(8, 7, 12)).Length < 1e-9                      # projected along the plane normal onto the surface
+
+
+def test_point_on_surface_walks_the_given_distance(doc):
+    face = _feat(doc, "F", Part.makePlane(20, 20, V(0, 0, 0), V(0, 0, 1)))
+    p = W.make_point_object(doc)
+    p.SubType = "Sur surface"
+    p.RefSurface, p.Direction, p.Distance = (face, ["Face1"]), V(1, 0, 0), 4.0
+    doc.recompute()
+    assert p.OperationSuccess, [d.message_fr for d in load_diagnostics(p).items]
+    assert (p.Shape.Point - V(14, 10, 0)).Length < 1e-3                     # from the middle of the face
+    cyl = [f for f in Part.makeCylinder(5, 20).Faces if type(f.Surface).__name__ == "Cylinder"][0]
+    c = _feat(doc, "C", cyl)
+    q = W.make_point_object(doc, "Q")
+    ref = _feat(doc, "R", Part.Vertex(V(5, 0, 10)))
+    q.SubType, q.RefSurface, q.RefPoint = "Sur surface", (c, ["Face1"]), (ref, ["Vertex1"])
+    q.Direction, q.Distance = V(0, 1, 0), 5.0 * math.pi / 2.0               # a quarter of the circumference, around the axis
+    doc.recompute()
+    assert q.OperationSuccess, [d.message_fr for d in load_diagnostics(q).items]
+    assert (q.Shape.Point - V(0, 5, 10)).Length < 2e-2
+    q.Distance = 500.0
+    doc.recompute()
+    assert not q.OperationSuccess and "AS_INPUT_INVALID" in _codes(q)
+
+
+def test_point_between_two_points_reversed_and_on_support(doc):
+    p = W.make_point_object(doc)
+    p.SubType = "Entre deux points"
+    p.Point1, p.Point2, p.Ratio, p.FromEnd = V(0, 0, 0), V(10, 0, 0), 0.25, True
+    doc.recompute()
+    assert abs(p.Shape.Point.x - 7.5) < 1e-12                               # reversed: 25 % counted from point 2
+    floor = _feat(doc, "Floor", Part.makePlane(40, 40, V(-5, -5, -3), V(0, 0, 1)))
+    p.Support, p.FromEnd = (floor, ["Face1"]), False
+    doc.recompute()
+    assert (p.Shape.Point - V(2.5, 0, -3)).Length < 1e-9                    # projected on the support
 
 
 def test_point_missing_reference(doc):
@@ -126,7 +219,7 @@ def test_point_missing_reference(doc):
 def test_point_tangent(doc):
     c = _feat(doc, "C", Part.makeCircle(5.0))
     p = W.make_point_object(doc)
-    p.SubType = "Tangent"
+    p.SubType = "Tangent sur courbe"
     p.Line1, p.Direction = (c, ["Edge1"]), V(1, 0, 0)
     doc.recompute()
     assert p.OperationSuccess

@@ -8,7 +8,7 @@ Même principe que ``WireframeFeatures`` : sous-types, validation typée, journa
 La géométrie pure est dans ``advanced_surface_core.wireframe`` (construct, curves) ; ce module lit les
 propriétés FreeCAD, résout les références et construit les ``Part``.
 
-  Point    : Coordonnées | Sur courbe | Sur plan | Entre deux points | Centre | Tangent | Extrémité
+  Point    : Coordonnées | Sur courbe | Sur plan | Sur surface | Centre | Tangent sur courbe | Entre deux points
   Conic    : tangentes aux extrémités + paramètre (0.5 = parabole) ou point de passage
   Helix    : rayon, pas, hauteur, dépouille, sens, axe
   Spiral   : rayons de départ/arrivée, tours, sens
@@ -36,7 +36,11 @@ from advanced_surface_services.common import execute_with_build
 from WireframeFeatures import (_common, _element, _fc, _is_unset, _journal, _line_from_ref,
                                _pick, _plane_from_ref, _prop, _v)
 
-POINT_TYPES = ["Coordonnées", "Sur courbe", "Sur plan", "Entre deux points", "Centre", "Tangent", "Extrémité"]
+POINT_TYPES = ["Coordonnées", "Sur courbe", "Sur plan", "Sur surface", "Centre du cercle / de la sphère / de l'ellipse",
+               "Tangent sur courbe", "Entre deux points"]
+POINT_CENTER = POINT_TYPES[4]
+POINT_TANGENT = POINT_TYPES[5]
+CURVE_MODES = ["Distance sur la courbe", "Distance selon direction", "Fraction de longueur de courbe"]
 
 
 def _need(obj, names, sub):
@@ -144,43 +148,235 @@ def coordinates_in_reference(xyz, ref_point, ref_axes):
     return origin + rot @ np.asarray(xyz, float)
 
 
+def _unit(v, what="Direction"):
+    n = float(np.linalg.norm(v))
+    if n <= default_tolerance().resolution_length:
+        raise AsInputError("AS_INPUT_INVALID", "Direction nulle.", location="Wireframe", data={"field": what})
+    return v / n
+
+
+def _edge_or_face(obj, name):
+    """Edge, or Face when the link names one (sphere centre, surface support)."""
+    target, subs = _target_and_sub(getattr(obj, name))
+    if subs and subs[0].startswith("Face"):
+        return target.Shape.getElement(subs[0])
+    return _edge(obj, name)
+
+
+def _face(obj, name):
+    try:
+        return _element(getattr(obj, name), "Face")
+    except Exception as exc:
+        raise AsInputError("AS_INPUT_INVALID", "%s : référence de surface illisible (%s)." % (name, exc),
+                           location="Wireframe", data={"field": name}) from exc
+
+
+def _scan_root(g, s0, s1, n=400):
+    """First zero of ``g`` on [s0, s1] (arc-length abscissae, s0 may exceed s1), refined by bisection; None if none."""
+    ss = np.linspace(s0, s1, n + 1)
+    prev_s, prev_g = ss[0], g(ss[0])
+    for s in ss[1:]:
+        cur = g(s)
+        if prev_g == 0.0 or prev_g * cur < 0.0:
+            lo, hi, glo = prev_s, s, prev_g
+            for _ in range(60):
+                mid = 0.5 * (lo + hi)
+                gm = g(mid)
+                if glo * gm <= 0.0:
+                    hi = mid
+                else:
+                    lo, glo = mid, gm
+            return 0.5 * (lo + hi)
+        prev_s, prev_g = s, cur
+    return None
+
+
+def _on_curve(obj, edge):
+    """Point of the ``Sur courbe`` type. The reference is the nearest end of the curve (the start, or the end when the
+    direction is reversed) or the chosen point projected on the curve; the position is measured from it, towards the far end
+    (towards the start when reversed)."""
+    tol = default_tolerance().resolution_length
+    length = edge.Length
+    reverse = bool(obj.FromEnd)
+    if _is_unset(getattr(obj, "RefPoint", None)):
+        s_ref = length if reverse else 0.0
+    else:
+        ref = reference_origin(obj.RefPoint)
+        s_ref = _arclength_of(edge, ref)
+    sgn = -1.0 if reverse else 1.0
+    at = lambda s: _v(edge.valueAt(edge.getParameterByLength(float(min(max(s, 0.0), length)))))     # noqa: E731
+    mode = str(obj.CurveMode)
+    p_ref = at(s_ref)
+    if mode == CURVE_MODES[2]:
+        s = s_ref + sgn * float(obj.Ratio) * length
+    else:
+        d = float(obj.Distance)
+        if mode == CURVE_MODES[1]:                                             # distance measured along a direction
+            u = _unit(_v(obj.Direction))
+            s = _scan_root(lambda t: float(np.dot(at(t) - p_ref, u)) - d, s_ref, length if sgn > 0 else 0.0)
+            if s is None:
+                raise AsInputError("AS_INPUT_INVALID", "Aucun point de la courbe à %.6g mm de la référence selon cette direction." % d,
+                                   location="Wireframe", data={"field": "Distance"})
+        elif bool(obj.Euclidean):                                              # straight-line distance to the reference
+            s = _scan_root(lambda t: float(np.linalg.norm(at(t) - p_ref)) - d, s_ref, length if sgn > 0 else 0.0)
+            if s is None:
+                raise AsInputError("AS_INPUT_INVALID", "Aucun point de la courbe à %.6g mm (euclidien) de la référence." % d,
+                                   location="Wireframe", data={"field": "Distance"})
+        else:
+            s = s_ref + sgn * d
+    if s < -tol or s > length + tol:
+        raise AsInputError("AS_INPUT_INVALID",
+                           "Position hors de la courbe (%.6g mm pour une longueur de %.6g mm)." % (s, length),
+                           location="Wireframe", data={"field": "Distance", "length": length})
+    return at(s)
+
+
+def _arclength_of(edge, point):
+    """Arc-length abscissa of the point of ``edge`` nearest to ``point``."""
+    u = edge.Curve.parameter(_fc(point))
+    u = min(max(u, edge.FirstParameter), edge.LastParameter)
+    return float(Part.Edge(edge.Curve, edge.FirstParameter, u).Length) if u > edge.FirstParameter else 0.0
+
+
+def _plane_frame(face):
+    """(origin, u axis, v axis, normal) of a planar face, in the orientation of its plane."""
+    surf = face.Surface
+    if type(surf).__name__ != "Plane":
+        raise AsInputError("AS_INPUT_INVALID", "RefPlane : la face n'est pas plane (%s)." % type(surf).__name__,
+                           location="Wireframe", data={"field": "RefPlane"})
+    rot = surf.Rotation
+    ax = [_v(rot.multVec(App.Vector(*e))) for e in ((1, 0, 0), (0, 1, 0), (0, 0, 1))]
+    return _v(surf.Position), ax[0], ax[1], ax[2]
+
+
+def _project_on_surface(face, point, direction):
+    """Intersection of the line (point, direction) with the face nearest to ``point``; None when there is none."""
+    line = Part.Line()
+    line.Location, line.Direction = _fc(point), _fc(direction)
+    best = None
+    try:
+        hits = line.intersect(face.Surface)
+    except Exception:
+        hits = []
+    for group in hits or []:
+        for h in group:
+            p = np.array([h.X, h.Y, h.Z])
+            if face.isInside(_fc(p), default_tolerance().resolution_length * 10, True):
+                if best is None or np.linalg.norm(p - point) < np.linalg.norm(best - point):
+                    best = p
+    return best
+
+
+def _on_plane(obj):
+    _need(obj, ("RefPlane",), "Sur plan")
+    face = _face(obj, "RefPlane")
+    o, u, v, n = _plane_frame(face)
+    ref = reference_origin(obj.RefPoint)
+    base = np.zeros(3) if ref is None else ref
+    base = base - float(np.dot(base - o, n)) * n                                 # the reference lies on the plane
+    p = base + float(obj.PlaneH) * u + float(obj.PlaneV) * v
+    if not _is_unset(getattr(obj, "ProjSurface", None)):                          # projected along the plane normal
+        hit = _project_on_surface(_face(obj, "ProjSurface"), p, n)
+        if hit is None:
+            raise AsInputError("AS_INPUT_INVALID", "Projection : la normale au plan ne rencontre pas la surface.",
+                               location="Wireframe", data={"field": "ProjSurface"})
+        p = hit
+    return p
+
+
+def _nearest_on_face(face, point):
+    u, v = face.Surface.parameter(_fc(point))
+    return _v(face.valueAt(u, v)), (u, v)
+
+
+def _on_surface(obj):
+    """Point of the ``Sur surface`` type: from the reference (default: the middle of the surface) walk ``Distance`` over the
+    surface along the section of the surface by the plane holding the direction and the normal at the reference."""
+    _need(obj, ("RefSurface",), "Sur surface")
+    face = _face(obj, "RefSurface")
+    ref = reference_origin(obj.RefPoint)
+    if ref is None:
+        u0, u1, v0, v1 = face.ParameterRange
+        ref = _v(face.valueAt(0.5 * (u0 + u1), 0.5 * (v0 + v1)))
+    p_ref, (u, v) = _nearest_on_face(face, ref)
+    n = _v(face.normalAt(u, v))
+    direction = _v(obj.Direction)
+    t = direction - float(np.dot(direction, n)) * n
+    if np.linalg.norm(t) <= 1e-9 * max(np.linalg.norm(direction), 1.0):
+        raise AsInputError("AS_INPUT_INVALID", "Sur surface : la direction est normale à la surface.", location="Wireframe",
+                           data={"field": "Direction"})
+    t = t / np.linalg.norm(t)
+    d = float(obj.Distance)
+    if abs(d) <= default_tolerance().resolution_length:
+        return p_ref
+    cut = np.cross(t, n)
+    cut = cut / np.linalg.norm(cut)
+    wires = face.slice(_fc(cut), float(np.dot(cut, p_ref)))
+    if not wires:
+        raise AsInputError("AS_INPUT_INVALID", "Sur surface : aucune section dans cette direction.", location="Wireframe")
+    here = Part.Vertex(_fc(p_ref))
+    wire = min(wires, key=lambda w: w.distToShape(here)[0])
+    pts = np.array([_v(q) for q in wire.discretize(Number=4000)])
+    i = int(np.argmin(np.linalg.norm(pts - p_ref, axis=1)))
+    step = 1 if float(np.dot(pts[min(i + 5, len(pts) - 1)] - pts[max(i - 5, 0)], t)) >= 0.0 else -1
+    if d < 0.0:
+        step, d = -step, -d
+    if wire.isClosed():                                                       # a closed section can be walked all the way round
+        pts = pts[:-1]
+        walk = pts[(i % len(pts) + step * np.arange(len(pts) + 1)) % len(pts)]
+    else:
+        walk = pts[i::step] if step > 0 else pts[i::-1]
+    walk = walk.copy()
+    walk[0] = p_ref                                                          # start exactly at the reference
+    seg = np.linalg.norm(np.diff(walk, axis=0), axis=1)
+    cum = np.concatenate([[0.0], np.cumsum(seg)])
+    if len(walk) < 2 or d > cum[-1] + default_tolerance().resolution_length:
+        raise AsInputError("AS_INPUT_INVALID", "Sur surface : la distance dépasse la surface (%.6g mm disponibles)." % cum[-1],
+                           location="Wireframe", data={"field": "Distance"})
+    return np.array([np.interp(d, cum, walk[:, k]) for k in range(3)])
+
+
+def _center_of(shape):
+    if shape.ShapeType == "Face":
+        surf = shape.Surface
+        if type(surf).__name__ not in ("Sphere", "Cylinder", "Cone", "Torus"):
+            raise AsInputError("AS_INPUT_INVALID", "Centre : la surface n'est pas une sphère.", location="Wireframe",
+                               data={"field": "Line1"})
+        return _v(surf.Center)
+    curve = shape.Curve
+    if type(curve).__name__ not in ("Circle", "ArcOfCircle", "Ellipse", "ArcOfEllipse"):
+        raise AsInputError("AS_INPUT_INVALID", "Centre : la courbe n'est pas un cercle, un arc ou une ellipse.",
+                           location="Wireframe", data={"field": "Line1"})
+    return _v(curve.Center)
+
+
 def _read_point(obj):
     sub = getattr(obj, "SubType", POINT_TYPES[0])
     p1, p2 = _v(obj.Point1), _v(obj.Point2)
     if sub == "Coordonnées":
         return {"p": coordinates_in_reference(p1, getattr(obj, "RefPoint", None), getattr(obj, "RefAxes", None))}
     if sub == "Entre deux points":
-        ratio = float(obj.Ratio)
         if np.linalg.norm(p2 - p1) <= default_tolerance().resolution_length:
             raise AsInputError("AS_INPUT_INVALID", "Les deux points sont confondus.", location="Wireframe")
-        return {"p": p1 + ratio * (p2 - p1)}
+        a, b = (p2, p1) if bool(obj.FromEnd) else (p1, p2)                    # reversed: the ratio is measured from point 2
+        p = a + float(obj.Ratio) * (b - a)
+        if not _is_unset(getattr(obj, "Support", None)):
+            hit = _nearest_on_face(_face(obj, "Support"), p)
+            p = hit[0]
+        return {"p": p}
     if sub == "Sur plan":
-        _need(obj, ("RefPlane",), sub)
-        return {"p": _plane_from_ref(obj.RefPlane, "RefPlane").project(p1)}
+        return {"p": _on_plane(obj)}
+    if sub == "Sur surface":
+        return {"p": _on_surface(obj)}
     _need(obj, ("Line1",), sub)
+    if sub == POINT_CENTER:
+        return {"p": _center_of(_edge_or_face(obj, "Line1"))}
     edge = _edge(obj, "Line1")
     tol = default_tolerance()
     first, last = edge.FirstParameter, edge.LastParameter
-    if sub == "Extrémité":
-        return {"p": _v(edge.valueAt(last if bool(obj.FromEnd) else first))}
-    if sub == "Centre":
-        curve = edge.Curve
-        if type(curve).__name__ not in ("Circle", "ArcOfCircle"):
-            raise AsInputError("AS_INPUT_INVALID", "Centre : la courbe n'est pas un cercle ou un arc de cercle.",
-                               location="Wireframe", data={"field": "Line1"})
-        return {"p": _v(curve.Center)}
     if sub == "Sur courbe":
-        length = edge.Length
-        d = float(obj.Ratio) * length if bool(obj.UseRatio) else float(obj.Distance)
-        if bool(obj.FromEnd):
-            d = length - d
-        if d < -tol.resolution_length or d > length + tol.resolution_length:
-            raise AsInputError("AS_INPUT_INVALID",
-                               "Position hors de la courbe (%.6g mm pour une longueur de %.6g mm)." % (d, length),
-                               location="Wireframe", data={"field": "Distance", "length": length})
-        d = min(max(d, 0.0), length)
-        return {"p": _v(edge.valueAt(edge.getParameterByLength(d)))}
-    if sub == "Tangent":
+        return {"p": _on_curve(obj, edge)}
+    if sub == POINT_TANGENT:
         direction = _v(obj.Direction)
         if np.linalg.norm(direction) <= tol.resolution_length:
             raise AsInputError("AS_INPUT_INVALID", "Direction nulle.", location="Wireframe", data={"field": "Direction"})
@@ -535,13 +731,22 @@ def make_point_object(doc, name="AdvancedPoint"):
     _common(obj, POINT_TYPES)
     _prop(obj, "App::PropertyVector", "Direction", "Direction (point tangent)")
     _prop(obj, "App::PropertyFloat", "Ratio", "Rapport (0..1) : sur courbe / entre deux points")
-    _prop(obj, "App::PropertyBool", "UseRatio", "Sur courbe : utiliser le rapport au lieu de la distance")
-    _prop(obj, "App::PropertyBool", "FromEnd", "Sur courbe / extrémité : depuis la fin")
+    _prop(obj, "App::PropertyEnumeration", "CurveMode", "Distance à la référence")
+    obj.CurveMode = CURVE_MODES
+    obj.CurveMode = CURVE_MODES[0]
+    _prop(obj, "App::PropertyBool", "Euclidean", "Distance euclidienne (sinon géodésique, le long de la courbe)")
+    _prop(obj, "App::PropertyBool", "FromEnd", "Inverser la direction")
+    _prop(obj, "App::PropertyFloat", "PlaneH", "H : abscisse dans le plan")
+    _prop(obj, "App::PropertyFloat", "PlaneV", "V : ordonnée dans le plan")
+    _prop(obj, "App::PropertyLinkSub", "RefSurface", "Surface support")
+    _prop(obj, "App::PropertyLinkSub", "ProjSurface", "Surface de projection (facultative)")
+    _prop(obj, "App::PropertyLinkSub", "Support", "Support (facultatif)")
     _prop(obj, "App::PropertyLinkSub", "RefPoint", "Point de référence (défaut : origine)")
     _prop(obj, "App::PropertyLinkSub", "RefAxes", "Système d'axes (défaut : absolu)")
     obj.Direction = App.Vector(1, 0, 0)
     obj.Ratio = 0.5
-    obj.UseRatio = False
+    obj.Euclidean = False
+    obj.PlaneH = obj.PlaneV = 0.0
     obj.FromEnd = False
     obj.Distance = 0.0
     obj.Point2 = App.Vector(1, 0, 0)

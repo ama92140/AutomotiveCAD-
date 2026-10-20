@@ -39,8 +39,8 @@ SELECTION_KINDS = ("link", "linklist", "objlist")
 
 #: liens nécessaires par sous-type du Point (les autres champs de sélection sont masqués)
 POINT_LINKS = {
-    "Coordonnées": (), "Entre deux points": (), "Sur plan": ("RefPlane",), "Sur courbe": ("Line1",),
-    "Centre": ("Line1",), "Tangent": ("Line1",), "Extrémité": ("Line1",),
+    "Coordonnées": (), "Entre deux points": ("Support",), "Sur plan": ("RefPlane", "ProjSurface"), "Sur courbe": ("Line1",),
+    "Sur surface": ("RefSurface",), "Centre du cercle / de la sphère / de l'ellipse": ("Line1",), "Tangent sur courbe": ("Line1",),
 }
 
 
@@ -50,12 +50,12 @@ POINT_LINKS = {
 SUBTYPE_FIELDS = {
     "Point": {
         "Coordonnées": ("Point1", "RefPoint", "RefAxes"),
-        "Sur courbe": ("Line1", "UseRatio", "Distance", "Ratio", "FromEnd"),
-        "Sur plan": ("RefPlane", "Point1"),
-        "Entre deux points": ("Point1", "Point2", "Ratio"),
-        "Centre": ("Line1",),
-        "Tangent": ("Line1", "Direction", "Solution"),
-        "Extrémité": ("Line1", "FromEnd"),
+        "Sur courbe": ("Line1", "CurveMode", "Direction", "Distance", "Ratio", "Euclidean", "RefPoint", "FromEnd"),
+        "Sur plan": ("RefPlane", "PlaneH", "PlaneV", "RefPoint", "ProjSurface"),
+        "Sur surface": ("RefSurface", "Direction", "Distance", "RefPoint"),
+        "Centre du cercle / de la sphère / de l'ellipse": ("Line1",),
+        "Tangent sur courbe": ("Line1", "Direction", "Solution"),
+        "Entre deux points": ("Point1", "Point2", "Ratio", "Support", "FromEnd"),
     },
     "Plane": {
         "3 points": ("Point1", "Point2", "Point3"),
@@ -85,6 +85,54 @@ SUBTYPE_FIELDS = {
     },
 }
 
+#: ordre des lignes du panneau quand il diffère de l'ordre de première apparition dans ``SUBTYPE_FIELDS`` (le type d'abord ;
+#: les sections « Référence » et « Projection » en dernier, comme dans la boîte de CATIA)
+FIELD_ORDER = {
+    "Point": ("Point1", "Point2", "Line1", "RefPlane", "RefSurface", "CurveMode", "Direction", "PlaneH", "PlaneV", "Distance",
+              "Ratio", "Euclidean", "Support", "Solution", "RefPoint", "RefAxes", "FromEnd", "ProjSurface"),
+}
+
+#: sous-champs conditionnels : (feature, champ) -> (propriété, valeurs pour lesquelles le champ est affiché)
+CONDITIONAL = {
+    ("Point", "Direction"): ("CurveMode", ("Distance selon direction",), ("Sur courbe",)),
+    ("Point", "Distance"): ("CurveMode", ("Distance sur la courbe", "Distance selon direction"), ("Sur courbe",)),
+    ("Point", "Ratio"): ("CurveMode", ("Fraction de longueur de courbe",), ("Sur courbe",)),
+    ("Point", "Euclidean"): ("CurveMode", ("Distance sur la courbe",), ("Sur courbe",)),
+}
+
+#: libellés propres à un sous-type (CATIA : « Longueur : », « H : », « Courbe : »…) : (feature, champ) -> {sous-type: libellé}
+LABELS = {
+    ("Point", "Line1"): {"Sur courbe": "Courbe :", "Tangent sur courbe": "Courbe :",
+                         "Centre du cercle / de la sphère / de l'ellipse": "Cercle / Sphère / Ellipse :"},
+    ("Point", "RefPlane"): {"Sur plan": "Plan :"},
+    ("Point", "RefSurface"): {"Sur surface": "Surface :"},
+    ("Point", "Direction"): {"Sur courbe": "Direction :", "Sur surface": "Direction :", "Tangent sur courbe": "Direction :"},
+    ("Point", "Distance"): {"Sur courbe": "Longueur :", "Sur surface": "Distance :"},
+    ("Point", "Ratio"): {"Sur courbe": "Ratio :", "Entre deux points": "Ratio :"},
+    ("Point", "Point1"): {"Entre deux points": "Point 1 :", "Coordonnées": "X, Y, Z :"},
+    ("Point", "Point2"): {"Entre deux points": "Point 2 :"},
+    ("Point", "PlaneH"): {"Sur plan": "H :"},
+    ("Point", "PlaneV"): {"Sur plan": "V :"},
+    ("Point", "Support"): {"Entre deux points": "Support :"},
+    ("Point", "Euclidean"): {"Sur courbe": "Euclidien (sinon géodésique)"},
+    ("Point", "FromEnd"): {"Sur courbe": "Inverser la direction", "Entre deux points": "Inverser la direction"},
+}
+
+#: texte affiché dans un champ de sélection facultatif vide, selon le sous-type (« Défaut (Extrémité) » pour une courbe…)
+PLACEHOLDERS_BY_SUBTYPE = {
+    ("Point", "RefPoint"): {"Coordonnées": "Défaut (Origine)", "Sur courbe": "Défaut (Extrémité)", "Sur plan": "Défaut (Origine)",
+                            "Sur surface": "Défaut (Milieu)"},
+}
+
+#: boutons d'action par sous-type : (feature, sous-type) -> ((nom de l'action, libellé), …) ; voir ``apply_action``
+ACTIONS = {
+    ("Point", "Sur courbe"): (("nearest_end", "Extrémité la plus proche"), ("midpoint", "Point milieu")),
+    ("Point", "Entre deux points"): (("midpoint", "Point milieu"),),
+}
+
+#: sections du panneau : intitulé -> champs (l'intitulé s'affiche au-dessus du premier champ de la section)
+SECTIONS = {"Référence": ("RefPoint", "RefAxes"), "Projection": ("ProjSurface",)}
+
 #: champs communs à tous les sous-types d'une feature
 COMMON = {
     "Plane": ("Size",),
@@ -106,12 +154,14 @@ class FieldSpec:
 
 
 #: champs de sélection facultatifs : texte affiché tant que rien n'est choisi (comme « Défaut (Origine) » de CATIA)
-DEFAULT_PLACEHOLDERS = {"RefPoint": "Défaut (Origine)", "RefAxes": "Par défaut (Absolu)"}
+DEFAULT_PLACEHOLDERS = {"RefPoint": "Défaut (Origine)", "RefAxes": "Par défaut (Absolu)", "ProjSurface": "Défaut (Aucun)",
+                        "Support": "Défaut (Aucun)"}
 
 #: type d'élément attendu par les champs de sélection sans ambiguïté (les autres acceptent arête, face ou objet entier) :
 #: un clic sur un autre type d'élément est refusé avec un message (sélection depuis la vue 3D)
 EXPECTED_SUB = {"Face1": "Face", "Face2": "Face", "RefPlane": "Face", "RefSurface": "Face", "TargetSurface": "Face",
-                "Support1": "Face", "Support2": "Face", "RefPoint": "Vertex", "Points": "Vertex"}
+                "Support1": "Face", "Support2": "Face", "RefPoint": "Vertex", "Points": "Vertex", "ProjSurface": "Face",
+                "Support": "Face"}
 
 
 def expected_sub(name):
@@ -120,6 +170,51 @@ def expected_sub(name):
 
 #: champs regroupés sous l'intitulé « Référence »
 REFERENCE_FIELDS = ("RefPoint", "RefAxes")
+
+
+def field_label(entry_kind, obj, spec):
+    """Libellé du champ dans le sous-type courant (libellé de la propriété à défaut)."""
+    labels = LABELS.get((entry_kind, spec.name))
+    if labels:
+        text = labels.get(str(getattr(obj, "SubType", "")))
+        if text:
+            return text
+    return spec.label
+
+
+def placeholder(entry_kind, obj, name):
+    by_sub = PLACEHOLDERS_BY_SUBTYPE.get((entry_kind, name))
+    if by_sub:
+        text = by_sub.get(str(getattr(obj, "SubType", "")))
+        if text:
+            return text
+    return DEFAULT_PLACEHOLDERS.get(name, "")
+
+
+def actions_for(entry_kind, obj):
+    return ACTIONS.get((entry_kind, str(getattr(obj, "SubType", ""))), ())
+
+
+def apply_action(entry_kind, obj, action):
+    """Applique un bouton d'action aux propriétés de ``obj`` (le panneau relit ensuite les éditeurs)."""
+    sub = str(getattr(obj, "SubType", ""))
+    if entry_kind != "Point":
+        return
+    if action == "midpoint":
+        obj.Ratio = 0.5
+        obj.FromEnd = False
+        if sub == "Sur courbe":
+            obj.CurveMode = "Fraction de longueur de courbe"
+            obj.RefPoint = None
+    elif action == "nearest_end" and sub == "Sur courbe":
+        try:
+            edge = obj.Line1[0].Shape.getElement(obj.Line1[1][0]) if obj.Line1[1] and obj.Line1[1][0] else obj.Line1[0].Shape.Edges[0]
+            here = obj.Shape.Vertexes[0].Point
+        except Exception:
+            return
+        a, b = edge.valueAt(edge.FirstParameter), edge.valueAt(edge.LastParameter)
+        obj.RefPoint = None
+        obj.FromEnd = bool((here - b).Length < (here - a).Length)
 
 DIALOG_TITLE = {"Point": "Définition de point", "Plane": "Définition de plan", "Line": "Définition de droite",
                 "Circle": "Définition de cercle"}
@@ -168,6 +263,7 @@ def row_order(entry_kind, fields):
     if table is None:
         return list(fields)
     order = ["SubType"]
+    order.extend(FIELD_ORDER.get(entry_kind, ()))
     for names in table.values():
         order.extend(n for n in names if n not in order)
     order.extend(n for n in COMMON.get(entry_kind, ()) if n not in order)
@@ -190,6 +286,16 @@ def required_links(entry_kind, obj):
     return None
 
 
+def _condition_met(entry_kind, obj, name):
+    cond = CONDITIONAL.get((entry_kind, name))
+    if cond is None:
+        return True
+    prop, values, subtypes = cond
+    if str(getattr(obj, "SubType", "")) not in subtypes:
+        return True
+    return str(getattr(obj, prop, "")) in values
+
+
 def visible_fields(entry_kind, obj, fields):
     """Champs à afficher. Features à modes de création : seul le contenu du type choisi (``SUBTYPE_FIELDS``) ;
     sinon les liens non nécessaires au sous-type sont masqués."""
@@ -198,6 +304,7 @@ def visible_fields(entry_kind, obj, fields):
         names = table.get(str(getattr(obj, "SubType", "")))
         if names is not None:
             order = ["SubType"] + list(names) + list(COMMON.get(entry_kind, ()))          # ordre de la table
+            order = [n for n in order if _condition_met(entry_kind, obj, n)]
             by_name = {f.name: f for f in fields}
             return [by_name[n] for n in order if n in by_name]
     needed = required_links(entry_kind, obj) if entry_kind else None

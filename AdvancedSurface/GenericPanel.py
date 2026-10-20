@@ -353,11 +353,14 @@ class FeaturePanel:
         root.addWidget(hint)
         self._grid = QtWidgets.QFormLayout()
         root.addLayout(self._grid)
+        self._headers = {}                       # intitulé de section -> étiquette (« Référence », « Projection »)
         self._ref_header = None
         for spec in self.fields:
-            if spec.name in PS.REFERENCE_FIELDS and self._ref_header is None:
-                self._ref_header = QtWidgets.QLabel("<b>Référence</b>")
-                self._grid.addRow(self._ref_header)                     # intitulé de section, comme CATIA
+            for title, names in PS.SECTIONS.items():
+                if spec.name in names and title not in self._headers:
+                    self._headers[title] = QtWidgets.QLabel("<b>%s</b>" % title)
+                    self._grid.addRow(self._headers[title])             # intitulé de section, comme CATIA
+            self._ref_header = self._headers.get("Référence")
             editor = make_editor(spec)
             editor.setToolTip(spec.tooltip)
             label = QtWidgets.QLabel(PS.subtype_label(entry.kind, spec.label) if spec.name == "SubType" else spec.label)
@@ -367,6 +370,11 @@ class FeaturePanel:
             self.editors[spec.name] = editor
             self._rows[spec.name] = (label, editor)
             editor.write(PS.get_value(obj, spec))
+        self._action_box = QtWidgets.QWidget()                   # boutons d'action du sous-type (« Point milieu »…)
+        self._action_lay = QtWidgets.QHBoxLayout(self._action_box)
+        self._action_lay.setContentsMargins(0, 0, 0, 0)
+        root.addWidget(self._action_box)
+        self._action_buttons = []
         self.live = QtWidgets.QCheckBox("Aperçu en direct")
         self.live.setChecked(True)
         root.addWidget(self.live)
@@ -516,13 +524,48 @@ class FeaturePanel:
         elif isinstance(self.editors[name], _VectorEditor):
             self.deactivate()
 
+    def _refresh_actions(self):
+        wanted = PS.actions_for(self.entry.kind, self.obj)
+        if [name for name, _label in wanted] == [b.property("action") for b in self._action_buttons]:
+            return
+        for b in self._action_buttons:
+            self._action_lay.removeWidget(b)
+            b.deleteLater()
+        self._action_buttons = []
+        for name, text in wanted:
+            button = QtWidgets.QPushButton(text)
+            button.setProperty("action", name)
+            button.clicked.connect(lambda _c=False, n=name: self.run_action(n))
+            self._action_lay.addWidget(button)
+            self._action_buttons.append(button)
+        self._action_box.setVisible(bool(wanted))
+
+    def run_action(self, name):
+        """Bouton d'action : modifie l'objet, relit les éditeurs puis recalcule."""
+        message = self._write_all()
+        if message:
+            self.show_status(message)
+            return
+        PS.apply_action(self.entry.kind, self.obj, name)
+        for spec in self.fields:
+            self.editors[spec.name].write(PS.get_value(self.obj, spec))
+        self._refresh_visibility()
+        if self.live.isChecked():
+            self.recompute()
+
     def _refresh_visibility(self):
         visible = {f.name for f in PS.visible_fields(self.entry.kind, self.obj, self.fields)}
         for name, (label, editor) in self._rows.items():
             label.setVisible(name in visible)
             editor.setVisible(name in visible)
-        if self._ref_header is not None:
-            self._ref_header.setVisible(any(n in visible for n in PS.REFERENCE_FIELDS))
+            spec = next(f for f in self.fields if f.name == name)
+            if name != "SubType":
+                label.setText(PS.field_label(self.entry.kind, self.obj, spec))
+            if hasattr(editor, "edit") and name in PS.DEFAULT_PLACEHOLDERS:
+                editor.edit.setPlaceholderText(PS.placeholder(self.entry.kind, self.obj, name))
+        for title, header in self._headers.items():
+            header.setVisible(any(n in visible for n in PS.SECTIONS[title]))
+        self._refresh_actions()
         if self._active is not None and self._active not in visible:     # le champ armé vient d'être masqué
             self.deactivate()
 

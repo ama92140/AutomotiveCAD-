@@ -121,8 +121,10 @@ def test_subtype_hides_unneeded_links(doc):
     shown = lambda: {f.name for f in PS.visible_fields("Point", p, fields) if f.kind in PS.SELECTION_KINDS}   # noqa: E731
     assert shown() == {"RefPoint", "RefAxes"}                 # coordinates: only the optional reference block
     p.SubType = "Sur plan"
-    assert shown() == {"RefPlane"}
-    p.SubType = "Centre"
+    assert shown() == {"RefPlane", "RefPoint", "ProjSurface"}
+    p.SubType = "Sur surface"
+    assert shown() == {"RefSurface", "RefPoint"}
+    p.SubType = "Centre du cercle / de la sphère / de l'ellipse"
     assert shown() == {"Line1"}
     assert {f.name for f in PS.visible_fields("", p, fields)} == {f.name for f in fields}
 
@@ -441,11 +443,50 @@ def test_point_panel_shows_only_the_fields_of_the_chosen_type(doc, gui):
     assert shown() == {"SubType", "Point1", "RefPoint", "RefAxes"}                            # Coordonnées + bloc Référence
     panel.editors["SubType"].write("Entre deux points")
     panel.editors["SubType"].changed.emit()
-    assert shown() == {"SubType", "Point1", "Point2", "Ratio"}
+    assert shown() == {"SubType", "Point1", "Point2", "Ratio", "Support", "FromEnd"}
+    assert [b.text() for b in panel._action_buttons] == ["Point milieu"]
     panel.editors["SubType"].write("Sur courbe")
     panel.editors["SubType"].changed.emit()
-    assert shown() == {"SubType", "Line1", "UseRatio", "Distance", "Ratio", "FromEnd"}
+    assert shown() == {"SubType", "Line1", "CurveMode", "Distance", "Euclidean", "RefPoint", "FromEnd"}
     assert panel._rows["SubType"][0].text() == "Type de point :"
+    assert panel._rows["Distance"][0].text() == "Longueur :" and panel._rows["Line1"][0].text() == "Courbe :"
+    assert [b.text() for b in panel._action_buttons] == ["Extrémité la plus proche", "Point milieu"]
+    panel.editors["CurveMode"].write("Fraction de longueur de courbe")                     # the length field becomes a ratio
+    panel.editors["CurveMode"].changed.emit()
+    assert shown() == {"SubType", "Line1", "CurveMode", "Ratio", "RefPoint", "FromEnd"}
+    panel.editors["CurveMode"].write("Distance selon direction")
+    panel.editors["CurveMode"].changed.emit()
+    assert shown() == {"SubType", "Line1", "CurveMode", "Direction", "Distance", "RefPoint", "FromEnd"}
+    panel.editors["SubType"].write("Sur plan")
+    panel.editors["SubType"].changed.emit()
+    assert shown() == {"SubType", "RefPlane", "PlaneH", "PlaneV", "RefPoint", "ProjSurface"}
+    assert panel._rows["PlaneH"][0].text() == "H :" and not panel._headers["Projection"].isHidden()
+    panel.editors["SubType"].write("Sur surface")
+    panel.editors["SubType"].changed.emit()
+    assert shown() == {"SubType", "RefSurface", "Direction", "Distance", "RefPoint"}
+    assert panel.editors["RefPoint"].edit.placeholderText() == "Défaut (Milieu)" and panel._headers["Projection"].isHidden()
+
+
+def test_point_action_buttons_change_the_object(doc, gui):
+    obj, panel = _panel(doc, "AdvancedSurface_WfPoint")
+    line = _feat(doc, "L", Part.makeLine(V(0, 0, 0), V(10, 0, 0)))
+    panel.editors["SubType"].write("Sur courbe")
+    panel.editors["SubType"].changed.emit()
+    panel.editors["Line1"].write((line, "Edge1"))
+    panel.editors["Distance"].write(8.0)
+    panel.editors["Distance"].changed.emit()
+    assert abs(obj.Shape.Point.x - 8.0) < 1e-9
+    panel.run_action("nearest_end")                                                           # 8 mm is closer to the end
+    assert obj.FromEnd is True and abs(obj.Shape.Point.x - 2.0) < 1e-9 and panel.editors["FromEnd"].read() is True
+    panel.run_action("midpoint")
+    assert obj.CurveMode == "Fraction de longueur de courbe" and abs(obj.Shape.Point.x - 5.0) < 1e-9
+    panel.editors["SubType"].write("Entre deux points")
+    panel.editors["SubType"].changed.emit()
+    panel.editors["Point2"].write((10.0, 0.0, 0.0))
+    panel.editors["Ratio"].write(0.2)
+    panel.editors["Ratio"].changed.emit()
+    panel.run_action("midpoint")
+    assert abs(obj.Shape.Point.x - 5.0) < 1e-9 and panel.editors["Ratio"].read() == 0.5
 
 
 def test_plane_line_circle_panels_follow_their_type(doc, gui):
@@ -552,14 +593,21 @@ def test_fields_are_ordered_type_then_selections_then_parameters(doc):
     assert names == ["SubType", "Point1", "RefPoint", "RefAxes"]                                  # the table's order, reference last
     p.SubType = "Sur courbe"
     assert [f.name for f in PS.visible_fields("Point", p, PS.describe(p))] == [
-        "SubType", "Line1", "UseRatio", "Distance", "Ratio", "FromEnd"]
+        "SubType", "Line1", "CurveMode", "Distance", "Euclidean", "RefPoint", "FromEnd"]
 
 
 def test_panel_rows_follow_the_catia_order_for_points(doc, gui):
     obj, panel = _panel(doc, "AdvancedSurface_WfPoint")
     rows = [f.name for f in panel.fields]
-    assert rows[:4] == ["SubType", "Point1", "RefPoint", "RefAxes"]                              # X Y Z, then the Référence block
-    assert rows.index("Line1") > rows.index("RefAxes") and rows.index("Point2") > rows.index("Line1")
+    assert rows[:2] == ["SubType", "Point1"]
+    for sub, expected in (("Coordonnées", ["SubType", "Point1", "RefPoint", "RefAxes"]),                  # X Y Z, then the block
+                          ("Sur courbe", ["SubType", "Line1", "CurveMode", "Distance", "Euclidean", "RefPoint", "FromEnd"]),
+                          ("Sur plan", ["SubType", "RefPlane", "PlaneH", "PlaneV", "RefPoint", "ProjSurface"]),
+                          ("Sur surface", ["SubType", "RefSurface", "Direction", "Distance", "RefPoint"]),
+                          ("Entre deux points", ["SubType", "Point1", "Point2", "Ratio", "Support", "FromEnd"])):
+        obj.SubType = sub
+        visible = {f.name for f in PS.visible_fields("Point", obj, panel.fields)}
+        assert [n for n in rows if n in visible] == expected, sub
 
 
 # ------------------------------------------------------------------------- affichage du résultat
@@ -751,7 +799,7 @@ def test_optional_reference_fields_are_not_armed_by_themselves_but_can_be_clicke
 
 def test_second_click_on_the_field_disarms_it_and_hiding_it_disarms_too(doc, gui):
     obj, panel = _panel(doc, "AdvancedSurface_WfPoint")
-    panel.editors["SubType"].write("Centre")
+    panel.editors["SubType"].write("Centre du cercle / de la sphère / de l'ellipse")
     panel.editors["SubType"].changed.emit()
     panel.activate_first_empty()
     assert panel._active == "Line1"                                                              # the first required field of this type
