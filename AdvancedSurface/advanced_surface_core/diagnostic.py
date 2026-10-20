@@ -86,6 +86,7 @@ KNOWN_CODES: dict[str, str] = {
     "AS_EXTRACT_DONE": "Extraction effectuée (information).",
     "AS_EXTRACT_MIXED_TYPES": "Extraction multiple : les éléments doivent être du même type.",
     "AS_EXTRACT_FACE_CURVATURE": "Continuité en courbure : seulement pour des courbes.",
+    "AS_TRANSFORM_DONE": "Transformation effectuée (information).",
     "AS_HEALING_DONE": "Réparation effectuée (information).",
 }
 
