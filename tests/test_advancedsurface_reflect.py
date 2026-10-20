@@ -77,7 +77,7 @@ def test_cylindrical_reflect_line_on_a_sphere_is_a_parallel(doc):
 
 
 def test_conical_silhouette_of_a_sphere(doc):
-    r = _line(doc, _sphere(doc), Type="Conique", Origin=V(0, 0, 2 * R), Angle=90.0)
+    r = _line(doc, _sphere(doc), SubType="Conique", Origin=V(0, 0, 2 * R), Angle=90.0)
     assert r.OperationSuccess
     assert all(abs(p.z - R / 2.0) < 1e-4 for p in _points(r.Shape))
 

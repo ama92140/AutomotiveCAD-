@@ -105,7 +105,7 @@ def test_projection_normal_and_direction(doc):
     doc.recompute()
     assert p.OperationSuccess and abs(p.Shape.BoundBox.ZMax) < 1e-6
     assert abs(p.Shape.Length - 2 * math.pi * 3) < 1e-6
-    p.UseDirection, p.Direction = True, V(1, 0, -1)
+    p.SubType, p.Direction = "Selon une direction", V(1, 0, -1)
     doc.recompute()
     assert p.OperationSuccess and abs(p.Shape.BoundBox.XMin - 7.0) < 1e-2          # shifted by 10 along x (BoundBox of curves is loose)
 
@@ -125,11 +125,54 @@ def test_combine_two_views(doc):
     c2 = _feat(doc, "C2", Part.makeLine(V(0, 0, 0), V(10, 0, 5)))
     k = W.make_combine_object(doc)
     k.Line1, k.Line2 = (c1, ["Edge1"]), (c2, ["Edge1"])
-    k.Direction, k.Direction2 = V(0, 0, 1), V(0, 1, 0)
+    k.SubType, k.Direction, k.Direction2 = "Selon des directions", V(0, 0, 1), V(0, 1, 0)
     doc.recompute()
     assert k.OperationSuccess
     bb = k.Shape.BoundBox
     assert abs(bb.XMax - 10.0) < 1e-6 and abs(bb.YMax - 10.0) < 1e-6 and abs(bb.ZMax - 5.0) < 1e-6
+
+
+def test_combine_normals_uses_the_plane_normal_of_each_curve(doc):
+    # a planar curve in z = 0 and one in y = 0 : the normals are Z and Y, as in the explicit-directions test
+    c1 = _feat(doc, "C1", Part.makePolygon([V(0, 0, 0), V(10, 10, 0), V(20, 0, 0)]))
+    c2 = _feat(doc, "C2", Part.makePolygon([V(0, 0, 0), V(10, 0, 5), V(20, 0, 0)]))
+    k = W.make_combine_object(doc)
+    k.Line1, k.Line2 = (c1, ["Edge1"]), (c2, ["Edge1"])
+    doc.recompute()                                                                  # default type: Normales
+    assert k.SubType == "Normales"
+    straight = _feat(doc, "S", Part.makeLine(V(0, 0, 0), V(10, 0, 0)))
+    bad = W.make_combine_object(doc, "Bad")
+    bad.Line1, bad.Line2 = (straight, ["Edge1"]), (c2, ["Edge1"])
+    doc.recompute()
+    assert not bad.OperationSuccess and "AS_INPUT_INVALID" in _codes(bad)
+    wire1 = _feat(doc, "W1", Part.Wire(c1.Shape.Edges))
+    wire2 = _feat(doc, "W2", Part.Wire(c2.Shape.Edges))
+    both = W.make_combine_object(doc, "Both")
+    both.Line1, both.Line2 = wire1, wire2
+    doc.recompute()
+    assert both.OperationSuccess, [d.message_fr for d in load_diagnostics(both).items]
+    bb = both.Shape.BoundBox
+    assert abs(bb.XMax - 20.0) < 1e-6 and abs(bb.YMax - 10.0) < 1e-6 and abs(bb.ZMax - 5.0) < 1e-6
+
+
+def test_projection_nearest_solution_and_smoothing(doc):
+    # the circle projects along Z on two stacked planes ; only the one closest to the curve is kept
+    low = _feat(doc, "Low", Part.makePlane(20, 20, V(-10, -10, 0)))
+    high = _feat(doc, "High", Part.makePlane(20, 20, V(-10, -10, 8)))
+    c = _feat(doc, "C", Part.makeCircle(3, V(0, 0, 10)))
+    both = _feat(doc, "Both", Part.Compound([low.Shape.Faces[0], high.Shape.Faces[0]]))
+    p = W.make_projection_object(doc)
+    p.Line1, p.Line2 = (c, ["Edge1"]), (both, [""])
+    doc.recompute()
+    assert p.OperationSuccess, [d.message_fr for d in load_diagnostics(p).items]
+    assert abs(p.Shape.BoundBox.ZMax - 8.0) < 1e-6 and abs(p.Shape.BoundBox.ZMin - 8.0) < 1e-6      # the high plane (2 mm away)
+    p.NearestSolution = False
+    doc.recompute()
+    assert abs(p.Shape.BoundBox.ZMin) < 1e-6 and abs(p.Shape.BoundBox.ZMax - 8.0) < 1e-6
+    p.NearestSolution, p.Smoothing = True, "Courbure"
+    doc.recompute()
+    assert p.OperationSuccess and len(p.Shape.Edges) == 1
+    assert abs(p.Shape.Length - 2 * math.pi * 3) < 0.05                                              # approximation of the circle
 
 
 def test_parallel_planar_curve(doc):

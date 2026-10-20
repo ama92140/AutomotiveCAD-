@@ -147,6 +147,42 @@ class _EnumEditor(_Editor):
         self.box.blockSignals(False)
 
 
+class _RadioEnumEditor(_Editor):
+    """Liste de choix en boutons radio, sur ``columns`` colonnes (0 colonne = une seule ligne)."""
+
+    def __init__(self, choices, columns=0):
+        super().__init__()
+        self.group = QtWidgets.QButtonGroup(self)
+        self.buttons = {}
+        grid = QtWidgets.QGridLayout(self)
+        grid.setContentsMargins(0, 0, 0, 0)
+        columns = columns or len(choices)
+        for i, choice in enumerate(choices):
+            button = QtWidgets.QRadioButton(str(choice))
+            self.group.addButton(button)
+            self.buttons[str(choice)] = button
+            grid.addWidget(button, i // columns, i % columns)
+            button.toggled.connect(lambda checked: self.changed.emit() if checked else None)
+        next(iter(self.buttons.values())).setChecked(True)
+
+    def read(self):
+        for text, button in self.buttons.items():
+            if button.isChecked():
+                return text
+        return next(iter(self.buttons))
+
+    def write(self, value):
+        button = self.buttons.get(str(value))
+        if button is not None:
+            self.group.blockSignals(True)
+            for b in self.buttons.values():
+                b.blockSignals(True)
+            button.setChecked(True)
+            for b in self.buttons.values():
+                b.blockSignals(False)
+            self.group.blockSignals(False)
+
+
 class _VectorEditor(_Editor):
     def __init__(self):
         super().__init__()
@@ -261,9 +297,11 @@ class _LinkEditor(_Editor):
             "%s%s" % (o.Label, "›" + s if s else "") for o, s in self.items))
 
 
-def make_editor(spec):
-    """Éditeur adapté au type du champ."""
+def make_editor(spec, radio_columns=0):
+    """Éditeur adapté au type du champ (``radio_columns`` > 0 : choix en boutons radio)."""
     kind = spec.kind
+    if kind == "enum" and radio_columns:
+        return _RadioEnumEditor(spec.choices, radio_columns)
     if kind == "float":
         return _FloatEditor()
     if kind == "int":
@@ -361,7 +399,7 @@ class FeaturePanel:
                     self._headers[title] = QtWidgets.QLabel("<b>%s</b>" % title)
                     self._grid.addRow(self._headers[title])             # intitulé de section, comme CATIA
             self._ref_header = self._headers.get("Référence")
-            editor = make_editor(spec)
+            editor = make_editor(spec, PS.radio_columns(entry.kind, spec.name))
             editor.setToolTip(spec.tooltip)
             label = QtWidgets.QLabel(PS.subtype_label(entry.kind, spec.label) if spec.name == "SubType" else spec.label)
             label.setWordWrap(True)

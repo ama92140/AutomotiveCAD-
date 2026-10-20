@@ -421,7 +421,9 @@ def test_extremum_is_in_the_points_dropdown():
 
 # ------------------------------------------------------------------------- un type -> ses champs (comme CATIA)
 _KIND_FACTORY = {"Point": ("WireframeCurves", "make_point_object"), "Plane": ("WireframeFeatures", "make_plane_object"),
-                 "Line": ("WireframeFeatures", "make_line_object"), "Circle": ("WireframeFeatures", "make_circle_object")}
+                 "Line": ("WireframeFeatures", "make_line_object"),
+                 "Projection": ("WireframeOps", "make_projection_object"), "Combine": ("WireframeOps", "make_combine_object"),
+                 "ReflectLine": ("ReflectLine", "make_reflect_line_object"), "Circle": ("WireframeFeatures", "make_circle_object")}
 
 
 @pytest.mark.parametrize("kind", sorted(PS.SUBTYPE_FIELDS))
@@ -605,6 +607,55 @@ def test_plane_panel_buttons(doc, gui):
     panel.editors["SubType"].changed.emit()
     panel.run_action("normal_to_plane")
     assert obj.Angle == 90.0 and panel.editors["Angle"].read() == 90.0
+
+
+def test_projection_combine_and_reflect_panels_follow_the_catia_dialogs(doc, gui):
+    shown = lambda panel: {n for n, (_l, ed) in panel._rows.items() if not ed.isHidden()}       # noqa: E731
+    obj, panel = _panel(doc, "AdvancedSurface_WfProjection")
+    assert panel.form.windowTitle() == "Définition de la projection"
+    assert panel._rows["SubType"][0].text() == "Type de projection :"
+    assert shown(panel) == {"SubType", "Line1", "Line2", "NearestSolution", "Smoothing"}
+    assert panel._rows["Line1"][0].text() == "Projeté :" and panel._rows["Line2"][0].text() == "Support :"
+    assert panel.editors["NearestSolution"].read() is True and panel.editors["Smoothing"].read() == "Aucun"
+    panel.editors["SubType"].write("Selon une direction")
+    panel.editors["SubType"].changed.emit()
+    assert shown(panel) == {"SubType", "Line1", "Line2", "Direction", "NearestSolution", "Smoothing"}
+    panel.editors["Smoothing"].write("Tangence")                                                  # radio buttons
+    panel.editors["Smoothing"].changed.emit()
+    assert obj.Smoothing == "Tangence" and panel.editors["Smoothing"].buttons["Tangence"].isChecked()
+    obj2, p2 = _panel(doc, "AdvancedSurface_WfCombine")
+    assert p2.form.windowTitle() == "Définition de la combinaison"
+    assert shown(p2) == {"SubType", "Line1", "Line2", "NearestSolution"}
+    assert p2._rows["Line1"][0].text() == "Courbe1 :"
+    p2.editors["SubType"].write("Selon des directions")
+    p2.editors["SubType"].changed.emit()
+    assert shown(p2) == {"SubType", "Line1", "Line2", "Direction", "Direction2", "NearestSolution"}
+    assert p2._rows["Direction2"][0].text() == "Direction2 :"
+    obj3, p3 = _panel(doc, "AdvancedSurface_ReflectLine")
+    assert p3.form.windowTitle() == "Définition de la ligne de reflet" and p3._rows["SubType"][0].text() == "TYPE :"
+    assert shown(p3) == {"SubType", "Face1", "Direction", "Angle", "AngleReference"}
+    assert p3.editors["Angle"].read() == 90.0 and p3.editors["AngleReference"].read() == "Normal"
+    p3.editors["SubType"].write("Conique")
+    p3.editors["SubType"].changed.emit()
+    assert shown(p3) == {"SubType", "Face1", "Origin", "Angle", "AngleReference"}
+    assert p3._rows["Origin"][0].text() == "Origine :"
+    assert obj3.SubType == "Conique" and "Count" not in shown(p3)                                # no family fields, as in CATIA
+
+
+def test_choices_shown_as_radio_buttons_are_listed_in_the_schema(doc, gui):
+    obj, panel = _panel(doc, "AdvancedSurface_WfLine")
+    ed = panel.editors["LengthType"]
+    assert sorted(ed.buttons) == sorted(["Longueur", "Point Début Infini", "Infinie", "Point Fin Infini"])
+    ed.write("Infinie")
+    ed.changed.emit()
+    assert obj.LengthType == "Infinie" and ed.read() == "Infinie"
+    obj2, p2 = _panel(doc, "AdvancedSurface_WfPoint")
+    p2.editors["SubType"].write("Sur courbe")
+    p2.editors["SubType"].changed.emit()
+    assert p2.editors["CurveMode"].read() == "Distance sur la courbe"
+    p2.editors["CurveMode"].write("Fraction de longueur de courbe")
+    p2.editors["CurveMode"].changed.emit()
+    assert obj2.CurveMode == "Fraction de longueur de courbe"
 
 
 def test_features_without_modes_still_show_everything(doc, gui):

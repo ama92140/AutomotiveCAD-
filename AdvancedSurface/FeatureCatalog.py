@@ -34,13 +34,13 @@ GROUPS = [G_WIRE, G_HYBRID, G_FILLET, G_ANALYSIS, G_GSO]
 
 CATALOG = [
     # --- fil de fer -------------------------------------------------------------------------------------------
-    Entry("AdvancedSurface_WfPlane", "Plan", "Plan : 8 modes (3 points, point et normale, équation, décalage, angle, moyen…)",
+    Entry("AdvancedSurface_WfPlane", "Plan", "Plan : 11 types (décalé, parallèle par un point, angle, trois points, équation, moyen…)",
           G_WIRE, "WireframeFeatures", "make_plane_object", "Plane"),
-    Entry("AdvancedSurface_WfLine", "Droite", "Droite : 5 modes (2 points, point et direction, angle, bissectrice, normale à un plan)",
+    Entry("AdvancedSurface_WfLine", "Droite", "Droite : 6 types (point-point, point-direction, angle/normale à une courbe, tangente, normale à une surface, bissectrice)",
           G_WIRE, "WireframeFeatures", "make_line_object", "Line"),
     Entry("AdvancedSurface_WfCircle", "Cercle", "Cercle : 7 modes (centre et rayon, 3 points, bitangent, tritangent…)",
           G_WIRE, "WireframeFeatures", "make_circle_object", "Circle"),
-    Entry("AdvancedSurface_WfPoint", "Point", "Point : coordonnées, sur courbe, sur plan, entre deux points, centre, tangent, extrémité",
+    Entry("AdvancedSurface_WfPoint", "Point", "Point : coordonnées, sur courbe, sur plan, sur surface, centre, tangent sur courbe, entre deux points",
           G_WIRE, "WireframeCurves", "make_point_object", "Point"),
     Entry("AdvancedSurface_WfConic", "Conique", "Conique par tangentes aux extrémités et paramètre, ou par point de passage",
           G_WIRE, "WireframeCurves", "make_conic_object"),
@@ -77,13 +77,13 @@ CATALOG = [
     Entry("AdvancedSurface_WfIntersection", "Intersection", "Section de deux éléments",
           G_WIRE, "WireframeOps", "make_intersection_object"),
     Entry("AdvancedSurface_WfProjection", "Projection", "Projection d'une courbe sur un support (normale ou direction)",
-          G_WIRE, "WireframeOps", "make_projection_object"),
+          G_WIRE, "WireframeOps", "make_projection_object", "Projection"),
     Entry("AdvancedSurface_WfCombine", "Combinaison", "Courbe 3D à l'intersection de deux extrusions de courbes planes",
-          G_WIRE, "WireframeOps", "make_combine_object"),
+          G_WIRE, "WireframeOps", "make_combine_object", "Combine"),
     Entry("AdvancedSurface_WfParallel", "Courbe parallèle", "Courbe parallèle à une courbe plane",
           G_WIRE, "WireframeOps", "make_parallel_object"),
     Entry("AdvancedSurface_ReflectLine", "Ligne de reflet", "Lignes de reflet d'une surface : angle constant avec une direction (cylindrique) ou depuis une origine (conique)",
-          G_WIRE, "ReflectLine", "make_reflect_line_object"),
+          G_WIRE, "ReflectLine", "make_reflect_line_object", "ReflectLine"),
     # --- opérations hybrides ----------------------------------------------------------------------------------
     Entry("AdvancedSurface_Extract", "Extraction", "Extrait arêtes, faces ou sommets avec propagation (point, tangence, courbure), mode complémentaire, fédération",
           G_HYBRID, "ExtractOps", "make_extract_object"),

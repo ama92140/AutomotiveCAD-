@@ -70,6 +70,18 @@ SUBTYPE_FIELDS = {
         "Equation": ("EqA", "EqB", "EqC", "EqD", "RefPoint", "RefAxes"),
         "Moyen": ("Points",),
     },
+    "Projection": {
+        "Normale": ("Line1", "Line2", "NearestSolution", "Smoothing"),
+        "Selon une direction": ("Line1", "Line2", "Direction", "NearestSolution", "Smoothing"),
+    },
+    "Combine": {
+        "Normales": ("Line1", "Line2", "NearestSolution"),
+        "Selon des directions": ("Line1", "Line2", "Direction", "Direction2", "NearestSolution"),
+    },
+    "ReflectLine": {
+        "Cylindriques": ("Face1", "Direction", "Angle", "AngleReference"),
+        "Conique": ("Face1", "Origin", "Angle", "AngleReference"),
+    },
     "Line": {
         "Point-Point": ("Point1", "Point2", "Support"),
         "Point-Direction": ("Point1", "Direction", "Support"),
@@ -92,6 +104,9 @@ SUBTYPE_FIELDS = {
 #: ordre des lignes du panneau quand il diffère de l'ordre de première apparition dans ``SUBTYPE_FIELDS`` (le type d'abord ;
 #: les sections « Référence » et « Projection » en dernier, comme dans la boîte de CATIA)
 FIELD_ORDER = {
+    "Projection": ("Line1", "Line2", "Direction", "NearestSolution", "Smoothing"),
+    "Combine": ("Line1", "Line2", "Direction", "Direction2", "NearestSolution"),
+    "ReflectLine": ("Face1", "Direction", "Origin", "Angle", "AngleReference"),
     "Plane": ("AxisLine", "RefPlane", "RefSurface", "Point1", "Point2", "Point3", "Line1", "Line2", "Distance", "Angle",
               "EqA", "EqB", "EqC", "EqD", "RefPoint", "RefAxes", "Points", "ProjectAxis", "ForbidNonCoplanar"),
     "Line": ("Point1", "Point2", "Direction", "Line1", "RefSurface", "Line2", "BisectorPoint", "Support", "RefPoint", "Angle",
@@ -124,6 +139,21 @@ LABELS = {
     ("Point", "Support"): {"Entre deux points": "Support :"},
     ("Point", "Euclidean"): {"Sur courbe": "Euclidien (sinon géodésique)"},
     ("Point", "FromEnd"): {"Sur courbe": "Inverser la direction", "Entre deux points": "Inverser la direction"},
+    ("Projection", "Line1"): {s: "Projeté :" for s in ("Normale", "Selon une direction")},
+    ("Projection", "Line2"): {s: "Support :" for s in ("Normale", "Selon une direction")},
+    ("Projection", "Direction"): {"Selon une direction": "Direction :"},
+    ("Projection", "NearestSolution"): {s: "Solution la plus proche" for s in ("Normale", "Selon une direction")},
+    ("Projection", "Smoothing"): {s: "Lissage :" for s in ("Normale", "Selon une direction")},
+    ("Combine", "Line1"): {s: "Courbe1 :" for s in ("Normales", "Selon des directions")},
+    ("Combine", "Line2"): {s: "Courbe2 :" for s in ("Normales", "Selon des directions")},
+    ("Combine", "Direction"): {"Selon des directions": "Direction1 :"},
+    ("Combine", "Direction2"): {"Selon des directions": "Direction2 :"},
+    ("Combine", "NearestSolution"): {s: "Solution la plus proche" for s in ("Normales", "Selon des directions")},
+    ("ReflectLine", "Face1"): {s: "Support :" for s in ("Cylindriques", "Conique")},
+    ("ReflectLine", "Direction"): {"Cylindriques": "Direction :"},
+    ("ReflectLine", "Origin"): {"Conique": "Origine :"},
+    ("ReflectLine", "Angle"): {s: "Angle :" for s in ("Cylindriques", "Conique")},
+    ("ReflectLine", "AngleReference"): {s: "Référence de l'angle :" for s in ("Cylindriques", "Conique")},
     ("Plane", "RefPlane"): {s: "Référence :" for s in ("Décalé", "Parallèle par un point", "Angle/Normal à un plan")},
     ("Plane", "Distance"): {"Décalé": "Décalage :"},
     ("Plane", "Point1"): {"Parallèle par un point": "Point :", "Par un point et une droite": "Point :", "Par trois points": "Point 1 :"},
@@ -205,7 +235,16 @@ COMMON = {
 }
 
 #: libellé du sélecteur de sous-type
-SUBTYPE_LABEL = {"Point": "Type de point :", "Plane": "Type de plan :", "Line": "Type de droite :", "Circle": "Type de cercle :"}
+SUBTYPE_LABEL = {"Point": "Type de point :", "Plane": "Type de plan :", "Line": "Type de droite :", "Circle": "Type de cercle :",
+                 "Projection": "Type de projection :", "Combine": "Type de combinaison :", "ReflectLine": "TYPE :"}
+
+#: listes de choix affichées en boutons radio (comme CATIA) : (feature, champ) -> nombre de colonnes
+RADIO = {("ReflectLine", "SubType"): 2, ("ReflectLine", "AngleReference"): 2, ("Projection", "Smoothing"): 3,
+         ("Line", "LengthType"): 2, ("Point", "CurveMode"): 1}
+
+
+def radio_columns(entry_kind, name):
+    return RADIO.get((entry_kind, name), 0)
 
 
 @dataclass
@@ -318,7 +357,8 @@ def apply_action(entry_kind, obj, action):
         obj.FromEnd = bool((here - b).Length < (here - a).Length)
 
 DIALOG_TITLE = {"Point": "Définition de point", "Plane": "Définition de plan", "Line": "Définition de droite",
-                "Circle": "Définition de cercle"}
+                "Circle": "Définition de cercle", "Projection": "Définition de la projection",
+                "Combine": "Définition de la combinaison", "ReflectLine": "Définition de la ligne de reflet"}
 
 
 def dialog_title(kind, default):

@@ -37,9 +37,9 @@ def _read(obj):
     shape = _shape(obj, "Face1")
     if not shape.Faces:
         raise AsInputError("AS_INPUT_INVALID", "Ligne de reflet : une face est attendue.", location="Reflect", data={"field": "Face1"})
-    kind = str(obj.Type)
+    kind = str(obj.SubType)
     try:
-        direction = RL.cylindrical(_v(obj.Direction)) if kind == "Cylindrique" else RL.conical(_v(obj.Origin))
+        direction = RL.cylindrical(_v(obj.Direction)) if kind == "Cylindriques" else RL.conical(_v(obj.Origin))
     except ValueError:
         raise AsInputError("AS_INPUT_INVALID", "Direction nulle.", location="Reflect", data={"field": "Direction"}) from None
     count = int(obj.Count)
@@ -121,9 +121,9 @@ def make_reflect_line_object(doc, name="AdvancedReflectLine"):
         return None
     obj = doc.addObject("Part::FeaturePython", name)
     _prop(obj, "App::PropertyLinkSub", "Face1", "Surface support")
-    _prop(obj, "App::PropertyEnumeration", "Type", "Type : cylindrique (direction) ou conique (origine)")
-    obj.Type = ["Cylindrique", "Conique"]
-    obj.Type = "Cylindrique"
+    _prop(obj, "App::PropertyEnumeration", "SubType", "Type : cylindriques (direction) ou conique (origine)")
+    obj.SubType = ["Cylindriques", "Conique"]
+    obj.SubType = "Cylindriques"
     _prop(obj, "App::PropertyVector", "Direction", "Direction (type cylindrique)")
     _prop(obj, "App::PropertyVector", "Origin", "Origine (type conique)")
     _prop(obj, "App::PropertyFloat", "Angle", "Angle de la ligne de reflet (degrés)")

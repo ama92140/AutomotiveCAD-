@@ -159,14 +159,56 @@ def _compute_intersection(spec, topdata):
 # Projection
 # ---------------------------------------------------------------------------
 
+PROJECTION_TYPES = ["Normale", "Selon une direction"]
+SMOOTHING = ["Aucun", "Tangence", "Courbure"]
+COMBINE_TYPES = ["Normales", "Selon des directions"]
+_CONTINUITY = {"Tangence": "C1", "Courbure": "C2"}
+
+
 def _read_projection(obj):
-    spec = {"curve": _shape(obj, "Line1"), "support": _shape(obj, "Line2"), "dir": None}
+    spec = {"curve": _shape(obj, "Line1"), "support": _shape(obj, "Line2"), "dir": None,
+            "nearest": bool(obj.NearestSolution), "smoothing": str(obj.Smoothing)}
     if not spec["support"].Faces:
         raise AsInputError("AS_INPUT_INVALID", "Projection : le support doit contenir une face.", location="Wireframe",
                            data={"field": "Line2"})
-    if bool(obj.UseDirection):
+    if str(obj.SubType) == "Selon une direction":
         spec["dir"] = _unit(obj.Direction, "Direction")
     return spec
+
+
+def _components(shape):
+    """Connected pieces of a curve result (wires, or lone edges)."""
+    edges = shape.Edges
+    if len(edges) <= 1:
+        return [shape]
+    return [Part.Wire(g) if len(g) > 1 else g[0] for g in Part.sortEdges(edges)]
+
+
+def _all_components(shape):
+    pieces = _components(shape)
+    return pieces[0] if len(pieces) == 1 else Part.Compound(pieces)
+
+
+def _nearest_component(shape, reference):
+    """The connected piece of ``shape`` closest to ``reference`` (CATIA « Solution la plus proche »)."""
+    pieces = _components(shape)
+    if len(pieces) <= 1:
+        return shape
+    return min(pieces, key=lambda c: c.distToShape(reference)[0])
+
+
+def _smooth(shape, mode):
+    """Each connected piece replaced by one B-spline approximating it with G1 (tangence) or G2 (courbure) continuity."""
+    out = []
+    for piece in _components(shape):
+        try:
+            pts = piece.discretize(Number=max(60, 12 * len(piece.Edges)))
+            bs = Part.BSplineCurve()
+            bs.approximate(Points=pts, DegMin=3, DegMax=8, Tolerance=1e-3, Continuity=_CONTINUITY[mode])
+            out.append(bs.toShape())
+        except Exception:
+            out.append(piece)                                       # not approximable (point, degenerate): keep as is
+    return out[0] if len(out) == 1 else Part.Compound(out)
 
 
 def _compute_projection(spec, topdata):
@@ -178,11 +220,12 @@ def _compute_projection(spec, topdata):
             res = support.makeParallelProjection(curve, _fc(spec["dir"]))
     except Part.OCCError as exc:
         raise AsInputError("AS_PROJECTION_EMPTY", "Projection impossible (%s)." % exc, location="Wireframe") from exc
-    if res.Edges and len(res.Edges) > 1:
-        try:
-            res = Part.Wire(Part.__sortEdges__(res.Edges))
-        except Exception:
-            pass
+    if res.Edges and spec["nearest"]:
+        res = _nearest_component(res, curve)
+    elif res.Edges and len(res.Edges) > 1:
+        res = _all_components(res)
+    if res.Edges and spec["smoothing"] in _CONTINUITY:
+        res = _smooth(res, spec["smoothing"])
     return _result(res, topdata, "AS_PROJECTION_EMPTY", "La projection ne produit aucune géométrie.")
 
 
@@ -190,9 +233,28 @@ def _compute_projection(spec, topdata):
 # Combine
 # ---------------------------------------------------------------------------
 
+def _planar_normal(shape, name):
+    """Normal of the plane of a planar curve (the « Normales » type extrudes each curve along its own plane normal)."""
+    pts = []
+    for e in shape.Edges:
+        pts.extend(_v(e.valueAt(u)) for u in np.linspace(e.FirstParameter, e.LastParameter, 17))
+    try:
+        plane, rms = C.plane_mean(pts)
+    except AsInputError:
+        plane, rms = None, None
+    if plane is None or rms > default_tolerance().resolution_length * 10:
+        raise AsInputError("AS_INPUT_INVALID", "Combinaison « Normales » : %s doit être une courbe plane non rectiligne." % name,
+                           location="Wireframe", data={"field": name})
+    return np.asarray(plane.normal, float)
+
+
 def _read_combine(obj):
-    return {"a": _shape(obj, "Line1"), "b": _shape(obj, "Line2"),
-            "da": _unit(obj.Direction, "Direction"), "db": _unit(obj.Direction2, "Direction2")}
+    a, b = _shape(obj, "Line1"), _shape(obj, "Line2")
+    if str(obj.SubType) == "Normales":
+        da, db = _planar_normal(a, "Line1"), _planar_normal(b, "Line2")
+    else:
+        da, db = _unit(obj.Direction, "Direction"), _unit(obj.Direction2, "Direction2")
+    return {"a": a, "b": b, "da": da, "db": db, "nearest": bool(obj.NearestSolution)}
 
 
 def _extrude_both(shape, d, length):
@@ -208,8 +270,10 @@ def _compute_combine(spec, topdata):
     length = max(bb.DiagonalLength, default_tolerance().resolution_length) * 2.0
     sa, sb = _extrude_both(spec["a"], spec["da"], length), _extrude_both(spec["b"], spec["db"], length)
     sec = sa.section(sb)
-    if sec.Edges:
-        sec = Part.Wire(Part.__sortEdges__(sec.Edges)) if len(sec.Edges) > 1 else sec.Edges[0]
+    if sec.Edges and spec["nearest"]:
+        sec = _nearest_component(sec, spec["a"])
+    elif sec.Edges:
+        sec = _all_components(sec)
     return _result(sec, topdata, "AS_NO_INTERSECTION", "Combine : les extrusions ne se coupent pas.")
 
 
@@ -309,9 +373,15 @@ def make_projection_object(doc, name="AdvancedProjection"):
     if doc is None:
         return None
     obj = _base(doc, name, ("Line1", "Line2"))
-    _prop(obj, "App::PropertyBool", "UseDirection", "Projeter selon une direction (sinon selon la normale)")
+    _prop(obj, "App::PropertyEnumeration", "SubType", "Type de projection")
+    obj.SubType = PROJECTION_TYPES
+    obj.SubType = PROJECTION_TYPES[0]
     _prop(obj, "App::PropertyVector", "Direction", "Direction de projection")
-    obj.UseDirection, obj.Direction = False, App.Vector(0, 0, -1)
+    _prop(obj, "App::PropertyBool", "NearestSolution", "Solution la plus proche")
+    _prop(obj, "App::PropertyEnumeration", "Smoothing", "Lissage")
+    obj.Smoothing = SMOOTHING
+    obj.Smoothing = SMOOTHING[0]
+    obj.Direction, obj.NearestSolution = App.Vector(0, 0, -1), True
     return _finish(obj, ProjectionProxy, doc)
 
 
@@ -319,9 +389,14 @@ def make_combine_object(doc, name="AdvancedCombine"):
     if doc is None:
         return None
     obj = _base(doc, name, ("Line1", "Line2"))
+    _prop(obj, "App::PropertyEnumeration", "SubType", "Type de combinaison")
+    obj.SubType = COMBINE_TYPES
+    obj.SubType = COMBINE_TYPES[0]
     _prop(obj, "App::PropertyVector", "Direction", "Direction d'extrusion de la courbe 1")
     _prop(obj, "App::PropertyVector", "Direction2", "Direction d'extrusion de la courbe 2")
+    _prop(obj, "App::PropertyBool", "NearestSolution", "Solution la plus proche")
     obj.Direction, obj.Direction2 = App.Vector(0, 0, 1), App.Vector(1, 0, 0)
+    obj.NearestSolution = True
     return _finish(obj, CombineProxy, doc)
 
 
