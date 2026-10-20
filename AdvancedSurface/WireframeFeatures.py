@@ -11,7 +11,8 @@ ce module ne fait que lire les propriétés, résoudre les références FreeCAD 
 convertir en ``Part``.
 
 Sous-types
-  Plane  : 3 points | Point et normale | Équation | 2 droites | Point et droite | Décalage | Angle | Moyen
+  Plane  : Décalé | Parallèle par un point | Angle/Normal à un plan | Par trois points | Par deux droites |
+           Par un point et une droite | Par une courbe plane | Normale à une courbe | Tangent à une surface | Equation | Moyen
   Line   : Point-Point | Point-Direction | Angle/Normale à une courbe | Tangente | Normale à une surface | Bissectrice
   Circle : Centre-Rayon | Centre-Point | 3 points | 2 points-Rayon | Centre-Axe | Bitangent-Rayon | Tritangent
 
@@ -33,8 +34,9 @@ from advanced_surface_services.common import execute_with_build
 
 G = "AdvancedSurface"
 
-PLANE_TYPES = ["3 points", "Point et normale", "Équation", "2 droites", "Point et droite",
-               "Décalage", "Angle", "Moyen"]
+PLANE_TYPES = ["Décalé", "Parallèle par un point", "Angle/Normal à un plan", "Par trois points", "Par deux droites",
+               "Par un point et une droite", "Par une courbe plane", "Normale à une courbe", "Tangent à une surface",
+               "Equation", "Moyen"]
 LINE_ANGLE = "Angle/Normale à une courbe"
 LINE_TYPES = ["Point-Point", "Point-Direction", LINE_ANGLE, "Tangente", "Normale à une surface", "Bissectrice"]
 LENGTH_TYPES = ["Longueur", "Point Début Infini", "Infinie", "Point Fin Infini"]
@@ -43,8 +45,9 @@ CIRCLE_TYPES = ["Centre-Rayon", "Centre-Point", "3 points", "2 points-Rayon", "C
 
 # Références (LinkSub) obligatoires par sous-type.
 _REQUIRED_LINKS = {
-    "Plane": {"2 droites": ("Line1", "Line2"), "Point et droite": ("Line1",),
-              "Décalage": ("RefPlane",), "Angle": ("RefPlane", "Line1")},
+    "Plane": {"Décalé": ("RefPlane",), "Parallèle par un point": ("RefPlane",), "Angle/Normal à un plan": ("AxisLine", "RefPlane"),
+              "Par deux droites": ("Line1", "Line2"), "Par un point et une droite": ("Line1",), "Par une courbe plane": ("Line1",),
+              "Normale à une courbe": ("Line1",), "Tangent à une surface": ("RefSurface",)},
     "Line": {"Angle/Normale à une courbe": ("Line1",), "Tangente": ("Line1", "Line2"), "Bissectrice": ("Line1", "Line2"),
              "Normale à une surface": ("RefSurface",)},
     "Circle": {"Centre-Axe": ("Line1",), "Bitangent-Rayon": ("Line1", "Line2"),
@@ -148,27 +151,90 @@ def _journal(topdata, shape, role):
 # Plane
 # ---------------------------------------------------------------------------
 
+def _project_axis(axis, plane):
+    """Axis line projected on the plane (its direction and a point of it)."""
+    d = axis.direction - float(np.dot(axis.direction, plane.normal)) * plane.normal
+    if np.linalg.norm(d) <= default_tolerance().resolution_angle:
+        raise AsInputError("AS_INPUT_INVALID", "L'axe de rotation est normal au plan de référence : projection impossible.",
+                           location="Wireframe", data={"field": "AxisLine"})
+    return C.Line(plane.project(axis.origin), d / np.linalg.norm(d))
+
+
+def _edge_plane(edge):
+    pts = [_v(edge.valueAt(u)) for u in np.linspace(edge.FirstParameter, edge.LastParameter, 33)]
+    plane, rms = C.plane_mean(pts)
+    if rms > default_tolerance().resolution_length * 10:
+        raise AsInputError("AS_INPUT_INVALID", "La courbe n'est pas plane (écart %.3g mm)." % rms, location="Wireframe",
+                           data={"field": "Line1"})
+    return plane
+
+
+def _point_on_edge(edge, ref):
+    """Parameter of the chosen point on the edge (nearest), else of its middle (by length)."""
+    if _is_unset(ref):
+        return edge.getParameterByLength(edge.Length / 2.0)
+    return min(max(edge.Curve.parameter(_fc(_point_of(ref, "RefPoint"))), edge.FirstParameter), edge.LastParameter)
+
+
+def _equation_plane(obj):
+    from WireframeCurves import reference_axes
+    n_local = np.array([float(obj.EqA), float(obj.EqB), float(obj.EqC)])
+    nn = float(np.linalg.norm(n_local))
+    if nn <= default_tolerance().eps_length:
+        raise AsInputError("AS_INPUT_INVALID", "Équation de plan dégénérée (A = B = C = 0).", location="Wireframe",
+                           data={"field": "EqA"})
+    axes = reference_axes(getattr(obj, "RefAxes", None))
+    origin, rot = (axes if axes is not None else (np.zeros(3), np.eye(3)))
+    n = rot @ n_local
+    n = n / np.linalg.norm(n)
+    if not _is_unset(getattr(obj, "RefPoint", None)):                     # the plane goes through the chosen point
+        return C.Plane(_point_of(obj.RefPoint, "RefPoint"), n)
+    return C.Plane(origin + float(obj.EqD) / nn * n, n)
+
+
 def _read_plane(obj):
     sub = getattr(obj, "SubType", PLANE_TYPES[0])
     _check_links("Plane", sub, obj)
     P = [_v(getattr(obj, n)) for n in ("Point1", "Point2", "Point3")]
     spec = {"sub": sub, "size": max(float(getattr(obj, "Size", 100.0)), default_tolerance().resolution_length)}
-    if sub == "3 points":
+    if sub == "Décalé":
+        distance = float(obj.Distance)
+        spec["plane"] = C.plane_offset(_plane_from_ref(obj.RefPlane, "RefPlane"), -distance if bool(obj.Reverse) else distance)
+    elif sub == "Parallèle par un point":
+        spec["plane"] = C.plane_from_point_normal(P[0], _plane_from_ref(obj.RefPlane, "RefPlane").normal)
+    elif sub == "Angle/Normal à un plan":
+        ref = _plane_from_ref(obj.RefPlane, "RefPlane")
+        axis = _line_from_ref(obj.AxisLine, "AxisLine")
+        if bool(obj.ProjectAxis):
+            axis = _project_axis(axis, ref)
+        spec["plane"] = C.plane_angle(ref, axis, float(obj.Angle))
+    elif sub == "Par trois points":
         spec["plane"] = C.plane_from_3_points(*P)
-    elif sub == "Point et normale":
-        spec["plane"] = C.plane_from_point_normal(P[0], _v(obj.Normal))
-    elif sub == "Équation":
-        eq = list(getattr(obj, "Equation", [0, 0, 1, 0])) + [0.0] * 4
-        spec["plane"] = C.plane_from_equation(*eq[:4])
-    elif sub == "2 droites":
-        spec["plane"] = C.plane_from_2_lines(_line_from_ref(obj.Line1, "Line1"), _line_from_ref(obj.Line2, "Line2"))
-    elif sub == "Point et droite":
+    elif sub == "Par deux droites":
+        l1, l2 = _line_from_ref(obj.Line1, "Line1"), _line_from_ref(obj.Line2, "Line2")
+        n = np.cross(l1.direction, l2.direction)
+        if not bool(obj.ForbidNonCoplanar) and np.linalg.norm(n) > np.sin(default_tolerance().resolution_angle):
+            spec["plane"] = C.Plane(l1.origin, n / np.linalg.norm(n))     # skew lines: through the first, parallel to the second
+        else:
+            spec["plane"] = C.plane_from_2_lines(l1, l2)
+    elif sub == "Par un point et une droite":
         spec["plane"] = C.plane_from_point_line(P[0], _line_from_ref(obj.Line1, "Line1"))
-    elif sub == "Décalage":
-        spec["plane"] = C.plane_offset(_plane_from_ref(obj.RefPlane, "RefPlane"), float(obj.Distance))
-    elif sub == "Angle":
-        spec["plane"] = C.plane_angle(_plane_from_ref(obj.RefPlane, "RefPlane"),
-                                      _line_from_ref(obj.Line1, "Line1"), float(obj.Angle))
+    elif sub == "Par une courbe plane":
+        spec["plane"] = _edge_plane(_element(obj.Line1, "Edge"))
+    elif sub == "Normale à une courbe":
+        edge = _element(obj.Line1, "Edge")
+        u = _point_on_edge(edge, obj.RefPoint)
+        spec["plane"] = C.plane_from_point_normal(_v(edge.valueAt(u)), _v(edge.tangentAt(u)))
+    elif sub == "Tangent à une surface":
+        face = _element(obj.RefSurface, "Face")
+        if _is_unset(obj.RefPoint):
+            u0, u1, v0, v1 = face.ParameterRange
+            u, v = 0.5 * (u0 + u1), 0.5 * (v0 + v1)
+        else:
+            u, v = face.Surface.parameter(_fc(_point_of(obj.RefPoint, "RefPoint")))
+        spec["plane"] = C.plane_from_point_normal(_v(face.valueAt(u, v)), _v(face.normalAt(u, v)))
+    elif sub == "Equation":
+        spec["plane"] = _equation_plane(obj)
     elif sub == "Moyen":
         pts = [_v(p) for p in getattr(obj, "Points", [])]
         spec["plane"], spec["rms"] = C.plane_mean(pts)
@@ -486,10 +552,25 @@ def make_plane_object(doc, name="AdvancedPlane"):
     obj = doc.addObject("Part::FeaturePython", name)
     _common(obj, PLANE_TYPES)
     _prop(obj, "App::PropertyFloat", "Size", "Côté du carré d'affichage (mm)")
-    _prop(obj, "App::PropertyFloatList", "Equation", "a, b, c, d de a·x + b·y + c·z + d = 0")
+    _prop(obj, "App::PropertyFloat", "EqA", "A de A·x + B·y + C·z = D")
+    _prop(obj, "App::PropertyFloat", "EqB", "B de A·x + B·y + C·z = D")
+    _prop(obj, "App::PropertyFloat", "EqC", "C de A·x + B·y + C·z = D")
+    _prop(obj, "App::PropertyFloat", "EqD", "D de A·x + B·y + C·z = D (mm)")
     _prop(obj, "App::PropertyVectorList", "Points", "Points du plan moyen")
+    _prop(obj, "App::PropertyLinkSub", "AxisLine", "Axe de rotation (droite ou arête)")
+    _prop(obj, "App::PropertyLinkSub", "RefSurface", "Surface")
+    _prop(obj, "App::PropertyLinkSub", "RefPoint", "Point de référence")
+    _prop(obj, "App::PropertyLinkSub", "RefAxes", "Système d'axes (défaut : absolu)")
+    _prop(obj, "App::PropertyBool", "ProjectAxis", "Projeter l'axe de rotation sur le plan de référence")
+    _prop(obj, "App::PropertyBool", "ForbidNonCoplanar", "Interdire les droites non coplanaires")
+    _prop(obj, "App::PropertyBool", "Reverse", "Inverser la direction")
     obj.Size = 100.0
-    obj.Equation = [0.0, 0.0, 1.0, 0.0]
+    obj.EqA = obj.EqB = 0.0
+    obj.EqC = 1.0
+    obj.EqD = 20.0
+    obj.Distance = 20.0
+    obj.Angle = 0.0
+    obj.ProjectAxis = obj.ForbidNonCoplanar = obj.Reverse = False
     obj.Points = []
     ensure_result_properties(obj)
     PlaneProxy(obj)

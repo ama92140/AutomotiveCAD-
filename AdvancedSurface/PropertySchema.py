@@ -58,13 +58,16 @@ SUBTYPE_FIELDS = {
         "Entre deux points": ("Point1", "Point2", "Ratio", "Support", "FromEnd"),
     },
     "Plane": {
-        "3 points": ("Point1", "Point2", "Point3"),
-        "Point et normale": ("Point1", "Normal"),
-        "Équation": ("Equation",),
-        "2 droites": ("Line1", "Line2"),
-        "Point et droite": ("Point1", "Line1"),
-        "Décalage": ("RefPlane", "Distance"),
-        "Angle": ("RefPlane", "Line1", "Angle"),
+        "Décalé": ("RefPlane", "Distance"),
+        "Parallèle par un point": ("RefPlane", "Point1"),
+        "Angle/Normal à un plan": ("AxisLine", "RefPlane", "Angle", "ProjectAxis"),
+        "Par trois points": ("Point1", "Point2", "Point3"),
+        "Par deux droites": ("Line1", "Line2", "ForbidNonCoplanar"),
+        "Par un point et une droite": ("Point1", "Line1"),
+        "Par une courbe plane": ("Line1",),
+        "Normale à une courbe": ("Line1", "RefPoint"),
+        "Tangent à une surface": ("RefSurface", "RefPoint"),
+        "Equation": ("EqA", "EqB", "EqC", "EqD", "RefPoint", "RefAxes"),
         "Moyen": ("Points",),
     },
     "Line": {
@@ -89,6 +92,8 @@ SUBTYPE_FIELDS = {
 #: ordre des lignes du panneau quand il diffère de l'ordre de première apparition dans ``SUBTYPE_FIELDS`` (le type d'abord ;
 #: les sections « Référence » et « Projection » en dernier, comme dans la boîte de CATIA)
 FIELD_ORDER = {
+    "Plane": ("AxisLine", "RefPlane", "RefSurface", "Point1", "Point2", "Point3", "Line1", "Line2", "Distance", "Angle",
+              "EqA", "EqB", "EqC", "EqD", "RefPoint", "RefAxes", "Points", "ProjectAxis", "ForbidNonCoplanar"),
     "Line": ("Point1", "Point2", "Direction", "Line1", "RefSurface", "Line2", "BisectorPoint", "Support", "RefPoint", "Angle",
              "TangentMode", "Length2", "StartUntil", "Length1", "EndUntil", "LengthType", "Symmetric", "OnSupport"),
     "Point": ("Point1", "Point2", "Line1", "RefPlane", "RefSurface", "CurveMode", "Direction", "PlaneH", "PlaneV", "Distance",
@@ -119,6 +124,24 @@ LABELS = {
     ("Point", "Support"): {"Entre deux points": "Support :"},
     ("Point", "Euclidean"): {"Sur courbe": "Euclidien (sinon géodésique)"},
     ("Point", "FromEnd"): {"Sur courbe": "Inverser la direction", "Entre deux points": "Inverser la direction"},
+    ("Plane", "RefPlane"): {s: "Référence :" for s in ("Décalé", "Parallèle par un point", "Angle/Normal à un plan")},
+    ("Plane", "Distance"): {"Décalé": "Décalage :"},
+    ("Plane", "Point1"): {"Parallèle par un point": "Point :", "Par un point et une droite": "Point :", "Par trois points": "Point 1 :"},
+    ("Plane", "Point2"): {"Par trois points": "Point 2 :"},
+    ("Plane", "Point3"): {"Par trois points": "Point 3 :"},
+    ("Plane", "AxisLine"): {"Angle/Normal à un plan": "Axe de rotation :"},
+    ("Plane", "Angle"): {"Angle/Normal à un plan": "Angle :"},
+    ("Plane", "ProjectAxis"): {"Angle/Normal à un plan": "Projeter l'axe de rotation sur le plan de référence"},
+    ("Plane", "Line1"): {"Par deux droites": "Droite 1 :", "Par un point et une droite": "Droite :", "Par une courbe plane": "Courbe :",
+                         "Normale à une courbe": "Courbe :"},
+    ("Plane", "Line2"): {"Par deux droites": "Droite 2 :"},
+    ("Plane", "ForbidNonCoplanar"): {"Par deux droites": "Interdire les droites non coplanaires"},
+    ("Plane", "RefSurface"): {"Tangent à une surface": "Surface :"},
+    ("Plane", "RefPoint"): {"Normale à une courbe": "Point :", "Tangent à une surface": "Point :", "Equation": "Point :"},
+    ("Plane", "RefAxes"): {"Equation": "Système d'axes :"},
+    ("Plane", "EqA"): {"Equation": "A :"}, ("Plane", "EqB"): {"Equation": "B :"},
+    ("Plane", "EqC"): {"Equation": "C :"}, ("Plane", "EqD"): {"Equation": "D :"},
+    ("Plane", "Points"): {"Moyen": "Points :"},
     ("Line", "Point1"): {"Point-Point": "Point 1 :", "Point-Direction": "Point :"},
     ("Line", "Point2"): {"Point-Point": "Point 2 :"},
     ("Line", "Direction"): {"Point-Direction": "Direction :"},
@@ -148,6 +171,8 @@ PLACEHOLDERS_BY_SUBTYPE = {
     ("Point", "RefPoint"): {"Coordonnées": "Défaut (Origine)", "Sur courbe": "Défaut (Extrémité)", "Sur plan": "Défaut (Origine)",
                             "Sur surface": "Défaut (Milieu)"},
     ("Line", "RefPoint"): {"Angle/Normale à une courbe": "Défaut (Début)", "Normale à une surface": "Défaut (Milieu)"},
+    ("Plane", "RefPoint"): {"Normale à une courbe": "Défaut (Milieu)", "Tangent à une surface": "Défaut (Milieu)",
+                            "Equation": "Aucune sélection"},
     ("Line", "Support"): {"Angle/Normale à une courbe": "Défaut (Plan)"},
 }
 
@@ -155,6 +180,9 @@ PLACEHOLDERS_BY_SUBTYPE = {
 ACTIONS = {
     ("Point", "Sur courbe"): (("nearest_end", "Extrémité la plus proche"), ("midpoint", "Point milieu")),
     ("Point", "Entre deux points"): (("midpoint", "Point milieu"),),
+    ("Plane", "Décalé"): (("reverse", "Inverser la Direction"),),
+    ("Plane", "Angle/Normal à un plan"): (("normal_to_plane", "Normal au plan"),),
+    ("Plane", "Equation"): (("parallel_to_screen", "Parallèle à l'écran"),),
     ("Line", "Point-Direction"): (("reverse", "Inverser la Direction"),),
     ("Line", "Angle/Normale à une courbe"): (("normal_to_curve", "Normale à la Courbe"), ("reverse", "Inverser la Direction")),
     ("Line", "Tangente"): (("reverse", "Inverser la Direction"), ("next_solution", "Solution suivante")),
@@ -172,7 +200,6 @@ def sections(entry_kind):
 
 #: champs communs à tous les sous-types d'une feature
 COMMON = {
-    "Plane": ("Size",),
     "Line": ("Length2", "StartUntil", "Length1", "EndUntil", "LengthType", "Symmetric"),
     "Circle": ("StartAngle", "EndAngle"),
 }
@@ -251,6 +278,19 @@ def actions_for(entry_kind, obj):
 def apply_action(entry_kind, obj, action):
     """Applique un bouton d'action aux propriétés de ``obj`` (le panneau relit ensuite les éditeurs)."""
     sub = str(getattr(obj, "SubType", ""))
+    if entry_kind == "Plane":
+        if action == "reverse":
+            obj.Reverse = not bool(obj.Reverse)
+        elif action == "normal_to_plane":
+            obj.Angle = 90.0
+        elif action == "parallel_to_screen":                      # the normal of the plane is the viewing direction
+            try:
+                import FreeCADGui
+                d = FreeCADGui.ActiveDocument.ActiveView.getViewDirection()
+                obj.EqA, obj.EqB, obj.EqC = d.x, d.y, d.z
+            except Exception:
+                pass
+        return
     if entry_kind == "Line":
         if action == "reverse":
             obj.Reverse = not bool(obj.Reverse)

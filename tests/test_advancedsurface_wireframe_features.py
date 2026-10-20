@@ -49,6 +49,7 @@ def _codes(obj):
 # ------------------------------------------------------------------------- planes
 def test_plane_three_points(doc):
     p = make_plane_object(doc)
+    p.SubType = "Par trois points"
     p.Point1, p.Point2, p.Point3 = V(0, 0, 5), V(1, 0, 5), V(0, 1, 5)
     p.Size = 40.0
     doc.recompute()
@@ -61,30 +62,118 @@ def test_plane_three_points(doc):
 
 def test_plane_collinear_points_is_a_typed_error(doc):
     p = make_plane_object(doc)
+    p.SubType = "Par trois points"
     p.Point1, p.Point2, p.Point3 = V(0, 0, 0), V(1, 0, 0), V(2, 0, 0)
     doc.recompute()
     assert p.OperationSuccess is False and _codes(p) == ["AS_INPUT_INVALID"]
 
 
-def test_plane_equation_and_point_normal(doc):
+def test_plane_equation_with_point_and_axes(doc):
     p = make_plane_object(doc)
-    p.SubType = "Équation"
-    p.Equation = [0.0, 0.0, 1.0, -7.0]          # z = 7
+    p.SubType = "Equation"
+    p.EqA, p.EqB, p.EqC, p.EqD = 0.0, 0.0, 1.0, 7.0          # z = 7
     doc.recompute()
     assert p.OperationSuccess and abs(p.Shape.BoundBox.ZMax - 7.0) < 1e-9
-    q = make_plane_object(doc, "P2")
-    q.SubType = "Point et normale"
-    q.Point1, q.Normal = V(0, 0, 2), V(0, 1, 0)
+    p.EqC, p.EqD = 2.0, 14.0                                 # same plane, any scale of (A, B, C, D)
     doc.recompute()
-    assert q.OperationSuccess and abs(q.Shape.BoundBox.YMin - 0.0) < 1e-9 and q.Shape.BoundBox.ZLength > 1
+    assert abs(p.Shape.BoundBox.ZMax - 7.0) < 1e-9
+    pt = doc.addObject("Part::Feature", "Pt")
+    pt.Shape = Part.Vertex(V(0, 0, 2))
+    q = make_plane_object(doc, "P2")
+    q.SubType = "Equation"
+    q.EqA, q.EqB, q.EqC, q.RefPoint = 0.0, 1.0, 0.0, (pt, ["Vertex1"])
+    doc.recompute()                                          # normal Y through the point
+    assert q.OperationSuccess and abs(q.Shape.BoundBox.YMin) < 1e-9 and q.Shape.BoundBox.ZLength > 1
+    ax = doc.addObject("App::Placement", "Ax")
+    ax.Placement = App.Placement(V(0, 0, 10), App.Rotation(V(1, 0, 0), 90))   # local Z becomes -Y ... local Y becomes +Z
+    r = make_plane_object(doc, "P3")
+    r.SubType = "Equation"
+    r.EqA, r.EqB, r.EqC, r.EqD, r.RefAxes = 0.0, 1.0, 0.0, 3.0, (ax, [""])   # local y = 3 -> global z = 13
+    doc.recompute()
+    assert r.OperationSuccess, [d.message_fr for d in load_diagnostics(r).items]
+    assert abs(r.Shape.BoundBox.ZMin - 13.0) < 1e-9 and abs(r.Shape.BoundBox.ZMax - 13.0) < 1e-9
+
+
+def test_plane_parallel_through_a_point(doc):
+    base = doc.addObject("Part::Feature", "Base")
+    base.Shape = Part.makePlane(10, 10)
+    p = make_plane_object(doc)
+    p.SubType, p.RefPlane, p.Point1 = "Parallèle par un point", (base, ["Face1"]), V(1, 2, 9)
+    doc.recompute()
+    assert p.OperationSuccess and abs(p.Shape.BoundBox.ZMin - 9.0) < 1e-9 and abs(p.Shape.BoundBox.ZMax - 9.0) < 1e-9
+
+
+def test_plane_angle_normal_and_projected_axis(doc):
+    base = doc.addObject("Part::Feature", "Base")
+    base.Shape = Part.makePlane(10, 10)
+    axis = _edge_obj(doc, "Axis", (0, 0, 0), (10, 0, 0))
+    p = make_plane_object(doc)
+    p.SubType, p.RefPlane, p.AxisLine, p.Angle = "Angle/Normal à un plan", (base, ["Face1"]), (axis, ["Edge1"]), 90.0
+    doc.recompute()
+    assert p.OperationSuccess and abs(abs(p.Shape.normalAt(0, 0).y) - 1.0) < 1e-9
+    high = _edge_obj(doc, "High", (0, 0, 4), (10, 0, 4))                 # parallel to the plane, 4 mm above it
+    p.AxisLine = (high, ["Edge1"])
+    doc.recompute()
+    assert not p.OperationSuccess and "AS_INPUT_INVALID" in _codes(p)
+    p.ProjectAxis = True                                                 # projected on the reference plane first
+    doc.recompute()
+    assert p.OperationSuccess and abs(abs(p.Shape.normalAt(0, 0).y) - 1.0) < 1e-9
+
+
+def test_plane_by_two_skew_lines_unless_forbidden(doc):
+    p = make_plane_object(doc)
+    p.SubType = "Par deux droites"
+    p.Line1 = (_edge_obj(doc, "A", (0, 0, 0), (10, 0, 0)), ["Edge1"])
+    p.Line2 = (_edge_obj(doc, "B", (0, 0, 5), (0, 10, 5)), ["Edge1"])
+    doc.recompute()                                                      # skew: through the first, parallel to the second
+    assert p.OperationSuccess and abs(abs(p.Shape.normalAt(0, 0).z) - 1.0) < 1e-9 and abs(p.Shape.BoundBox.ZMin) < 1e-9
+    p.ForbidNonCoplanar = True
+    doc.recompute()
+    assert not p.OperationSuccess and "AS_INPUT_INVALID" in _codes(p)
+
+
+def test_plane_by_a_planar_curve_and_normal_to_a_curve(doc):
+    circle = doc.addObject("Part::Feature", "C")
+    circle.Shape = Part.makeCircle(5.0, V(1, 2, 3), V(0, 1, 0))
+    p = make_plane_object(doc)
+    p.SubType, p.Line1 = "Par une courbe plane", (circle, ["Edge1"])
+    doc.recompute()
+    assert p.OperationSuccess and abs(abs(p.Shape.normalAt(0, 0).y) - 1.0) < 1e-9 and abs(p.Shape.BoundBox.YMin - 2.0) < 1e-9
+    bent = doc.addObject("Part::Feature", "Bent")
+    bent.Shape = Part.makeHelix(2.0, 6.0, 3.0)
+    p.Line1 = (bent, ["Edge1"])
+    doc.recompute()
+    assert not p.OperationSuccess and "AS_INPUT_INVALID" in _codes(p)
+    line = _edge_obj(doc, "L", (0, 0, 0), (10, 0, 0))
+    n = make_plane_object(doc, "N")
+    n.SubType, n.Line1 = "Normale à une courbe", (line, ["Edge1"])
+    doc.recompute()                                                      # default point: the middle of the curve
+    assert n.OperationSuccess and abs(n.Shape.BoundBox.XMin - 5.0) < 1e-9 and abs(n.Shape.BoundBox.XMax - 5.0) < 1e-9
+    pt = doc.addObject("Part::Feature", "Pt")
+    pt.Shape = Part.Vertex(V(2, 0, 0))
+    n.RefPoint = (pt, ["Vertex1"])
+    doc.recompute()
+    assert abs(n.Shape.BoundBox.XMin - 2.0) < 1e-9
+
+
+def test_plane_tangent_to_a_surface(doc):
+    cyl = doc.addObject("Part::Feature", "Cyl")
+    cyl.Shape = [f for f in Part.makeCylinder(5, 10).Faces if type(f.Surface).__name__ == "Cylinder"][0]
+    pt = doc.addObject("Part::Feature", "Pt")
+    pt.Shape = Part.Vertex(V(0, 5, 4))
+    p = make_plane_object(doc)
+    p.SubType, p.RefSurface, p.RefPoint = "Tangent à une surface", (cyl, ["Face1"]), (pt, ["Vertex1"])
+    doc.recompute()
+    assert p.OperationSuccess, [d.message_fr for d in load_diagnostics(p).items]
+    assert abs(abs(p.Shape.normalAt(0, 0).y) - 1.0) < 1e-6 and abs(p.Shape.BoundBox.YMin - 5.0) < 1e-6
 
 
 def test_plane_from_two_lines_requires_links(doc):
     p = make_plane_object(doc)
-    p.SubType = "2 droites"
+    p.SubType = "Par deux droites"
     doc.recompute()
     d = load_diagnostics(p).items[0]
-    assert d.code == "AS_INPUT_MISSING" and d.data == {"field": "Line1", "subtype": "2 droites"}
+    assert d.code == "AS_INPUT_MISSING" and d.data == {"field": "Line1", "subtype": "Par deux droites"}
     p.Line1 = (_edge_obj(doc, "X", (0, 0, 0), (10, 0, 0)), ["Edge1"])
     p.Line2 = (_edge_obj(doc, "Y", (0, 0, 0), (0, 10, 0)), ["Edge1"])
     doc.recompute()
@@ -95,11 +184,15 @@ def test_plane_offset_from_a_planar_face_and_rejection_of_curved_face(doc):
     base = doc.addObject("Part::Feature", "Base")
     base.Shape = Part.makePlane(10, 10)
     p = make_plane_object(doc)
-    p.SubType = "Décalage"
+    p.SubType = "Décalé"
     p.RefPlane = (base, ["Face1"])
     p.Distance = 3.0
     doc.recompute()
     assert p.OperationSuccess and abs(p.Shape.BoundBox.ZMin - 3.0) < 1e-9
+    p.Reverse = True                                                      # « Inverser la Direction »
+    doc.recompute()
+    assert abs(p.Shape.BoundBox.ZMin + 3.0) < 1e-9
+    p.Reverse = False
     cyl = doc.addObject("Part::Feature", "Cyl")
     cyl.Shape = Part.makeCylinder(5, 10)
     p.RefPlane = (cyl, ["Face1"])

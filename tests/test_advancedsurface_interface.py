@@ -107,9 +107,9 @@ def test_schema_kinds_and_choices(doc):
     from HybridOps import make_join_object
     plane = make_plane_object(doc)
     by_name = {f.name: f for f in PS.describe(plane)}
-    assert by_name["SubType"].kind == "enum" and "3 points" in by_name["SubType"].choices
+    assert by_name["SubType"].kind == "enum" and "Par trois points" in by_name["SubType"].choices
     assert by_name["Point1"].kind == "vector" and by_name["Line1"].kind == "link"
-    assert by_name["Equation"].kind == "floatlist" and by_name["Points"].kind == "vectorlist"
+    assert by_name["EqA"].kind == "float" and by_name["Points"].kind == "vectorlist"
     join = {f.name: f for f in PS.describe(make_join_object(doc))}
     assert join["Elements"].kind == "linklist" and join["CheckConnexity"].kind == "bool" and join["Tolerance"].kind == "float"
 
@@ -492,10 +492,10 @@ def test_point_action_buttons_change_the_object(doc, gui):
 def test_plane_line_circle_panels_follow_their_type(doc, gui):
     obj, panel = _panel(doc, "AdvancedSurface_WfPlane")
     shown = lambda: {n for n, (_l, ed) in panel._rows.items() if not ed.isHidden()}           # noqa: E731
-    assert shown() == {"SubType", "Point1", "Point2", "Point3", "Size"}
-    panel.editors["SubType"].write("Décalage")
+    assert shown() == {"SubType", "RefPlane", "Distance"}                                      # first type: Décalé
+    panel.editors["SubType"].write("Par trois points")
     panel.editors["SubType"].changed.emit()
-    assert shown() == {"SubType", "RefPlane", "Distance", "Size"}
+    assert shown() == {"SubType", "Point1", "Point2", "Point3"}
     obj2, p2 = _panel(doc, "AdvancedSurface_WfCircle")
     p2.editors["SubType"].write("Tritangent")
     p2.editors["SubType"].changed.emit()
@@ -553,6 +553,58 @@ def test_line_panel_buttons_and_type_defaults(doc, gui):
     panel.editors["SubType"].write("Point-Point")
     panel.editors["SubType"].changed.emit()
     assert panel.editors["Length1"].read() == 0.0 and panel._action_buttons == []
+
+
+def test_plane_panel_follows_the_catia_dialog_for_each_type(doc, gui):
+    obj, panel = _panel(doc, "AdvancedSurface_WfPlane")
+    expected = {
+        "Décalé": ["RefPlane", "Distance"],
+        "Parallèle par un point": ["RefPlane", "Point1"],
+        "Angle/Normal à un plan": ["AxisLine", "RefPlane", "Angle", "ProjectAxis"],
+        "Par trois points": ["Point1", "Point2", "Point3"],
+        "Par deux droites": ["Line1", "Line2", "ForbidNonCoplanar"],
+        "Par un point et une droite": ["Point1", "Line1"],
+        "Par une courbe plane": ["Line1"],
+        "Normale à une courbe": ["Line1", "RefPoint"],
+        "Tangent à une surface": ["RefSurface", "RefPoint"],
+        "Equation": ["EqA", "EqB", "EqC", "EqD", "RefPoint", "RefAxes"],
+        "Moyen": ["Points"],
+    }
+    assert list(obj.getEnumerationsOfProperty("SubType")) == list(expected)                  # the eleven CATIA types, in order
+    rows = [f.name for f in panel.fields]
+    for sub, names in expected.items():
+        panel.editors["SubType"].write(sub)
+        panel.editors["SubType"].changed.emit()
+        shown = {n for n, (_l, ed) in panel._rows.items() if not ed.isHidden()}
+        assert shown == {"SubType"} | set(names), sub
+        assert [n for n in rows if n in shown and n != "SubType"] == names, sub
+    panel.editors["SubType"].write("Décalé")
+    panel.editors["SubType"].changed.emit()
+    assert panel._rows["Distance"][0].text() == "Décalage :" and panel._rows["RefPlane"][0].text() == "Référence :"
+    assert [b.text() for b in panel._action_buttons] == ["Inverser la Direction"]
+    assert panel.editors["Distance"].read() == 20.0                                           # CATIA default offset
+    panel.editors["SubType"].write("Equation")
+    panel.editors["SubType"].changed.emit()
+    assert panel.editors["EqC"].read() == 1.0 and panel.editors["EqD"].read() == 20.0
+    assert panel.editors["RefAxes"].edit.placeholderText() == "Par défaut (Absolu)"
+    assert panel.editors["RefPoint"].edit.placeholderText() == "Aucune sélection"
+    assert [b.text() for b in panel._action_buttons] == ["Parallèle à l'écran"]
+    assert panel._ref_header is None                                                          # no « Référence » section for planes
+
+
+def test_plane_panel_buttons(doc, gui):
+    obj, panel = _panel(doc, "AdvancedSurface_WfPlane")
+    base = _feat(doc, "Base", Part.makePlane(10, 10))
+    panel.editors["RefPlane"].write((base, "Face1"))
+    panel.editors["Distance"].write(3.0)
+    panel.editors["Distance"].changed.emit()
+    assert abs(obj.Shape.BoundBox.ZMin - 3.0) < 1e-9
+    panel.run_action("reverse")
+    assert obj.Reverse is True and abs(obj.Shape.BoundBox.ZMin + 3.0) < 1e-9
+    panel.editors["SubType"].write("Angle/Normal à un plan")
+    panel.editors["SubType"].changed.emit()
+    panel.run_action("normal_to_plane")
+    assert obj.Angle == 90.0 and panel.editors["Angle"].read() == 90.0
 
 
 def test_features_without_modes_still_show_everything(doc, gui):
