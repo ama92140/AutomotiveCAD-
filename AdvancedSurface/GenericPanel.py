@@ -591,6 +591,10 @@ class FeaturePanel:
         self._refresh_visibility()
         if self.live.isChecked():
             self.recompute()
+            if name == "next_solution" and PS.solution_overflow(self.obj):          # past the last solution : back to the first
+                self.obj.Solution = 0
+                self._sync_editors()
+                self.recompute()
 
     def _refresh_visibility(self):
         visible = {f.name for f in PS.visible_fields(self.entry.kind, self.obj, self.fields)}

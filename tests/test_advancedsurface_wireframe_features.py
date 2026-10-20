@@ -420,7 +420,7 @@ def test_circle_center_radius_full(doc):
 def test_circle_arc_between_angles(doc):
     c = make_circle_object(doc)
     c.Center, c.Radius = V(0, 0, 0), 4.0
-    c.StartAngle, c.EndAngle = 0.0, 90.0
+    c.LimitMode, c.StartAngle, c.EndAngle = "Arc", 0.0, 90.0
     doc.recompute()
     assert c.OperationSuccess and abs(c.Shape.Length - 2 * math.pi * 4.0 / 4) < 1e-9
     bb = c.Shape.BoundBox
@@ -430,14 +430,14 @@ def test_circle_arc_between_angles(doc):
 def test_circle_arc_wrapping_through_360(doc):
     c = make_circle_object(doc)
     c.Radius = 2.0
-    c.StartAngle, c.EndAngle = 270.0, 90.0                 # 180 deg through angle 0
+    c.LimitMode, c.StartAngle, c.EndAngle = "Arc", 270.0, 90.0                 # 180 deg through angle 0
     doc.recompute()
     assert c.OperationSuccess and abs(c.Shape.Length - math.pi * 2.0) < 1e-9
 
 
 def test_circle_three_points(doc):
     c = make_circle_object(doc)
-    c.SubType = "3 points"
+    c.SubType = "3 Points"
     c.Point1, c.Point2, c.Point3 = V(2, 0, 0), V(0, 2, 0), V(-2, 0, 0)
     doc.recompute()
     assert c.OperationSuccess and abs(c.Shape.Length - 2 * math.pi * 2.0) < 1e-9
@@ -445,7 +445,7 @@ def test_circle_three_points(doc):
 
 def test_circle_two_points_radius_sides(doc):
     c = make_circle_object(doc)
-    c.SubType = "2 points-Rayon"
+    c.SubType = "2 Points - Rayon"
     c.Point1, c.Point2, c.Radius = V(-3, 0, 0), V(3, 0, 0), 5.0
     c.Side = 1
     doc.recompute()
@@ -457,7 +457,7 @@ def test_circle_two_points_radius_sides(doc):
 
 def test_circle_radius_too_small_for_two_points(doc):
     c = make_circle_object(doc)
-    c.SubType = "2 points-Rayon"
+    c.SubType = "2 Points - Rayon"
     c.Point1, c.Point2, c.Radius = V(-3, 0, 0), V(3, 0, 0), 2.0
     doc.recompute()
     assert _codes(c) == ["AS_INPUT_INVALID"] and load_diagnostics(c).items[0].data["minimum"] == pytest.approx(3.0)
@@ -465,7 +465,7 @@ def test_circle_radius_too_small_for_two_points(doc):
 
 def test_circle_bitangent_has_four_solutions_and_index_is_checked(doc):
     c = make_circle_object(doc)
-    c.SubType = "Bitangent-Rayon"
+    c.SubType = "Bitangent - Rayon"
     c.Line1 = (_edge_obj(doc, "X", (0, 0, 0), (10, 0, 0)), ["Edge1"])
     c.Line2 = (_edge_obj(doc, "Y", (0, 0, 0), (0, 10, 0)), ["Edge1"])
     c.Radius = 2.0
@@ -496,12 +496,111 @@ def test_circle_tritangent_incircle(doc):
 
 def test_circle_center_axis(doc):
     c = make_circle_object(doc)
-    c.SubType = "Centre-Axe"
+    c.SubType = "Center - Axe"
     c.Line1 = (_edge_obj(doc, "Axis", (0, 0, 0), (0, 0, 10)), ["Edge1"])
-    c.Point1 = V(3, 4, 6)
-    doc.recompute()
+    c.Point1, c.Radius = V(3, 4, 6), 5.0
+    doc.recompute()                                                       # the point is projected on the axis: it gives the height
     assert c.OperationSuccess and abs(c.Shape.Length - 2 * math.pi * 5.0) < 1e-9
-    assert abs(c.Shape.BoundBox.ZMin - 6.0) < 1e-9
+    assert abs(c.Shape.BoundBox.ZMin - 6.0) < 1e-9 and c.Shape.BoundBox.Center.distanceToPoint(V(0, 0, 6)) < 1e-9
+    c.ProjectPoint = False                                                # not projected: the point itself is the centre
+    doc.recompute()
+    assert c.Shape.BoundBox.Center.distanceToPoint(V(3, 4, 6)) < 1e-9
+
+
+def _pt(doc, name, xyz):
+    o = doc.addObject("Part::Feature", name)
+    o.Shape = Part.Vertex(V(*xyz))
+    return o
+
+
+def test_circle_limit_modes_between_points_and_complement(doc):
+    c = make_circle_object(doc)
+    c.SubType = "3 Points"
+    c.Point1, c.Point2, c.Point3 = V(2, 0, 0), V(0, 2, 0), V(-2, 0, 0)
+    c.LimitMode = "Entre points"                                          # the arc from the first to the last point through the second
+    doc.recompute()
+    assert c.OperationSuccess and abs(c.Shape.Length - math.pi * 2.0) < 1e-9 and c.Shape.BoundBox.YMax > 1.99
+    c.Point2 = V(0, -2, 0)                                                # through the lower point : the other half
+    doc.recompute()
+    assert c.Shape.BoundBox.YMin < -1.99 and c.Shape.BoundBox.YMax < 1e-6
+    c.LimitMode = "Complémentaire"
+    doc.recompute()
+    assert c.Shape.BoundBox.YMax > 1.99 and c.Shape.BoundBox.YMin > -1e-6
+    c.LimitMode = "Complet"
+    doc.recompute()
+    assert abs(c.Shape.Length - 2 * math.pi * 2.0) < 1e-9
+    two = make_circle_object(doc, "Two")
+    two.SubType = "2 Points - Rayon"
+    two.Point1, two.Point2, two.Radius, two.LimitMode = V(-3, 0, 0), V(3, 0, 0), 5.0, "Entre points"
+    doc.recompute()                                                       # the short arc (centre below : the arc bulges upwards)
+    assert two.OperationSuccess and two.Shape.Length < math.pi * 5.0
+
+
+def test_circle_next_solution_flips_the_two_points_radius_side(doc):
+    c = make_circle_object(doc)
+    c.SubType = "2 Points - Rayon"
+    c.Point1, c.Point2, c.Radius = V(-3, 0, 0), V(3, 0, 0), 5.0
+    doc.recompute()
+    first = c.Shape.BoundBox.Center.y
+    c.Solution = 1
+    doc.recompute()
+    assert abs(c.Shape.BoundBox.Center.y + first) < 1e-9 and abs(first) > 1.0
+
+
+def test_circle_support_axis_and_on_support(doc):
+    floor = doc.addObject("Part::Feature", "Floor")
+    floor.Shape = Part.makePlane(20, 20, V(-5, -5, 5))
+    c = make_circle_object(doc)
+    c.Center, c.Radius, c.Support = V(1, 2, 9), 3.0, (floor, ["Face1"])
+    doc.recompute()                                                       # axis from the support plane, centre kept
+    assert c.OperationSuccess and abs(c.Shape.BoundBox.Center.z - 9.0) < 1e-9
+    c.OnSupport = True                                                    # centre projected on the support
+    doc.recompute()
+    assert abs(c.Shape.BoundBox.Center.z - 5.0) < 1e-9
+    d = make_circle_object(doc, "D")
+    d.Center, d.Radius, d.Normal, d.AxisManual = V(0, 0, 0), 2.0, V(1, 0, 0), True
+    doc.recompute()
+    assert d.OperationSuccess and d.Shape.BoundBox.XLength < 1e-9 and abs(d.Shape.BoundBox.YLength - 4.0) < 1e-9
+
+
+def test_circle_bitangent_through_a_point(doc):
+    c = make_circle_object(doc)
+    c.SubType = "Bitangent - Point"
+    c.Line1 = (_edge_obj(doc, "X", (0, 0, 0), (10, 0, 0)), ["Edge1"])
+    c.Line2 = (_edge_obj(doc, "Y", (0, 0, 0), (0, 10, 0)), ["Edge1"])
+    c.Point1 = V(2, 1, 0)
+    radii = set()
+    for k in range(2):
+        c.Solution = k
+        doc.recompute()
+        assert c.OperationSuccess, [d.message_fr for d in load_diagnostics(c).items]
+        centre = c.Shape.BoundBox.Center
+        r = c.Shape.Length / (2 * math.pi)
+        assert abs(centre.x - r) < 1e-4 and abs(centre.y - r) < 1e-4                    # tangent to both axes
+        assert abs((centre - V(2, 1, 0)).Length - r) < 1e-4                              # through the point
+        radii.add(round(r, 3))
+    assert radii == {1.0, 5.0}
+    c.Trim1 = True
+    doc.recompute()
+    assert c.OperationSuccess and "AS_OPTION_NOT_APPLIED" in _codes(c)
+
+
+def test_circle_centre_tangent_to_a_curve(doc):
+    ring = doc.addObject("Part::Feature", "Ring")
+    ring.Shape = Part.makeCircle(5.0, V(8, 0, 0))
+    centre = _pt(doc, "Centre", (0, 0, 0))
+    c = make_circle_object(doc)
+    c.SubType = "Centre - Tangente"
+    c.CenterElement, c.Line1 = (centre, ["Vertex1"]), (ring, ["Edge1"])
+    doc.recompute()
+    assert c.OperationSuccess, [d.message_fr for d in load_diagnostics(c).items]
+    assert abs(c.Shape.Length / (2 * math.pi) - 3.0) < 1e-6                              # nearest point of the ring
+    c.Solution = 1
+    doc.recompute()
+    assert abs(c.Shape.Length / (2 * math.pi) - 13.0) < 1e-6                             # then the farthest one
+    c.Solution = 2
+    doc.recompute()                                                                      # « Solution suivante » wraps around
+    assert c.OperationSuccess and abs(c.Shape.Length / (2 * math.pi) - 3.0) < 1e-6
 
 
 def test_missing_link_for_a_subtype_is_reported_before_computing(doc):

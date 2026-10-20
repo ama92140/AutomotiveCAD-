@@ -504,7 +504,8 @@ def test_plane_line_circle_panels_follow_their_type(doc, gui):
     p2.editors["SubType"].write("Tritangent")
     p2.editors["SubType"].changed.emit()
     assert {n for n, (_l, ed) in p2._rows.items() if not ed.isHidden()} == {
-        "SubType", "Line1", "Line2", "Line3", "Solution", "StartAngle", "EndAngle"}
+        "SubType", "Line1", "Trim1", "Line2", "Line3", "Trim3", "Support", "AxisManual", "Normal", "LimitMode", "StartAngle",
+        "EndAngle"}
     obj3, p3 = _panel(doc, "AdvancedSurface_WfLine")
     assert "Direction" not in {n for n, (_l, ed) in p3._rows.items() if not ed.isHidden()}
 
@@ -690,6 +691,66 @@ def test_intersection_parallel_and_offset3d_panels_follow_the_catia_dialogs(doc,
     before = obj3.Offset
     p3.run_action("reverse_offset")
     assert obj3.Offset == -before
+
+
+def test_circle_panel_follows_the_catia_dialog_for_each_type(doc, gui):
+    obj, panel = _panel(doc, "AdvancedSurface_WfCircle")
+    assert panel.form.windowTitle() == "Définition du cercle" and panel._rows["SubType"][0].text() == "Type de cercle :"
+    tail = ["LimitMode", "StartAngle", "EndAngle"]
+    expected = {
+        "Centre - Rayon": ["Center", "Support", "Radius", "OnSupport", "AxisManual", "Normal"],
+        "Centre - Point": ["Center", "Point1", "Support", "OnSupport", "AxisManual", "Normal"],
+        "2 Points - Rayon": ["Point1", "Point2", "Support", "Radius", "OnSupport", "AxisManual", "Normal"],
+        "3 Points": ["Point1", "Point2", "Point3", "OnSupport3", "Support", "AxisManual", "Normal"],
+        "Center - Axe": ["Line1", "Point1", "Radius", "ProjectPoint", "AxisManual", "Normal"],
+        "Bitangent - Rayon": ["Line1", "Trim1", "Line2", "Trim2", "Support", "Radius", "AxisManual", "Normal"],
+        "Bitangent - Point": ["Line1", "Trim1", "Line2", "Trim2", "Point1", "Support", "AxisManual", "Normal"],
+        "Tritangent": ["Line1", "Trim1", "Line2", "Line3", "Trim3", "Support", "AxisManual", "Normal"],
+        "Centre - Tangente": ["CenterElement", "Line1", "Support", "Radius", "AxisManual", "Normal"],
+    }
+    assert list(obj.getEnumerationsOfProperty("SubType")) == list(expected)                  # the nine CATIA types, in order
+    rows = [f.name for f in panel.fields]
+    for sub, names in expected.items():
+        panel.editors["SubType"].write(sub)
+        panel.editors["SubType"].changed.emit()
+        shown = {n for n, (_l, ed) in panel._rows.items() if not ed.isHidden()}
+        assert shown == {"SubType"} | set(names) | set(tail), sub
+        assert [n for n in rows if n in shown and n != "SubType"] == names + tail, sub
+    panel.editors["SubType"].write("Centre - Rayon")
+    panel.editors["SubType"].changed.emit()
+    assert panel._rows["Center"][0].text() == "Centre :" and panel._rows["Normal"][0].text() == "Direction de l'axe :"
+    assert panel.editors["Support"].edit.placeholderText() == "Défaut (Plan)"
+    assert not panel.editors["Normal"].isEnabled() and not panel.editors["StartAngle"].isEnabled()      # greyed, as in CATIA
+    panel.editors["AxisManual"].write(True)
+    panel.editors["AxisManual"].changed.emit()
+    assert panel.editors["Normal"].isEnabled()
+    panel.editors["LimitMode"].write("Arc")
+    panel.editors["LimitMode"].changed.emit()
+    assert panel.editors["StartAngle"].isEnabled() and panel.editors["EndAngle"].isEnabled()
+    assert set(panel._headers) == {"Relimitations du cercle"} and sorted(panel.editors["LimitMode"].buttons) == sorted(
+        ["Arc", "Complet", "Entre points", "Complémentaire"])
+    assert panel._rows["StartAngle"][0].text() == "Début :" and panel._rows["EndAngle"][0].text() == "Fin :"
+
+
+def test_circle_next_solution_button_wraps_around(doc, gui):
+    obj, panel = _panel(doc, "AdvancedSurface_WfCircle")
+    panel.editors["SubType"].write("Bitangent - Rayon")
+    panel.editors["SubType"].changed.emit()
+    x = _feat(doc, "X", Part.makeLine(V(0, 0, 0), V(10, 0, 0)))
+    y = _feat(doc, "Y", Part.makeLine(V(0, 0, 0), V(0, 10, 0)))
+    panel.editors["Line1"].write((x, "Edge1"))
+    panel.editors["Line2"].write((y, "Edge1"))
+    panel.editors["Radius"].write(2.0)
+    panel.editors["Radius"].changed.emit()
+    assert obj.OperationSuccess and [b.text() for b in panel._action_buttons] == ["Solution suivante"]
+    seen = []
+    for _ in range(3):
+        panel.run_action("next_solution")
+        seen.append(obj.Solution)
+        assert obj.OperationSuccess
+    assert seen == [1, 2, 3]                                                                  # four solutions for two crossing lines
+    panel.run_action("next_solution")                                                         # past the last solution
+    assert obj.Solution == 0 and obj.OperationSuccess
 
 
 def test_features_without_modes_still_show_everything(doc, gui):

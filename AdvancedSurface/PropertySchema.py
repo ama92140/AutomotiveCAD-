@@ -91,19 +91,23 @@ SUBTYPE_FIELDS = {
         "Bissectrice": ("Line1", "Line2", "BisectorPoint", "Support"),
     },
     "Circle": {
-        "Centre-Rayon": ("Center", "Normal", "Radius"),
-        "Centre-Point": ("Center", "Point1", "Normal"),
-        "3 points": ("Point1", "Point2", "Point3"),
-        "2 points-Rayon": ("Point1", "Point2", "Radius", "Normal", "Side"),
-        "Centre-Axe": ("Point1", "Line1"),
-        "Bitangent-Rayon": ("Line1", "Line2", "Radius", "Solution"),
-        "Tritangent": ("Line1", "Line2", "Line3", "Solution"),
+        "Centre - Rayon": ("Center", "Support", "Radius", "OnSupport", "AxisManual", "Normal"),
+        "Centre - Point": ("Center", "Point1", "Support", "OnSupport", "AxisManual", "Normal"),
+        "2 Points - Rayon": ("Point1", "Point2", "Support", "Radius", "OnSupport", "AxisManual", "Normal"),
+        "3 Points": ("Point1", "Point2", "Point3", "OnSupport3", "Support", "AxisManual", "Normal"),
+        "Center - Axe": ("Line1", "Point1", "Radius", "ProjectPoint", "AxisManual", "Normal"),
+        "Bitangent - Rayon": ("Line1", "Trim1", "Line2", "Trim2", "Support", "Radius", "AxisManual", "Normal"),
+        "Bitangent - Point": ("Line1", "Trim1", "Line2", "Trim2", "Point1", "Support", "AxisManual", "Normal"),
+        "Tritangent": ("Line1", "Trim1", "Line2", "Line3", "Trim3", "Support", "AxisManual", "Normal"),
+        "Centre - Tangente": ("CenterElement", "Line1", "Support", "Radius", "AxisManual", "Normal"),
     },
 }
 
 #: ordre des lignes du panneau quand il diffère de l'ordre de première apparition dans ``SUBTYPE_FIELDS`` (le type d'abord ;
 #: les sections « Référence » et « Projection » en dernier, comme dans la boîte de CATIA)
 FIELD_ORDER = {
+    "Circle": ("CenterElement", "Center", "Line1", "Trim1", "Line2", "Trim2", "Line3", "Trim3", "Point1", "Point2", "Point3",
+               "OnSupport3", "Support", "Radius", "ProjectPoint", "OnSupport", "AxisManual", "Normal"),
     "Intersection": ("Line1", "ExtendLinear1", "Line2", "ExtendLinear2", "CurveResult", "SolidResult", "ExtrapolateFirst",
                      "NonIntersecting"),
     "Parallel": ("Line1", "Support", "Distance", "Law", "RefPoint", "ParallelMode", "Corner", "Smoothing", "BothSides"),
@@ -158,6 +162,28 @@ LABELS = {
     ("ReflectLine", "Origin"): {"Conique": "Origine :"},
     ("ReflectLine", "Angle"): {s: "Angle :" for s in ("Cylindriques", "Conique")},
     ("ReflectLine", "AngleReference"): {s: "Référence de l'angle :" for s in ("Cylindriques", "Conique")},
+    ("Circle", "Center"): {"*": "Centre :"},
+    ("Circle", "CenterElement"): {"*": "Élément centre :"},
+    ("Circle", "Point1"): {"Centre - Point": "Point :", "2 Points - Rayon": "Point 1 :", "3 Points": "Point 1 :",
+                           "Center - Axe": "Point :", "Bitangent - Point": "Point :"},
+    ("Circle", "Point2"): {"*": "Point 2 :"},
+    ("Circle", "Point3"): {"*": "Point 3 :"},
+    ("Circle", "Support"): {"*": "Support :"},
+    ("Circle", "Radius"): {"*": "Rayon :"},
+    ("Circle", "OnSupport"): {"*": "Géométrie sur support"},
+    ("Circle", "OnSupport3"): {"*": "Géométrie sur support"},
+    ("Circle", "AxisManual"): {"*": "Calcul de l'axe"},
+    ("Circle", "Normal"): {"*": "Direction de l'axe :"},
+    ("Circle", "ProjectPoint"): {"*": "Projection du point sur l'axe / la droite"},
+    ("Circle", "Line1"): {"Center - Axe": "Axe / droite :", "Centre - Tangente": "Courbe tangente :", "*": "Élément 1 :"},
+    ("Circle", "Line2"): {"Bitangent - Point": "Courbe 2 :", "*": "Élément 2 :"},
+    ("Circle", "Line3"): {"*": "Élément 3 :"},
+    ("Circle", "Trim1"): {"*": "Découpe et assemblage de l'élément 1"},
+    ("Circle", "Trim2"): {"*": "Découpe et assemblage de l'élément 2"},
+    ("Circle", "Trim3"): {"*": "Découpe et assemblage de l'élément 3"},
+    ("Circle", "LimitMode"): {"*": " "},
+    ("Circle", "StartAngle"): {"*": "Début :"},
+    ("Circle", "EndAngle"): {"*": "Fin :"},
     ("Intersection", "Line1"): {"*": "Premier élément :"},
     ("Intersection", "Line2"): {"*": "Second élément :"},
     ("Intersection", "ExtendLinear1"): {"*": "Etend les supports linéaires pour intersection"},
@@ -230,12 +256,15 @@ PLACEHOLDERS_BY_SUBTYPE = {
     ("Plane", "RefPoint"): {"Normale à une courbe": "Défaut (Milieu)", "Tangent à une surface": "Défaut (Milieu)",
                             "Equation": "Aucune sélection"},
     ("Line", "Support"): {"Angle/Normale à une courbe": "Défaut (Plan)"},
+    ("Circle", "Support"): {"*": "Défaut (Plan)"},
 }
 
 #: boutons d'action par sous-type : (feature, sous-type) -> ((nom de l'action, libellé), …) ; voir ``apply_action``
 ACTIONS = {
     ("Point", "Sur courbe"): (("nearest_end", "Extrémité la plus proche"), ("midpoint", "Point milieu")),
     ("Point", "Entre deux points"): (("midpoint", "Point milieu"),),
+    **{("Circle", t): (("next_solution", "Solution suivante"),)
+       for t in ("2 Points - Rayon", "Bitangent - Rayon", "Bitangent - Point", "Tritangent", "Centre - Tangente")},
     ("Parallel", ""): (("reverse", "Inverser la direction"),),
     ("Offset3D", ""): (("reverse_offset", "Inverser la direction"),),
     ("Plane", "Décalé"): (("reverse", "Inverser la Direction"),),
@@ -258,6 +287,7 @@ SECTIONS_BY_KIND = {
     "Intersection": {"Intersection courbe/courbe": ("CurveResult",), "Intersection Pièce/Surface": ("SolidResult",),
                      "Options d'extrapolation": ("ExtrapolateFirst", "NonIntersecting")},
     "Parallel": {"Paramètres": ("ParallelMode", "Corner"), "Lissage": ("Smoothing",)},
+    "Circle": {"Relimitations du cercle": ("LimitMode", "StartAngle", "EndAngle")},
     "Offset3D": {"Paramètres des coins 3D": ("Radius", "Tension")},
 }
 
@@ -274,7 +304,20 @@ HIDDEN = {
 }
 
 #: champs grisés tant qu'une autre propriété n'a pas la bonne valeur : (feature, champ) -> (propriété, valeurs)
-ENABLED_WHEN = {}
+ENABLED_WHEN = {
+    ("Circle", "Normal"): ("AxisManual", (True,)),
+    ("Circle", "StartAngle"): ("LimitMode", ("Arc",)),
+    ("Circle", "EndAngle"): ("LimitMode", ("Arc",)),
+}
+
+
+def solution_overflow(obj):
+    """True when the last computation failed because the solution index is past the last solution (« Solution suivante »)."""
+    try:
+        from advanced_surface_core.persist import load_diagnostics
+        return any(d.code == "AS_INPUT_INVALID" and (d.data or {}).get("field") == "Solution" for d in load_diagnostics(obj).items)
+    except Exception:
+        return False
 
 
 def is_enabled(entry_kind, obj, name):
@@ -287,7 +330,7 @@ def is_enabled(entry_kind, obj, name):
 #: champs communs à tous les sous-types d'une feature
 COMMON = {
     "Line": ("Length2", "StartUntil", "Length1", "EndUntil", "LengthType", "Symmetric"),
-    "Circle": ("StartAngle", "EndAngle"),
+    "Circle": ("LimitMode", "StartAngle", "EndAngle"),
 }
 
 #: libellé du sélecteur de sous-type
@@ -295,7 +338,7 @@ SUBTYPE_LABEL = {"Point": "Type de point :", "Plane": "Type de plan :", "Line": 
                  "Projection": "Type de projection :", "Combine": "Type de combinaison :", "ReflectLine": "TYPE :"}
 
 #: listes de choix affichées en boutons radio (comme CATIA) : (feature, champ) -> nombre de colonnes
-RADIO = {("Intersection", "CurveResult"): 2, ("Intersection", "SolidResult"): 2, ("Parallel", "Smoothing"): 3,
+RADIO = {("Circle", "LimitMode"): 2, ("Intersection", "CurveResult"): 2, ("Intersection", "SolidResult"): 2, ("Parallel", "Smoothing"): 3,
          ("ReflectLine", "SubType"): 2, ("ReflectLine", "AngleReference"): 2, ("Projection", "Smoothing"): 3,
          ("Line", "LengthType"): 2, ("Point", "CurveMode"): 1}
 
@@ -346,7 +389,7 @@ def field_label(entry_kind, obj, spec):
 def placeholder(entry_kind, obj, name):
     by_sub = PLACEHOLDERS_BY_SUBTYPE.get((entry_kind, name))
     if by_sub:
-        text = by_sub.get(str(getattr(obj, "SubType", "")))
+        text = by_sub.get(str(getattr(obj, "SubType", ""))) or by_sub.get("*")
         if text:
             return text
     return DEFAULT_PLACEHOLDERS.get(name, "")
@@ -387,6 +430,9 @@ def apply_action(entry_kind, obj, action):
             except Exception:
                 pass
         return
+    if entry_kind == "Circle" and action == "next_solution":
+        obj.Solution = int(obj.Solution) + 1
+        return
     if entry_kind == "Parallel" and action == "reverse":
         obj.Reverse = not bool(obj.Reverse)
         return
@@ -420,8 +466,8 @@ def apply_action(entry_kind, obj, action):
         obj.FromEnd = bool((here - b).Length < (here - a).Length)
 
 DIALOG_TITLE = {"Intersection": "Définition de l'intersection", "Parallel": "Définition de la courbe parallèle",
-                "Offset3D": "Définition de la courbe parallèle 3D", "Point": "Définition de point", "Plane": "Définition de plan", "Line": "Définition de droite",
-                "Circle": "Définition de cercle", "Projection": "Définition de la projection",
+                "Offset3D": "Définition de la courbe parallèle 3D", "Point": "Définition de point", "Plane": "Définition du plan", "Line": "Définition de la droite",
+                "Circle": "Définition du cercle", "Projection": "Définition de la projection",
                 "Combine": "Définition de la combinaison", "ReflectLine": "Définition de la ligne de reflet"}
 
 

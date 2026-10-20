@@ -14,7 +14,8 @@ Sous-types
   Plane  : Décalé | Parallèle par un point | Angle/Normal à un plan | Par trois points | Par deux droites |
            Par un point et une droite | Par une courbe plane | Normale à une courbe | Tangent à une surface | Equation | Moyen
   Line   : Point-Point | Point-Direction | Angle/Normale à une courbe | Tangente | Normale à une surface | Bissectrice
-  Circle : Centre-Rayon | Centre-Point | 3 points | 2 points-Rayon | Centre-Axe | Bitangent-Rayon | Tritangent
+  Circle : Centre - Rayon | Centre - Point | 2 Points - Rayon | 3 Points | Center - Axe | Bitangent - Rayon |
+           Bitangent - Point | Tritangent | Centre - Tangente
 
 Références (LinkSub) : droites = arête, plans = face plane (ou datum), Moyen = ``Points``.
 """
@@ -40,8 +41,9 @@ PLANE_TYPES = ["Décalé", "Parallèle par un point", "Angle/Normal à un plan",
 LINE_ANGLE = "Angle/Normale à une courbe"
 LINE_TYPES = ["Point-Point", "Point-Direction", LINE_ANGLE, "Tangente", "Normale à une surface", "Bissectrice"]
 LENGTH_TYPES = ["Longueur", "Point Début Infini", "Infinie", "Point Fin Infini"]
-CIRCLE_TYPES = ["Centre-Rayon", "Centre-Point", "3 points", "2 points-Rayon", "Centre-Axe",
-                "Bitangent-Rayon", "Tritangent"]
+CIRCLE_TYPES = ["Centre - Rayon", "Centre - Point", "2 Points - Rayon", "3 Points", "Center - Axe", "Bitangent - Rayon",
+                "Bitangent - Point", "Tritangent", "Centre - Tangente"]
+LIMIT_MODES = ["Arc", "Complet", "Entre points", "Complémentaire"]
 
 # Références (LinkSub) obligatoires par sous-type.
 _REQUIRED_LINKS = {
@@ -50,8 +52,8 @@ _REQUIRED_LINKS = {
               "Normale à une courbe": ("Line1",), "Tangent à une surface": ("RefSurface",)},
     "Line": {"Angle/Normale à une courbe": ("Line1",), "Tangente": ("Line1", "Line2"), "Bissectrice": ("Line1", "Line2"),
              "Normale à une surface": ("RefSurface",)},
-    "Circle": {"Centre-Axe": ("Line1",), "Bitangent-Rayon": ("Line1", "Line2"),
-               "Tritangent": ("Line1", "Line2", "Line3")},
+    "Circle": {"Center - Axe": ("Line1",), "Bitangent - Rayon": ("Line1", "Line2"), "Bitangent - Point": ("Line1", "Line2"),
+               "Tritangent": ("Line1", "Line2", "Line3"), "Centre - Tangente": ("CenterElement", "Line1")},
 }
 
 _ICON = os.path.join(App.getResourceDir(), "Mod", "AdvancedSurface", "Gui", "Resources", "icons",
@@ -426,39 +428,105 @@ def _compute_line(spec, topdata):
 # Circle
 # ---------------------------------------------------------------------------
 
+def _circle_support(obj):
+    return None if _is_unset(obj.Support) else _plane_from_ref(obj.Support, "Support")
+
+
+def _circle_normal(obj, support):
+    """Axis of the circle : the typed direction (« Calcul de l'axe »), else the support plane's normal, else the stored one."""
+    if bool(obj.AxisManual) or support is None:
+        return _v(obj.Normal)
+    return np.asarray(support.normal, float)
+
+
 def _read_circle(obj):
     sub = getattr(obj, "SubType", CIRCLE_TYPES[0])
     _check_links("Circle", sub, obj)
-    p1, p2, p3 = _v(obj.Point1), _v(obj.Point2), _v(obj.Point3)
-    if sub == "Centre-Rayon":
-        circ = C.circle_center_radius(_v(obj.Center), _v(obj.Normal), float(obj.Radius))
-    elif sub == "Centre-Point":
-        circ = C.circle_center_point(_v(obj.Center), p1, _v(obj.Normal))
-    elif sub == "3 points":
+    support = _circle_support(obj)
+    on_support = bool(obj.OnSupport3 if sub == "3 Points" else obj.OnSupport) and support is not None
+    flat = (lambda p: np.asarray(support.project(p), float)) if on_support else (lambda p: p)
+    p1, p2, p3 = (flat(_v(getattr(obj, n))) for n in ("Point1", "Point2", "Point3"))
+    normal = _circle_normal(obj, support)
+    notes = []
+    arc_points = None
+    if sub == "Centre - Rayon":
+        circ = C.circle_center_radius(flat(_v(obj.Center)), normal, float(obj.Radius))
+    elif sub == "Centre - Point":
+        circ = C.circle_center_point(flat(_v(obj.Center)), p1, normal)
+    elif sub == "3 Points":
         circ = C.circle_3_points(p1, p2, p3)
-    elif sub == "2 points-Rayon":
-        circ = C.circle_2_points_radius(p1, p2, float(obj.Radius), _v(obj.Normal), int(obj.Side))
-    elif sub == "Centre-Axe":
-        circ = C.circle_center_axis(p1, _line_from_ref(obj.Line1, "Line1"))
-    elif sub == "Bitangent-Rayon":
+        arc_points = (p1, p2, p3)
+    elif sub == "2 Points - Rayon":
+        side = int(obj.Side) * (1 if int(obj.Solution) % 2 == 0 else -1)           # « Solution suivante » flips the side
+        circ = C.circle_2_points_radius(p1, p2, float(obj.Radius), normal, side)
+        arc_points = (p1, None, p2)
+    elif sub == "Center - Axe":
+        axis = _line_from_ref(obj.Line1, "Line1")
+        centre = axis.project(p1) if bool(obj.ProjectPoint) else _v(obj.Point1)
+        circ = C.circle_center_radius(centre, axis.direction, float(obj.Radius))
+    elif sub == "Bitangent - Rayon":
         circ = _pick(C.circle_bitangent_lines_radius(_line_from_ref(obj.Line1, "Line1"),
                                                      _line_from_ref(obj.Line2, "Line2"), float(obj.Radius)),
                      int(obj.Solution), "le cercle bitangent")
+        notes.extend(_trim_notes(obj, (1, 2)))
+    elif sub == "Bitangent - Point":
+        from CircleTangents import bitangent_point, plane_of
+        e1, e2 = _element(obj.Line1, "Edge"), _element(obj.Line2, "Edge")
+        pts = [_v(e.valueAt(u)) for e in (e1, e2) for u in np.linspace(e.FirstParameter, e.LastParameter, 25)] + [p1]
+        plane = support if support is not None else plane_of(pts)
+        circ = _pick_wrapped(bitangent_point(e1, e2, p1, plane), int(obj.Solution), "le cercle bitangent")
+        notes.extend(_trim_notes(obj, (1, 2)))
     elif sub == "Tritangent":
         circ = _pick(C.circle_tritangent(_line_from_ref(obj.Line1, "Line1"), _line_from_ref(obj.Line2, "Line2"),
                                          _line_from_ref(obj.Line3, "Line3")), int(obj.Solution),
                      "le cercle tritangent")
+        notes.extend(_trim_notes(obj, (1, 3)))
+    elif sub == "Centre - Tangente":
+        from CircleTangents import center_tangent, plane_of
+        edge = _element(obj.Line1, "Edge")
+        centre = flat(_point_of(obj.CenterElement, "CenterElement"))
+        axis = normal if (bool(obj.AxisManual) or support is not None) else plane_of(
+            [centre] + [_v(edge.valueAt(u)) for u in np.linspace(edge.FirstParameter, edge.LastParameter, 25)]).normal
+        circ = _pick_wrapped(center_tangent(edge, centre, axis), int(obj.Solution), "le cercle tangent")
     else:
         raise AsInputError("AS_INPUT_INVALID", "Sous-type de cercle inconnu : %s" % sub, location="Wireframe")
-    return {"circle": circ, "a0": float(obj.StartAngle), "a1": float(obj.EndAngle)}
+    return {"circle": circ, "a0": float(obj.StartAngle), "a1": float(obj.EndAngle), "mode": str(obj.LimitMode),
+            "arc_points": arc_points, "notes": notes}
+
+
+def _trim_notes(obj, which):
+    return ["Découpe et assemblage de l'élément %d : non appliqué." % k for k in which if bool(getattr(obj, "Trim%d" % k))]
+
+
+def _arc_angles(spec):
+    """(start, end) in degrees of the arc to draw, or None for the full circle."""
+    c, mode = spec["circle"], spec["mode"]
+    pts = spec["arc_points"]
+    if mode == "Complet":
+        return None
+    if mode in ("Entre points", "Complémentaire") and pts is not None:
+        a, mid, b = pts
+        a0, a1 = math.degrees(c.angle_of(a)), math.degrees(c.angle_of(b))
+        if mid is not None:                                          # three points : the arc goes through the middle one
+            am = math.degrees(c.angle_of(mid))
+            if (am - a0) % 360.0 > (a1 - a0) % 360.0:
+                a0, a1 = a1, a0
+        if mode == "Complémentaire":
+            a0, a1 = a1, a0
+        return a0, a1
+    a0, a1 = spec["a0"], spec["a1"]
+    if abs(a1 - a0) >= 360.0 - 1e-9 or a1 == a0:
+        return None
+    return a0, a1
 
 
 def _compute_circle(spec, topdata):
     c = spec["circle"]
-    a0, a1 = spec["a0"], spec["a1"]
-    if abs(a1 - a0) >= 360.0 - 1e-9 or a1 == a0:
+    angles = _arc_angles(spec)
+    if angles is None:
         shape = Part.Circle(_fc(c.center), _fc(c.normal), c.radius).toShape()
     else:
+        a0, a1 = angles
         if a1 < a0:
             a1 += 360.0
         am = math.radians((a0 + a1) / 2.0)
@@ -466,6 +534,8 @@ def _compute_circle(spec, topdata):
                          _fc(c.point_at(math.radians(a1)))).toShape()
     if shape.isNull():
         raise AsInternalError("GSMMODELINTERNAL_ERR_2800", "Cercle : forme nulle.", location="Wireframe")
+    for note in spec.get("notes", ()):
+        topdata.diagnostics.warning("AS_OPTION_NOT_APPLIED", location="Wireframe", message_fr=note)
     _journal(topdata, shape, "edge")
     return shape
 
@@ -621,13 +691,27 @@ def make_circle_object(doc, name="AdvancedCircle"):
     _prop(obj, "App::PropertyLinkSub", "Line3", "Droite (arête) de référence 3")
     _prop(obj, "App::PropertyVector", "Center", "Centre")
     _prop(obj, "App::PropertyFloat", "Radius", "Rayon (mm)")
-    _prop(obj, "App::PropertyInteger", "Side", "2 points-Rayon : côté du centre (+1 / -1)")
-    _prop(obj, "App::PropertyFloat", "StartAngle", "Angle de début (degrés)")
-    _prop(obj, "App::PropertyFloat", "EndAngle", "Angle de fin (degrés) ; égal au début = cercle complet")
+    _prop(obj, "App::PropertyInteger", "Side", "2 Points - Rayon : côté du centre (+1 / -1)")
+    _prop(obj, "App::PropertyFloat", "StartAngle", "Début : angle de début (degrés)")
+    _prop(obj, "App::PropertyFloat", "EndAngle", "Fin : angle de fin (degrés)")
+    _prop(obj, "App::PropertyEnumeration", "LimitMode", "Relimitations du cercle")
+    obj.LimitMode = LIMIT_MODES
+    obj.LimitMode = "Complet"
+    _prop(obj, "App::PropertyLinkSub", "Support", "Support (plan)")
+    _prop(obj, "App::PropertyLinkSub", "CenterElement", "Élément centre (point)")
+    _prop(obj, "App::PropertyBool", "OnSupport", "Géométrie sur support")
+    _prop(obj, "App::PropertyBool", "OnSupport3", "Géométrie sur support (3 Points)")
+    _prop(obj, "App::PropertyBool", "AxisManual", "Calcul de l'axe : direction de l'axe imposée")
+    _prop(obj, "App::PropertyBool", "ProjectPoint", "Projection du point sur l'axe / la droite")
+    for k in (1, 2, 3):
+        _prop(obj, "App::PropertyBool", "Trim%d" % k, "Découpe et assemblage de l'élément %d" % k)
     obj.Radius = 10.0
     obj.Side = 1
     obj.StartAngle = 0.0
-    obj.EndAngle = 360.0
+    obj.EndAngle = 180.0
+    obj.OnSupport = obj.OnSupport3 = obj.AxisManual = False
+    obj.ProjectPoint = True
+    obj.Trim1 = obj.Trim2 = obj.Trim3 = False
     ensure_result_properties(obj)
     CircleProxy(obj)
     doc.recompute()
