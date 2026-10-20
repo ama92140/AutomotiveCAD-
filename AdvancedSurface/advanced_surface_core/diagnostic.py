@@ -83,6 +83,9 @@ KNOWN_CODES: dict[str, str] = {
     "AS_REFLECT_BUILT": "Ligne de reflet construite (information).",
     "AS_SPLINE_BUILT": "Courbe par points construite (information).",
     "AS_SPLINE_WF_IGNORED": "Type Wilson-Fowler : les contraintes par point sont ignorées.",
+    "AS_EXTRACT_DONE": "Extraction effectuée (information).",
+    "AS_EXTRACT_MIXED_TYPES": "Extraction multiple : les éléments doivent être du même type.",
+    "AS_EXTRACT_FACE_CURVATURE": "Continuité en courbure : seulement pour des courbes.",
     "AS_HEALING_DONE": "Réparation effectuée (information).",
 }
 
