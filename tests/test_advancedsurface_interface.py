@@ -797,7 +797,7 @@ def test_toolbars_follow_the_catia_help_order():
     Intersection, Cercle-Conique, Courbes ; Surfaces : Offset, Sweep, Fill, Multi-sections, Blend."""
     toolbars = dict(FC.LAYOUT)
     labels = [i.label if isinstance(i, FC.Group) else FC.BY_COMMAND[i].label for i in toolbars["Linéaires"]]
-    assert labels == ["Points", "Droite-Axe", "Plan", "Projection-Combinaison", "Courbe parallèle", "Intersection",
+    assert labels == ["Points", "Droite-Axe", "Plan", "Projection-Combinaison", "Parallèle-Décalage 3D", "Intersection",
                       "Cercle-Conique", "Courbes"]
     surfaces = [i.label if isinstance(i, FC.Group) else i.split("_")[1] for i in toolbars["Surfaces"]]
     assert surfaces == ["Offset", "Sweep", "Fill", "Multi-sections", "Blend"]

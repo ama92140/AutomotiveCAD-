@@ -87,6 +87,10 @@ KNOWN_CODES: dict[str, str] = {
     "AS_EXTRACT_MIXED_TYPES": "Extraction multiple : les éléments doivent être du même type.",
     "AS_EXTRACT_FACE_CURVATURE": "Continuité en courbure : seulement pour des courbes.",
     "AS_TRANSFORM_DONE": "Transformation effectuée (information).",
+    "AS_ISO_BUILT": "Courbe isoparamétrique construite (information).",
+    "AS_ISO_POINT_PROJECTED": "Le point n'est pas sur le support : il a été projeté.",
+    "AS_OFFSET3D_BUILT": "Décalage de courbe 3D construit (information).",
+    "AS_OFFSET3D_FOLD": "Le décalage dépasse le rayon de courbure de la courbe.",
     "AS_HEALING_DONE": "Réparation effectuée (information).",
 }
 

@@ -4,8 +4,12 @@
 """
 AdvancedSurface — Courbes (CATIA « Courbe » / Spline, « Courbe isoparamétrique », « Décalage de courbe 3D »)
 
-  Spline : courbe passant par des points, avec contraintes de tangente (direction, tension) et de courbure
-           (direction, rayon) en des points choisis, type Wilson-Fowler, fermeture, projection sur un support.
+  Spline        : courbe passant par des points, avec contraintes de tangente (direction, tension) et de courbure
+                  (direction, rayon) en des points choisis, type Wilson-Fowler, fermeture, projection sur un support.
+  Décalage 3D   : décalage d'une courbe dans les directions normales à la fois à la courbe et à la direction de tirage
+                  (courbe plane perpendiculaire au tirage : décalage exact, coins en arcs ; sinon échantillonné, replis retirés).
+  Isoparamétrique : courbe à u ou v constant d'une surface, passant par un point, dans la direction choisie
+                  (élément de direction, ou U/V ; « Permuter U/V »), limitée à la face.
 """
 
 import numpy as np
@@ -176,5 +180,251 @@ def make_spline_object(doc, name="AdvancedSpline"):
     obj.TangentDirs, obj.Tensions, obj.CurvatureDirs, obj.CurvatureRadii = [], [], [], []
     ensure_result_properties(obj)
     SplineProxy(obj)
+    obj.Document.recompute()
+    return obj
+
+
+# ---------------------------------------------------------------------------
+# Isoparametric curve
+# ---------------------------------------------------------------------------
+
+def _read_iso(obj):
+    face = _shape(obj, "Support")
+    if not face.Faces:
+        raise AsInputError("AS_INPUT_INVALID", "Support : une face est attendue.", location="Isoparametric", data={"field": "Support"})
+    face = face.Faces[0]
+    spec = {"face": face, "point": None, "uv": None, "direction": None, "mode": str(obj.IsoDirection), "swap": bool(obj.SwapUV)}
+    if bool(obj.UseParameters):
+        for name in ("U", "V"):
+            value = float(getattr(obj, name))
+            if not 0.0 <= value <= 1.0:
+                raise AsInputError("AS_INPUT_INVALID", "%s : entre 0 et 1 (paramètre normalisé)." % name, location="Isoparametric",
+                                   data={"field": name, "value": value})
+        spec["uv"] = (float(obj.U), float(obj.V))
+    elif not _is_unset(obj.Point):
+        spec["point"] = _point_of(_shape(obj, "Point"), 1)
+    if not _is_unset(obj.Direction):
+        edge = _shape(obj, "Direction")
+        if not edge.Edges:
+            raise AsInputError("AS_INPUT_INVALID", "Direction : une droite est attendue.", location="Isoparametric", data={"field": "Direction"})
+        e = edge.Edges[0]
+        t = _v(e.tangentAt(e.FirstParameter))
+        spec["direction"] = t
+    return spec
+
+
+def _compute_iso(spec, topdata):
+    face, surf = spec["face"], spec["face"].Surface
+    u0, u1, v0, v1 = face.ParameterRange
+    if spec["uv"] is not None:
+        u = u0 + spec["uv"][0] * (u1 - u0)
+        v = v0 + spec["uv"][1] * (v1 - v0)
+        point = surf.value(u, v)
+    elif spec["point"] is not None:
+        point = _fc(spec["point"])
+        gap = face.distToShape(Part.Vertex(point))
+        point_on = gap[1][0][0]
+        if gap[0] > default_tolerance().resolution_length * 10:
+            topdata.diagnostics.warning("AS_ISO_POINT_PROJECTED", location="Isoparametric", data={"distance": gap[0]},
+                                        message_fr="Le point est à %.3g mm du support : il est projeté sur la face." % gap[0])
+        u, v = surf.parameter(point_on)
+        point = point_on
+    else:
+        u, v = 0.5 * (u0 + u1), 0.5 * (v0 + v1)
+        point = surf.value(u, v)
+    # which isoparametric curve: the one whose tangent best follows the direction element, else U / V
+    along_u = spec["mode"] == "U"                                  # "U": the curve runs along u (v is constant)
+    if spec["direction"] is not None:
+        tu, tv = surf.tangent(u, v)
+        d = spec["direction"]
+        du = abs(float(np.dot(_v(tu), d))) / max(np.linalg.norm(_v(tu)), 1e-12)
+        dv = abs(float(np.dot(_v(tv), d))) / max(np.linalg.norm(_v(tv)), 1e-12)
+        along_u = du >= dv
+    if spec["swap"]:
+        along_u = not along_u
+    curve = surf.vIso(v) if along_u else surf.uIso(u)
+    first, last = (u0, u1) if along_u else (v0, v1)
+    edge = curve.toShape(first, last)
+    inside = edge.common(face)
+    pieces = list(inside.Edges)
+    if not pieces:
+        raise AsInputError("AS_RESULT_INVALID", "Courbe isoparamétrique : aucune partie dans la face.", location="Isoparametric")
+    ref = Part.Vertex(point)
+    best = min(pieces, key=lambda e: e.distToShape(ref)[0])
+    topdata.diagnostics.info("AS_ISO_BUILT", location="Isoparametric",
+                             data={"u": (u - u0) / (u1 - u0) if u1 != u0 else 0.0, "v": (v - v0) / (v1 - v0) if v1 != v0 else 0.0, "along": "u" if along_u else "v"},
+                             message_fr="Courbe isoparamétrique à %s constant." % ("v" if along_u else "u"))
+    _journal(topdata, best, "edge")
+    return best
+
+
+IsoProxy = _proxy("AdvancedIsoparametric", "Isoparametric", ("Edge", "Wire"), _read_iso, _compute_iso)
+
+
+def make_isoparametric_object(doc, name="AdvancedIsoparametric"):
+    if doc is None:
+        return None
+    obj = doc.addObject("Part::FeaturePython", name)
+    _prop(obj, "App::PropertyLinkSub", "Support", "Support : surface (face)")
+    _prop(obj, "App::PropertyLinkSub", "Point", "Point par lequel passe la courbe (défaut : centre de la face)")
+    _prop(obj, "App::PropertyLinkSub", "Direction", "Direction : droite dont la courbe suit le sens")
+    _prop(obj, "App::PropertyEnumeration", "IsoDirection", "Direction par défaut : courbe le long de U ou de V")
+    obj.IsoDirection = ["U", "V"]
+    obj.IsoDirection = "U"
+    _prop(obj, "App::PropertyBool", "SwapUV", "Permuter U/V")
+    _prop(obj, "App::PropertyBool", "UseParameters", "Définir par paramètres U et V (normalisés de 0 à 1)")
+    _prop(obj, "App::PropertyFloat", "U", "Paramètre U normalisé (de 0 à 1)")
+    _prop(obj, "App::PropertyFloat", "V", "Paramètre V normalisé (de 0 à 1)")
+    obj.SwapUV = obj.UseParameters = False
+    obj.U = obj.V = 0.5
+    ensure_result_properties(obj)
+    IsoProxy(obj)
+    obj.Document.recompute()
+    return obj
+
+
+# ---------------------------------------------------------------------------
+# 3D curve offset
+# ---------------------------------------------------------------------------
+
+_OFFSET_SAMPLES = 240
+
+
+def _pull_direction(obj):
+    if not _is_unset(obj.PullRef):
+        ref = obj.PullRef
+        target = ref[0]
+        subs = [x for x in (ref[1] if isinstance(ref[1], (list, tuple)) else [ref[1]]) if x]
+        shape = target.Shape.getElement(subs[0]) if subs else target.Shape
+        if shape.Faces:
+            from WireframeFeatures import _plane_from_ref
+            return _plane_from_ref(ref, "PullRef").normal
+        if shape.Edges:
+            from WireframeFeatures import _line_from_ref
+            return _line_from_ref(ref, "PullRef").direction
+        raise AsInputError("AS_INPUT_INVALID", "PullRef : une droite ou un plan est attendu.", location="Offset3D", data={"field": "PullRef"})
+    d = _v(obj.Pull)
+    if np.linalg.norm(d) < 1e-12:
+        raise AsInputError("AS_INPUT_INVALID", "Direction de tirage nulle.", location="Offset3D", data={"field": "Pull"})
+    return d
+
+
+def _read_offset3d(obj):
+    shape = _shape(obj, "Curve")
+    if not shape.Edges:
+        raise AsInputError("AS_INPUT_INVALID", "Décalage 3D : une courbe est attendue.", location="Offset3D", data={"field": "Curve"})
+    wire = shape if shape.ShapeType == "Wire" else Part.Wire(Part.__sortEdges__(shape.Edges))
+    pull = _pull_direction(obj)
+    return {"wire": wire, "pull": pull / np.linalg.norm(pull), "offset": float(obj.Offset), "radius": float(obj.Radius),
+            "tension": float(obj.Tension)}
+
+
+def _wire_samples(wire, n):
+    """Points and unit tangents at ``n`` stations spread by length along an ordered wire."""
+    edges = wire.OrderedEdges
+    total = sum(e.Length for e in edges)
+    pts, tans = [], []
+    for k in range(n):
+        d = total * k / (n - 1)
+        acc = 0.0
+        for e in edges:
+            if d <= acc + e.Length + 1e-12 or e is edges[-1]:
+                local = min(max(d - acc, 0.0), e.Length)
+                reversed_ = e.Orientation == "Reversed"
+                u = e.getParameterByLength(e.Length - local if reversed_ else local)
+                t = _v(e.tangentAt(u))
+                pts.append(_v(e.valueAt(u)))
+                tans.append(-t if reversed_ else t)
+                break
+            acc += e.Length
+    return np.array(pts), np.array(tans)
+
+
+def _tangent_continuous(wire, max_deg=0.5):
+    edges = wire.OrderedEdges
+    pairs = list(zip(edges, edges[1:])) + ([(edges[-1], edges[0])] if wire.isClosed() and len(edges) > 1 else [])
+    worst = 0.0
+    for a, b in pairs:
+        ta = _v(a.tangentAt(a.LastParameter)) * (-1 if a.Orientation == "Reversed" else 1)
+        tb = _v(b.tangentAt(b.FirstParameter)) * (-1 if b.Orientation == "Reversed" else 1)
+        if a.Orientation == "Reversed":
+            ta = -_v(a.tangentAt(a.FirstParameter))
+        if b.Orientation == "Reversed":
+            tb = -_v(b.tangentAt(b.LastParameter))
+        worst = max(worst, float(np.degrees(np.arccos(np.clip(np.dot(ta, tb) / (np.linalg.norm(ta) * np.linalg.norm(tb)), -1, 1)))))
+    return worst <= max_deg, worst
+
+
+def _compute_offset3d(spec, topdata):
+    wire, pull, offset = spec["wire"], spec["pull"], spec["offset"]
+    if abs(offset) <= default_tolerance().resolution_length:
+        raise AsInputError("AS_INPUT_INVALID", "Décalage nul.", location="Offset3D", data={"field": "Offset"})
+    ok, worst = _tangent_continuous(wire)
+    if not ok:
+        raise AsInputError("AS_INPUT_INVALID", "Le décalage 3D exige une courbe continue en tangence (rupture de %.3g°)." % worst,
+                           location="Offset3D", data={"angle": worst})
+    pts, tans = _wire_samples(wire, _OFFSET_SAMPLES)
+    side = np.cross(pull, tans)
+    norms = np.linalg.norm(side, axis=1)
+    if np.any(norms < 1e-6):
+        raise AsInputError("AS_INPUT_INVALID", "La courbe est colinéaire à la direction de tirage.", location="Offset3D", data={"field": "Pull"})
+    side /= norms[:, None]
+    # planar curve perpendicular to the pull direction: exact 2D offset (arcs at the corners)
+    from advanced_surface_core.wireframe import construct as C
+    try:
+        plane, rms = C.plane_mean(pts)
+        planar = rms <= 1e-4 * max(float(np.ptp(pts, axis=0).max()), 1.0) and abs(float(np.dot(plane.normal, pull))) > np.cos(np.radians(0.5))
+    except Exception:
+        planar = False
+    if planar:
+        a, b = wire.makeOffset2D(offset, 0, False, False), wire.makeOffset2D(-offset, 0, False, False)
+        probe = pts[0] + offset * side[0]
+        shape = min((a, b), key=lambda w: w.distToShape(Part.Vertex(_fc(probe)))[0])
+        topdata.diagnostics.info("AS_OFFSET3D_BUILT", location="Offset3D", data={"exact": True},
+                                 message_fr="Décalage 3D : courbe plane, décalage exact (coins en arcs).")
+        _journal(topdata, shape, "edge")
+        return shape
+    q = pts + offset * side
+    dq = np.gradient(q, axis=0)
+    folded = np.einsum("ij,ij->i", dq, tans) <= 0.0
+    keep = ~folded
+    if folded.any():
+        if keep.sum() < 4:
+            raise AsInputError("AS_OFFSET3D_FOLD", "Le décalage (%g mm) dépasse le rayon de courbure de la courbe." % abs(offset),
+                               location="Offset3D", data={"offset": offset})
+        topdata.diagnostics.warning("AS_OFFSET3D_FOLD", location="Offset3D", data={"removed": int(folded.sum())},
+                                    message_fr="Le décalage dépasse le rayon de courbure par endroits : %d échantillon(s) en repli retiré(s)." % int(folded.sum()))
+    kept = q[keep]
+    closed = bool(wire.isClosed()) and not folded.any()
+    bs = Part.BSplineCurve()
+    kept_pts = [_fc(p) for p in kept]
+    if closed:
+        bs.interpolate(kept_pts[:-1], PeriodicFlag=True)
+    else:
+        bs.interpolate(kept_pts)
+    shape = bs.toShape()
+    topdata.diagnostics.info("AS_OFFSET3D_BUILT", location="Offset3D", data={"exact": False},
+                             message_fr="Décalage 3D de %g mm." % offset)
+    _journal(topdata, shape, "edge")
+    return shape
+
+
+Offset3DProxy = _proxy("AdvancedOffset3D", "Offset3D", ("Edge", "Wire", "Compound"), _read_offset3d, _compute_offset3d)
+
+
+def make_offset3d_object(doc, name="AdvancedOffset3D"):
+    if doc is None:
+        return None
+    obj = doc.addObject("Part::FeaturePython", name)
+    _prop(obj, "App::PropertyLinkSub", "Curve", "Courbe à décaler (continue en tangence)")
+    _prop(obj, "App::PropertyLinkSub", "PullRef", "Direction de tirage : droite ou plan (sa normale)")
+    _prop(obj, "App::PropertyVector", "Pull", "Direction de tirage (si aucune droite ou plan n'est choisi)")
+    _prop(obj, "App::PropertyFloat", "Offset", "Décalage (mm, négatif : côté opposé)")
+    _prop(obj, "App::PropertyFloat", "Radius", "Rayon des courbes de coin 3D (mm)")
+    _prop(obj, "App::PropertyFloat", "Tension", "Tension des courbes de coin 3D")
+    obj.Pull = App.Vector(0, 0, 1)
+    obj.Offset, obj.Radius, obj.Tension = 5.0, 5.0, 1.0
+    ensure_result_properties(obj)
+    Offset3DProxy(obj)
     obj.Document.recompute()
     return obj
