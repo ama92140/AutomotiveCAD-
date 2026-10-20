@@ -86,7 +86,7 @@ def test_advancedsurface_initgui_registers_workbench_and_commands(freecad_testbe
         "AdvancedSurface_ConstructionPoint",
         "AdvancedSurface_ConstructionLine",
     }
-    assert expected == set(gui._commands)
+    assert expected <= set(gui._commands)                     # the declarative catalogue registers many more commands
 
     point_cmd = gui._commands["AdvancedSurface_ConstructionPoint"]
     line_cmd = gui._commands["AdvancedSurface_ConstructionLine"]
