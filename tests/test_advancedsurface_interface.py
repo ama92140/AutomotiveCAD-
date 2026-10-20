@@ -114,7 +114,7 @@ def test_subtype_hides_unneeded_links(doc):
     p = make_point_object(doc)
     fields = PS.describe(p)
     shown = lambda: {f.name for f in PS.visible_fields("Point", p, fields) if f.kind in PS.SELECTION_KINDS}   # noqa: E731
-    assert shown() == set()                                   # coordinates: no selection needed
+    assert shown() == {"RefPoint", "RefAxes"}                 # coordinates: only the optional reference block
     p.SubType = "Sur plan"
     assert shown() == {"RefPlane"}
     p.SubType = "Centre"
@@ -431,7 +431,7 @@ def test_every_subtype_has_a_field_list_made_of_real_properties(doc, kind):
 def test_point_panel_shows_only_the_fields_of_the_chosen_type(doc, gui):
     obj, panel = _panel(doc, "AdvancedSurface_WfPoint")
     shown = lambda: {n for n, (_l, ed) in panel._rows.items() if not ed.isHidden()}           # noqa: E731
-    assert shown() == {"SubType", "Point1"}                                                   # Coordonnées : X, Y, Z only
+    assert shown() == {"SubType", "Point1", "RefPoint", "RefAxes"}                            # Coordonnées + bloc Référence
     panel.editors["SubType"].write("Entre deux points")
     panel.editors["SubType"].changed.emit()
     assert shown() == {"SubType", "Point1", "Point2", "Ratio"}
@@ -465,3 +465,91 @@ def test_features_without_modes_still_show_everything(doc, gui):
 def test_multi_mode_dialogs_are_titled_like_catia(doc, gui):
     _o, panel = _panel(doc, "AdvancedSurface_WfPoint")
     assert panel.form.windowTitle() == "Définition de point"
+
+
+# ------------------------------------------------------------------------- bloc Référence (point d'origine, système d'axes)
+def _axes(doc, name, base, axis, angle):
+    ax = doc.addObject("App::Placement", name)
+    ax.Placement = App.Placement(base, App.Rotation(axis, angle))
+    return ax
+
+
+def test_point_coordinates_relative_to_a_reference_point_and_axes(doc):
+    from WireframeCurves import make_point_object
+    ref = _feat(doc, "Ref", Part.Vertex(V(10, 0, 0)))
+    p = make_point_object(doc)
+    p.Point1 = V(1, 2, 3)
+    doc.recompute()
+    assert (p.Shape.Point - V(1, 2, 3)).Length < 1e-12                                          # default: absolute origin
+    p.RefPoint = (ref, [""])
+    doc.recompute()
+    assert (p.Shape.Point - V(11, 2, 3)).Length < 1e-12                                         # offset from the reference point
+    ax = _axes(doc, "Ax", V(0, 0, 0), V(0, 0, 1), 90.0)
+    p.RefAxes = (ax, [""])
+    doc.recompute()
+    assert (p.Shape.Point - V(10 - 2, 1, 3)).Length < 1e-9                                      # (1,2,3) rotated 90 deg about Z, from (10,0,0)
+
+
+def test_axes_origin_is_the_default_reference_point(doc):
+    from WireframeCurves import make_point_object
+    ax = _axes(doc, "Ax", V(5, 5, 5), V(0, 0, 1), 0.0)
+    p = make_point_object(doc)
+    p.Point1, p.RefAxes = V(1, 0, 0), (ax, [""])
+    doc.recompute()
+    assert (p.Shape.Point - V(6, 5, 5)).Length < 1e-12
+
+
+def test_reference_vertex_selected_as_a_sub_element(doc):
+    from WireframeCurves import make_point_object
+    line = _feat(doc, "L", Part.makeLine(V(0, 0, 0), V(0, 0, 8)))
+    p = make_point_object(doc)
+    p.Point1, p.RefPoint = V(1, 1, 1), (line, ["Vertex2"])
+    doc.recompute()
+    assert (p.Shape.Point - V(1, 1, 9)).Length < 1e-12
+
+
+def test_unreadable_reference_is_a_typed_error(doc):
+    from WireframeCurves import make_point_object
+    bad = doc.addObject("App::DocumentObjectGroup", "Grp")                                      # no shape, no placement-based point
+    p = make_point_object(doc)
+    p.RefAxes = (bad, [""])
+    doc.recompute()
+    from advanced_surface_core.persist import load_diagnostics
+    assert not p.OperationSuccess
+    assert "AS_INPUT_INVALID" in [d.code for d in load_diagnostics(p).items]
+
+
+def test_reference_block_appears_only_for_coordinates_with_catia_defaults(doc, gui):
+    obj, panel = _panel(doc, "AdvancedSurface_WfPoint")
+    assert panel._ref_header is not None and not panel._ref_header.isHidden()
+    assert panel.editors["RefPoint"].edit.placeholderText() == "Défaut (Origine)"
+    assert panel.editors["RefAxes"].edit.placeholderText() == "Par défaut (Absolu)"
+    panel.editors["SubType"].write("Entre deux points")
+    panel.editors["SubType"].changed.emit()
+    assert panel._ref_header.isHidden() and panel._rows["RefPoint"][1].isHidden()
+
+
+def test_selection_prefills_the_reference_point(doc, gui):
+    ref = _feat(doc, "Ref", Part.Vertex(V(3, 0, 0)))
+    obj, panel = _panel(doc, "AdvancedSurface_WfPoint", selection=[(ref, [])])
+    assert panel.editors["RefPoint"].read()[0] is ref
+
+
+def test_fields_are_ordered_type_then_selections_then_parameters(doc):
+    from HybridOps import make_join_object
+    from WireframeCurves import make_point_object
+    names = [f.name for f in PS.describe(make_join_object(doc))]
+    assert names[0] == "Elements" and names[1:] == sorted(names[1:])                             # selections first, then parameters
+    p = make_point_object(doc)
+    names = [f.name for f in PS.visible_fields("Point", p, PS.describe(p))]
+    assert names == ["SubType", "Point1", "RefPoint", "RefAxes"]                                  # the table's order, reference last
+    p.SubType = "Sur courbe"
+    assert [f.name for f in PS.visible_fields("Point", p, PS.describe(p))] == [
+        "SubType", "Line1", "UseRatio", "Distance", "Ratio", "FromEnd"]
+
+
+def test_panel_rows_follow_the_catia_order_for_points(doc, gui):
+    obj, panel = _panel(doc, "AdvancedSurface_WfPoint")
+    rows = [f.name for f in panel.fields]
+    assert rows[:4] == ["SubType", "Point1", "RefPoint", "RefAxes"]                              # X Y Z, then the Référence block
+    assert rows.index("Line1") > rows.index("RefAxes") and rows.index("Point2") > rows.index("Line1")

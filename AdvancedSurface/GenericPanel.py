@@ -249,7 +249,10 @@ def make_editor(spec):
     if kind == "floatlist":
         return _TextListEditor(PS.parse_floats, lambda v: "%.10g" % v, "un nombre par ligne")
     if kind in ("link", "linklist"):
-        return _LinkEditor(kind == "linklist")
+        editor = _LinkEditor(kind == "linklist")
+        if spec.name in PS.DEFAULT_PLACEHOLDERS:
+            editor.edit.setPlaceholderText(PS.DEFAULT_PLACEHOLDERS[spec.name])
+        return editor
     if kind == "objlist":
         return _ObjectListEditor()
     raise ValueError("type de champ non géré : %s" % kind)
@@ -287,7 +290,7 @@ class FeaturePanel:
 
     def __init__(self, obj, entry, transaction=None, selection=None):
         self.obj, self.entry, self._transaction = obj, entry, transaction
-        self.fields = PS.describe(obj)
+        self.fields = PS.row_order(entry.kind, PS.describe(obj))
         self.editors = {}
         self._rows = {}
         self.form = QtWidgets.QWidget()
@@ -299,7 +302,11 @@ class FeaturePanel:
         root.addWidget(hint)
         self._grid = QtWidgets.QFormLayout()
         root.addLayout(self._grid)
+        self._ref_header = None
         for spec in self.fields:
+            if spec.name in PS.REFERENCE_FIELDS and self._ref_header is None:
+                self._ref_header = QtWidgets.QLabel("<b>Référence</b>")
+                self._grid.addRow(self._ref_header)                     # intitulé de section, comme CATIA
             editor = make_editor(spec)
             editor.setToolTip(spec.tooltip)
             label = QtWidgets.QLabel(PS.subtype_label(entry.kind, spec.label) if spec.name == "SubType" else spec.label)
@@ -324,7 +331,8 @@ class FeaturePanel:
 
     # -- état --------------------------------------------------------------------------------------------------
     def fill_from_selection(self, selection):
-        for name, value in PS.autofill(self.fields, selection).items():
+        visible = PS.visible_fields(self.entry.kind, self.obj, self.fields)          # jamais dans un champ masqué
+        for name, value in PS.autofill(visible, selection).items():
             self.editors[name].write(value)
 
     def _refresh_visibility(self):
@@ -332,6 +340,8 @@ class FeaturePanel:
         for name, (label, editor) in self._rows.items():
             label.setVisible(name in visible)
             editor.setVisible(name in visible)
+        if self._ref_header is not None:
+            self._ref_header.setVisible(any(n in visible for n in PS.REFERENCE_FIELDS))
 
     def _on_changed(self):
         self._write_all()

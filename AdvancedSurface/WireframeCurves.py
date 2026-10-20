@@ -88,11 +88,67 @@ def _hermite_to_bspline(hs):
 # Point
 # ---------------------------------------------------------------------------
 
+def _target_and_sub(ref):
+    target = ref[0] if isinstance(ref, (tuple, list)) else ref
+    subs = []
+    if isinstance(ref, (tuple, list)) and len(ref) > 1:
+        subs = [x for x in (ref[1] if isinstance(ref[1], (list, tuple)) else [ref[1]]) if x]
+    return target, subs
+
+
+def _placement_of(target):
+    getter = getattr(target, "getGlobalPlacement", None)
+    return getter() if callable(getter) else target.Placement
+
+
+def reference_origin(ref, name="RefPoint"):
+    """Position du point de référence : sommet sélectionné, objet réduit à un sommet, ou origine d'un objet à placement ;
+    None si aucun point n'est défini (origine par défaut)."""
+    if _is_unset(ref):
+        return None
+    target, subs = _target_and_sub(ref)
+    try:
+        if subs and subs[0].startswith("Vertex"):
+            return _v(target.Shape.getElement(subs[0]).Point)
+        shape = getattr(target, "Shape", None)
+        if shape is not None and not shape.isNull() and len(shape.Vertexes) == 1 and not shape.Edges:
+            return _v(shape.Vertexes[0].Point)
+        return _v(_placement_of(target).Base)
+    except Exception as exc:
+        raise AsInputError("AS_INPUT_INVALID", "%s : point de référence illisible (%s)." % (name, exc),
+                           location="Wireframe", data={"field": name}) from exc
+
+
+def reference_axes(ref, name="RefAxes"):
+    """(origine, matrice 3x3 dont les colonnes sont les axes X, Y, Z) du système d'axes choisi ; None = axes absolus."""
+    if _is_unset(ref):
+        return None
+    target, _subs = _target_and_sub(ref)
+    try:
+        pl = _placement_of(target)
+        cols = [_v(pl.Rotation.multVec(App.Vector(*e))) for e in ((1, 0, 0), (0, 1, 0), (0, 0, 1))]
+        return _v(pl.Base), np.array(cols).T
+    except Exception as exc:
+        raise AsInputError("AS_INPUT_INVALID", "%s : système d'axes illisible (%s)." % (name, exc),
+                           location="Wireframe", data={"field": name}) from exc
+
+
+def coordinates_in_reference(xyz, ref_point, ref_axes):
+    """Point absolu des coordonnées ``xyz`` exprimées dans le système d'axes, à partir du point de référence
+    (par défaut : l'origine du système d'axes, ou l'origine absolue)."""
+    axes = reference_axes(ref_axes)
+    origin = reference_origin(ref_point)
+    if origin is None:
+        origin = axes[0] if axes is not None else np.zeros(3)
+    rot = axes[1] if axes is not None else np.eye(3)
+    return origin + rot @ np.asarray(xyz, float)
+
+
 def _read_point(obj):
     sub = getattr(obj, "SubType", POINT_TYPES[0])
     p1, p2 = _v(obj.Point1), _v(obj.Point2)
     if sub == "Coordonnées":
-        return {"p": p1}
+        return {"p": coordinates_in_reference(p1, getattr(obj, "RefPoint", None), getattr(obj, "RefAxes", None))}
     if sub == "Entre deux points":
         ratio = float(obj.Ratio)
         if np.linalg.norm(p2 - p1) <= default_tolerance().resolution_length:
@@ -476,6 +532,8 @@ def make_point_object(doc, name="AdvancedPoint"):
     _prop(obj, "App::PropertyFloat", "Ratio", "Rapport (0..1) : sur courbe / entre deux points")
     _prop(obj, "App::PropertyBool", "UseRatio", "Sur courbe : utiliser le rapport au lieu de la distance")
     _prop(obj, "App::PropertyBool", "FromEnd", "Sur courbe / extrémité : depuis la fin")
+    _prop(obj, "App::PropertyLinkSub", "RefPoint", "Point de référence (défaut : origine)")
+    _prop(obj, "App::PropertyLinkSub", "RefAxes", "Système d'axes (défaut : absolu)")
     obj.Direction = App.Vector(1, 0, 0)
     obj.Ratio = 0.5
     obj.UseRatio = False

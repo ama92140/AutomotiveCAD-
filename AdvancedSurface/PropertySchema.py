@@ -49,7 +49,7 @@ POINT_LINKS = {
 #: ``COMMON`` s'ajoute à tous les sous-types. Un sous-type absent de la table affiche tous les champs.
 SUBTYPE_FIELDS = {
     "Point": {
-        "Coordonnées": ("Point1",),
+        "Coordonnées": ("Point1", "RefPoint", "RefAxes"),
         "Sur courbe": ("Line1", "UseRatio", "Distance", "Ratio", "FromEnd"),
         "Sur plan": ("RefPlane", "Point1"),
         "Entre deux points": ("Point1", "Point2", "Ratio"),
@@ -105,6 +105,12 @@ class FieldSpec:
     choices: list = field(default_factory=list)
 
 
+#: champs de sélection facultatifs : texte affiché tant que rien n'est choisi (comme « Défaut (Origine) » de CATIA)
+DEFAULT_PLACEHOLDERS = {"RefPoint": "Défaut (Origine)", "RefAxes": "Par défaut (Absolu)"}
+
+#: champs regroupés sous l'intitulé « Référence »
+REFERENCE_FIELDS = ("RefPoint", "RefAxes")
+
 DIALOG_TITLE = {"Point": "Définition de point", "Plane": "Définition de plan", "Line": "Définition de droite",
                 "Circle": "Définition de cercle"}
 
@@ -140,7 +146,24 @@ def describe(obj):
         doc = obj.getDocumentationOfProperty(name)
         choices = list(obj.getEnumerationsOfProperty(name)) if kind == "enum" else []
         fields.append(FieldSpec(name, kind, _label(name, doc), doc or "", choices))
-    return fields
+    # FreeCAD ne conserve pas l'ordre de déclaration : le type d'abord, puis les éléments à sélectionner, puis les paramètres
+    rank = lambda f: 0 if f.name == "SubType" else 1 if f.kind in SELECTION_KINDS else 2                # noqa: E731
+    return sorted(fields, key=lambda f: (rank(f), f.name))
+
+
+def row_order(entry_kind, fields):
+    """Ordre des lignes du panneau. Features à modes : le type, puis les champs dans l'ordre de première apparition dans la
+    table des sous-types (X, Y, Z puis le bloc Référence pour un point par coordonnées…), puis les champs communs."""
+    table = SUBTYPE_FIELDS.get(entry_kind)
+    if table is None:
+        return list(fields)
+    order = ["SubType"]
+    for names in table.values():
+        order.extend(n for n in names if n not in order)
+    order.extend(n for n in COMMON.get(entry_kind, ()) if n not in order)
+    by_name = {f.name: f for f in fields}
+    ordered = [by_name[n] for n in order if n in by_name]
+    return ordered + [f for f in fields if f.name not in order]
 
 
 def required_links(entry_kind, obj):
@@ -164,8 +187,9 @@ def visible_fields(entry_kind, obj, fields):
     if table is not None:
         names = table.get(str(getattr(obj, "SubType", "")))
         if names is not None:
-            keep = {"SubType"} | set(names) | set(COMMON.get(entry_kind, ()))
-            return [f for f in fields if f.name in keep]
+            order = ["SubType"] + list(names) + list(COMMON.get(entry_kind, ()))          # ordre de la table
+            by_name = {f.name: f for f in fields}
+            return [by_name[n] for n in order if n in by_name]
     needed = required_links(entry_kind, obj) if entry_kind else None
     if needed is None:
         return list(fields)
