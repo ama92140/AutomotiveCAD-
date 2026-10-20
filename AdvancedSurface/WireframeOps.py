@@ -138,16 +138,62 @@ def _compute_boundary(spec, topdata):
 # Intersection
 # ---------------------------------------------------------------------------
 
+CURVE_RESULTS = ["Courbe", "Points"]
+SOLID_RESULTS = ["Contour", "Surface"]
+_INFINITE = 1e4                                  # mm : length of a linear support "extended" for the intersection
+
+
 def _read_intersection(obj):
-    return {"a": _shape(obj, "Line1"), "b": _shape(obj, "Line2")}
+    return {"a": _shape(obj, "Line1"), "b": _shape(obj, "Line2"),
+            "ext": (bool(obj.ExtendLinear1), bool(obj.ExtendLinear2)), "curve_result": str(obj.CurveResult),
+            "solid_result": str(obj.SolidResult), "extrapolate": bool(obj.ExtrapolateFirst),
+            "segments": bool(obj.NonIntersecting)}
+
+
+def _extended(shape, with_conics):
+    """Linear supports (a straight edge, a planar face) extended far beyond their limits; with ``with_conics`` a circular arc
+    becomes the full circle. Anything else is returned unchanged."""
+    if shape.Faces and not shape.Solids and len(shape.Faces) == 1:
+        surf = shape.Faces[0].Surface
+        if type(surf).__name__ == "Plane":
+            return Part.Plane(surf).toShape(-_INFINITE, _INFINITE, -_INFINITE, _INFINITE)
+        return shape
+    if len(shape.Edges) == 1 and not shape.Faces:
+        e = shape.Edges[0]
+        curve = e.Curve
+        kind = type(curve).__name__
+        if kind in ("Line", "LineSegment"):
+            p0, p1 = e.valueAt(e.FirstParameter), e.valueAt(e.LastParameter)
+            d = p1 - p0
+            if d.Length > 1e-12:
+                d.normalize()
+                return Part.LineSegment(p0 - d * _INFINITE, p0 + d * _INFINITE).toShape()
+        elif with_conics and kind in ("ArcOfCircle", "Circle"):
+            return Part.Circle(curve.Center, curve.Axis, curve.Radius).toShape()
+    return shape
 
 
 def _compute_intersection(spec, topdata):
+    a, b = spec["a"], spec["b"]
+    if spec["ext"][0] or spec["segments"]:
+        a = _extended(a, False)
+    if spec["ext"][1] or spec["segments"]:
+        b = _extended(b, False)
+    if spec["extrapolate"]:
+        a = _extended(a, True)
+    solid_vs_surface = (a.Solids and not b.Solids and b.Faces) or (b.Solids and not a.Solids and a.Faces)
     try:
-        sec = spec["a"].section(spec["b"])
+        if solid_vs_surface and spec["solid_result"] == "Surface":          # the part of the surface inside the solid
+            sec = (a.common(b) if a.Solids else b.common(a))
+        else:
+            sec = a.section(b)
     except Part.OCCError as exc:
         raise AsInputError("AS_INPUT_INVALID", "Intersection : calcul impossible (%s)." % exc, location="Wireframe") from exc
-    if sec.Edges:
+    curves_only = not (a.Faces or b.Faces or a.Solids or b.Solids)
+    if curves_only and spec["curve_result"] == "Points":
+        verts = list(sec.Vertexes)
+        sec = verts[0] if len(verts) == 1 else Part.Compound(verts) if verts else sec
+    elif sec.Edges and not sec.Faces:
         try:
             sec = Part.Wire(Part.__sortEdges__(sec.Edges)) if len(sec.Edges) > 1 else sec.Edges[0]
         except Exception:
@@ -281,6 +327,15 @@ def _compute_combine(spec, topdata):
 # Parallel
 # ---------------------------------------------------------------------------
 
+CORNER_TYPES = ["Pointu", "Arrondi"]
+PARALLEL_MODES = ["Euclidien", "Géodésique"]
+
+
+def _law_object(obj):
+    ref = getattr(obj, "Law", None)
+    return ref[0] if isinstance(ref, (tuple, list)) else ref
+
+
 def _read_parallel(obj):
     curve = _shape(obj, "Line1")
     edges = curve.Edges
@@ -299,29 +354,62 @@ def _read_parallel(obj):
         raise AsInputError("AS_UNSUPPORTED_SUPPORT",
                            "Parallel : seul le support plan est géré (écart au plan moyen %.3g mm)." % rms,
                            location="Wireframe", data={"rms": rms})
-    if str(getattr(obj, "OffsetMode", "Constante")) == "Loi":
+    normal = None if plane is None else np.asarray(plane.normal, float)
+    if not _is_unset(getattr(obj, "Support", None)):                      # the support plane gives the side direction
+        from WireframeFeatures import _plane_from_ref
+        normal = np.asarray(_plane_from_ref(obj.Support, "Support").normal, float)
+    common = {"wire": wire, "reverse": bool(obj.Reverse), "both": bool(obj.BothSides), "smoothing": str(obj.Smoothing),
+              "side_point": None}
+    if not _is_unset(getattr(obj, "RefPoint", None)):
+        from WireframeFeatures import _point_of
+        common["side_point"] = _point_of(obj.RefPoint, "RefPoint")
+    law_obj = _law_object(obj)
+    if str(getattr(obj, "OffsetMode", "Constante")) == "Loi" or law_obj is not None:
         from LawOps import law_plane_normal, law_values
-        law_obj = getattr(obj, "Law", None)
         if law_obj is None:
             raise AsInputError("AS_INPUT_MISSING", "Loi non définie.", location="Wireframe", data={"field": "Law"})
         # a straight curve has no plane of its own: use the plane of the law (reference line + definition curve)
-        normal = law_plane_normal(law_obj) if plane is None else np.asarray(plane.normal, float)
-        return {"wire": wire, "law": law_values(law_obj), "normal": normal, "both": bool(obj.BothSides)}
+        normal = law_plane_normal(law_obj) if normal is None else normal
+        return dict(common, law=law_values(law_obj), normal=normal)
     d = float(obj.Distance)
     if abs(d) <= default_tolerance().resolution_length:
         raise AsInputError("AS_INPUT_INVALID", "Parallel : distance nulle.", location="Wireframe", data={"field": "Distance"})
-    return {"wire": wire, "d": d, "round": str(obj.Corner) == "Arrondi"}
+    return dict(common, d=d, normal=normal, round=str(obj.Corner) == "Arrondi")
+
+
+def _offset_constant(wire, d, normal, rounded):
+    """Planar offset of ``wire`` by the signed distance ``d`` (a lone straight edge is simply translated)."""
+    edges = wire.Edges
+    if len(edges) == 1 and type(edges[0].Curve).__name__ in ("Line", "LineSegment") and normal is not None:
+        e = edges[0]
+        t = e.tangentAt(e.FirstParameter)
+        side = _fc(np.cross(normal, _v(t)))
+        side.normalize()
+        shift = side * d                                                  # baked in the geometry, not in a Placement
+        return Part.LineSegment(e.valueAt(e.FirstParameter) + shift, e.valueAt(e.LastParameter) + shift).toShape()
+    return wire.makeOffset2D(d, 0 if rounded else 2, False, not wire.isClosed())
 
 
 def _compute_parallel(spec, topdata):
+    sign = -1.0 if spec["reverse"] else 1.0
     if "law" in spec:
         from LawOps import variable_offset
-        return _result(variable_offset(spec["wire"], spec["normal"], spec["law"], spec["both"]), topdata,
-                       "AS_RESULT_INVALID", "Parallel : résultat vide.")
-    try:
-        res = spec["wire"].makeOffset2D(spec["d"], 0 if spec["round"] else 2, False, not spec["wire"].isClosed())
-    except Part.OCCError as exc:
-        raise AsInputError("AS_RESULT_INVALID", "Parallel : décalage impossible (%s)." % exc, location="Wireframe") from exc
+        res = variable_offset(spec["wire"], spec["normal"], spec["law"] * sign, spec["both"])
+    else:
+        try:
+            plus = _offset_constant(spec["wire"], spec["d"] * sign, spec["normal"], spec["round"])
+            minus = _offset_constant(spec["wire"], -spec["d"] * sign, spec["normal"], spec["round"])
+        except Part.OCCError as exc:
+            raise AsInputError("AS_RESULT_INVALID", "Parallel : décalage impossible (%s)." % exc, location="Wireframe") from exc
+        if spec["both"]:
+            res = Part.Compound([plus, minus])
+        elif spec["side_point"] is not None:                              # the side of the chosen point
+            probe = Part.Vertex(_fc(spec["side_point"]))
+            res = min((plus, minus), key=lambda w: w.distToShape(probe)[0])
+        else:
+            res = plus
+    if res.Edges and spec["smoothing"] in _CONTINUITY:
+        res = _smooth(res, spec["smoothing"])
     return _result(res, topdata, "AS_RESULT_INVALID", "Parallel : résultat vide.")
 
 
@@ -330,7 +418,8 @@ def _compute_parallel(spec, topdata):
 # ---------------------------------------------------------------------------
 
 BoundaryProxy = _proxy("AdvancedBoundary", "Boundary", _ANY, _read_boundary, _compute_boundary)
-IntersectionProxy = _proxy("AdvancedIntersection", "Intersection", _ANY, _read_intersection, _compute_intersection)
+IntersectionProxy = _proxy("AdvancedIntersection", "Intersection", _ANY + ("Face", "Shell"), _read_intersection,
+                           _compute_intersection)
 ProjectionProxy = _proxy("AdvancedProjection", "Projection", _ANY, _read_projection, _compute_projection)
 CombineProxy = _proxy("AdvancedCombine", "Combine", _ANY, _read_combine, _compute_combine)
 ParallelProxy = _proxy("AdvancedParallel", "Parallel", _ANY, _read_parallel, _compute_parallel)
@@ -366,7 +455,19 @@ def make_boundary_object(doc, name="AdvancedBoundary"):
 def make_intersection_object(doc, name="AdvancedIntersection"):
     if doc is None:
         return None
-    return _finish(_base(doc, name, ("Line1", "Line2")), IntersectionProxy, doc)
+    obj = _base(doc, name, ("Line1", "Line2"))
+    _prop(obj, "App::PropertyBool", "ExtendLinear1", "Étend les supports linéaires pour intersection (premier élément)")
+    _prop(obj, "App::PropertyBool", "ExtendLinear2", "Étend les supports linéaires pour intersection (second élément)")
+    _prop(obj, "App::PropertyEnumeration", "CurveResult", "Intersection courbe/courbe : résultat")
+    obj.CurveResult = CURVE_RESULTS
+    obj.CurveResult = CURVE_RESULTS[0]
+    _prop(obj, "App::PropertyEnumeration", "SolidResult", "Intersection pièce/surface : résultat")
+    obj.SolidResult = SOLID_RESULTS
+    obj.SolidResult = SOLID_RESULTS[0]
+    _prop(obj, "App::PropertyBool", "ExtrapolateFirst", "Extrapole l'intersection sur le premier élément")
+    _prop(obj, "App::PropertyBool", "NonIntersecting", "Intersection de segments de droites non-sécants")
+    obj.ExtendLinear1 = obj.ExtendLinear2 = obj.ExtrapolateFirst = obj.NonIntersecting = False
+    return _finish(obj, IntersectionProxy, doc)
 
 
 def make_projection_object(doc, name="AdvancedProjection"):
@@ -404,15 +505,25 @@ def make_parallel_object(doc, name="AdvancedParallel"):
     if doc is None:
         return None
     obj = _base(doc, name)
-    _prop(obj, "App::PropertyFloat", "Distance", "Distance (mm), signe = côté")
-    _prop(obj, "App::PropertyEnumeration", "Corner", "Coins")
-    obj.Corner = ["Arrondi", "Vif"]
+    _prop(obj, "App::PropertyLinkSub", "Support", "Support (plan) : donne le côté du décalage")
+    _prop(obj, "App::PropertyLinkSub", "RefPoint", "Point : le décalage est du côté de ce point")
+    _prop(obj, "App::PropertyFloat", "Distance", "Constante : distance (mm), signe = côté")
+    _prop(obj, "App::PropertyEnumeration", "ParallelMode", "Mode de parallèle")
+    obj.ParallelMode = PARALLEL_MODES
+    obj.ParallelMode = PARALLEL_MODES[0]
+    _prop(obj, "App::PropertyEnumeration", "Corner", "Type de coin")
+    obj.Corner = CORNER_TYPES
     obj.Corner = "Arrondi"
+    _prop(obj, "App::PropertyEnumeration", "Smoothing", "Lissage")
+    obj.Smoothing = SMOOTHING
+    obj.Smoothing = SMOOTHING[0]
+    _prop(obj, "App::PropertyBool", "Reverse", "Inverser la direction")
+    obj.Reverse = False
     obj.Distance = 5.0
     _prop(obj, "App::PropertyEnumeration", "OffsetMode", "Décalage constant ou défini par une loi")
     obj.OffsetMode = ["Constante", "Loi"]
     obj.OffsetMode = "Constante"
-    _prop(obj, "App::PropertyLink", "Law", "Loi (mode Loi)")
-    _prop(obj, "App::PropertyBool", "BothSides", "Mode Loi : décaler des deux côtés")
+    _prop(obj, "App::PropertyLinkSub", "Law", "Loi (remplace la distance constante)")
+    _prop(obj, "App::PropertyBool", "BothSides", "Garder les deux côtés")
     obj.BothSides = False
     return _finish(obj, ParallelProxy, doc)

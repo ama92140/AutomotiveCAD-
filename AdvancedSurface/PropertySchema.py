@@ -104,6 +104,10 @@ SUBTYPE_FIELDS = {
 #: ordre des lignes du panneau quand il diffère de l'ordre de première apparition dans ``SUBTYPE_FIELDS`` (le type d'abord ;
 #: les sections « Référence » et « Projection » en dernier, comme dans la boîte de CATIA)
 FIELD_ORDER = {
+    "Intersection": ("Line1", "ExtendLinear1", "Line2", "ExtendLinear2", "CurveResult", "SolidResult", "ExtrapolateFirst",
+                     "NonIntersecting"),
+    "Parallel": ("Line1", "Support", "Distance", "Law", "RefPoint", "ParallelMode", "Corner", "Smoothing", "BothSides"),
+    "Offset3D": ("Curve", "PullRef", "Offset", "Radius", "Tension"),
     "Projection": ("Line1", "Line2", "Direction", "NearestSolution", "Smoothing"),
     "Combine": ("Line1", "Line2", "Direction", "Direction2", "NearestSolution"),
     "ReflectLine": ("Face1", "Direction", "Origin", "Angle", "AngleReference"),
@@ -154,6 +158,28 @@ LABELS = {
     ("ReflectLine", "Origin"): {"Conique": "Origine :"},
     ("ReflectLine", "Angle"): {s: "Angle :" for s in ("Cylindriques", "Conique")},
     ("ReflectLine", "AngleReference"): {s: "Référence de l'angle :" for s in ("Cylindriques", "Conique")},
+    ("Intersection", "Line1"): {"*": "Premier élément :"},
+    ("Intersection", "Line2"): {"*": "Second élément :"},
+    ("Intersection", "ExtendLinear1"): {"*": "Etend les supports linéaires pour intersection"},
+    ("Intersection", "ExtendLinear2"): {"*": "Etend les supports linéaires pour intersection"},
+    ("Intersection", "CurveResult"): {"*": "Résultat :"},
+    ("Intersection", "SolidResult"): {"*": "Résultat :"},
+    ("Intersection", "ExtrapolateFirst"): {"*": "Extrapole l'intersection sur le premier élément"},
+    ("Intersection", "NonIntersecting"): {"*": "Intersection de segments de droites non-sécants"},
+    ("Parallel", "Line1"): {"*": "Courbe :"},
+    ("Parallel", "Support"): {"*": "Support :"},
+    ("Parallel", "Distance"): {"*": "Constante :"},
+    ("Parallel", "Law"): {"*": "Loi :"},
+    ("Parallel", "RefPoint"): {"*": "Point :"},
+    ("Parallel", "ParallelMode"): {"*": "Mode de parallèle :"},
+    ("Parallel", "Corner"): {"*": "Type de coin :"},
+    ("Parallel", "Smoothing"): {"*": " "},
+    ("Parallel", "BothSides"): {"*": "Garder les deux côtés"},
+    ("Offset3D", "Curve"): {"*": "Courbe :"},
+    ("Offset3D", "PullRef"): {"*": "Direction :"},
+    ("Offset3D", "Offset"): {"*": "Décalage :"},
+    ("Offset3D", "Radius"): {"*": "Rayon :"},
+    ("Offset3D", "Tension"): {"*": "Tension :"},
     ("Plane", "RefPlane"): {s: "Référence :" for s in ("Décalé", "Parallèle par un point", "Angle/Normal à un plan")},
     ("Plane", "Distance"): {"Décalé": "Décalage :"},
     ("Plane", "Point1"): {"Parallèle par un point": "Point :", "Par un point et une droite": "Point :", "Par trois points": "Point 1 :"},
@@ -210,6 +236,8 @@ PLACEHOLDERS_BY_SUBTYPE = {
 ACTIONS = {
     ("Point", "Sur courbe"): (("nearest_end", "Extrémité la plus proche"), ("midpoint", "Point milieu")),
     ("Point", "Entre deux points"): (("midpoint", "Point milieu"),),
+    ("Parallel", ""): (("reverse", "Inverser la direction"),),
+    ("Offset3D", ""): (("reverse_offset", "Inverser la direction"),),
     ("Plane", "Décalé"): (("reverse", "Inverser la Direction"),),
     ("Plane", "Angle/Normal à un plan"): (("normal_to_plane", "Normal au plan"),),
     ("Plane", "Equation"): (("parallel_to_screen", "Parallèle à l'écran"),),
@@ -224,9 +252,37 @@ ACTIONS = {
 SECTIONS = {"Référence": ("RefPoint", "RefAxes"), "Projection": ("ProjSurface",)}
 
 
+#: sections des autres features (intitulé -> champs) ; les champs de la section sont regroupés sous son intitulé
+SECTIONS_BY_KIND = {
+    "Point": SECTIONS,
+    "Intersection": {"Intersection courbe/courbe": ("CurveResult",), "Intersection Pièce/Surface": ("SolidResult",),
+                     "Options d'extrapolation": ("ExtrapolateFirst", "NonIntersecting")},
+    "Parallel": {"Paramètres": ("ParallelMode", "Corner"), "Lissage": ("Smoothing",)},
+    "Offset3D": {"Paramètres des coins 3D": ("Radius", "Tension")},
+}
+
+
 def sections(entry_kind):
-    """Sections du panneau de la feature (seul le Point en a : les autres champs « Point » ne sont pas des références)."""
-    return SECTIONS if entry_kind == "Point" else {}
+    """Sections du panneau de la feature (intitulé -> champs)."""
+    return SECTIONS_BY_KIND.get(entry_kind, {})
+
+
+#: champs masqués des features sans table de sous-types (propriétés techniques absentes de la boîte CATIA)
+HIDDEN = {
+    "Parallel": ("OffsetMode", "Reverse"),
+    "Offset3D": ("Pull",),
+}
+
+#: champs grisés tant qu'une autre propriété n'a pas la bonne valeur : (feature, champ) -> (propriété, valeurs)
+ENABLED_WHEN = {}
+
+
+def is_enabled(entry_kind, obj, name):
+    cond = ENABLED_WHEN.get((entry_kind, name))
+    if cond is None:
+        return True
+    prop, values = cond
+    return getattr(obj, prop, None) in values
 
 #: champs communs à tous les sous-types d'une feature
 COMMON = {
@@ -239,7 +295,8 @@ SUBTYPE_LABEL = {"Point": "Type de point :", "Plane": "Type de plan :", "Line": 
                  "Projection": "Type de projection :", "Combine": "Type de combinaison :", "ReflectLine": "TYPE :"}
 
 #: listes de choix affichées en boutons radio (comme CATIA) : (feature, champ) -> nombre de colonnes
-RADIO = {("ReflectLine", "SubType"): 2, ("ReflectLine", "AngleReference"): 2, ("Projection", "Smoothing"): 3,
+RADIO = {("Intersection", "CurveResult"): 2, ("Intersection", "SolidResult"): 2, ("Parallel", "Smoothing"): 3,
+         ("ReflectLine", "SubType"): 2, ("ReflectLine", "AngleReference"): 2, ("Projection", "Smoothing"): 3,
          ("Line", "LengthType"): 2, ("Point", "CurveMode"): 1}
 
 
@@ -257,7 +314,7 @@ class FieldSpec:
 
 
 #: champs de sélection facultatifs : texte affiché tant que rien n'est choisi (comme « Défaut (Origine) » de CATIA)
-DEFAULT_PLACEHOLDERS = {"RefPoint": "Défaut (Origine)", "RefAxes": "Par défaut (Absolu)", "ProjSurface": "Défaut (Aucun)",
+DEFAULT_PLACEHOLDERS = {"PullRef": "Défaut (axe Z)", "Law": "Aucune (constante)", "RefPoint": "Défaut (Origine)", "RefAxes": "Par défaut (Absolu)", "ProjSurface": "Défaut (Aucun)",
                         "Support": "Défaut (Aucun)", "BisectorPoint": "Défaut (Intersection)", "StartUntil": "Aucune sélection",
                         "EndUntil": "Aucune sélection"}
 
@@ -280,7 +337,7 @@ def field_label(entry_kind, obj, spec):
     """Libellé du champ dans le sous-type courant (libellé de la propriété à défaut)."""
     labels = LABELS.get((entry_kind, spec.name))
     if labels:
-        text = labels.get(str(getattr(obj, "SubType", "")))
+        text = labels.get(str(getattr(obj, "SubType", ""))) or labels.get("*")
         if text:
             return text
     return spec.label
@@ -330,6 +387,12 @@ def apply_action(entry_kind, obj, action):
             except Exception:
                 pass
         return
+    if entry_kind == "Parallel" and action == "reverse":
+        obj.Reverse = not bool(obj.Reverse)
+        return
+    if entry_kind == "Offset3D" and action == "reverse_offset":
+        obj.Offset = -float(obj.Offset)
+        return
     if entry_kind == "Line":
         if action == "reverse":
             obj.Reverse = not bool(obj.Reverse)
@@ -356,7 +419,8 @@ def apply_action(entry_kind, obj, action):
         obj.RefPoint = None
         obj.FromEnd = bool((here - b).Length < (here - a).Length)
 
-DIALOG_TITLE = {"Point": "Définition de point", "Plane": "Définition de plan", "Line": "Définition de droite",
+DIALOG_TITLE = {"Intersection": "Définition de l'intersection", "Parallel": "Définition de la courbe parallèle",
+                "Offset3D": "Définition de la courbe parallèle 3D", "Point": "Définition de point", "Plane": "Définition de plan", "Line": "Définition de droite",
                 "Circle": "Définition de cercle", "Projection": "Définition de la projection",
                 "Combine": "Définition de la combinaison", "ReflectLine": "Définition de la ligne de reflet"}
 
@@ -402,7 +466,12 @@ def row_order(entry_kind, fields):
     table des sous-types (X, Y, Z puis le bloc Référence pour un point par coordonnées…), puis les champs communs."""
     table = SUBTYPE_FIELDS.get(entry_kind)
     if table is None:
-        return list(fields)
+        explicit = FIELD_ORDER.get(entry_kind)
+        if not explicit:
+            return list(fields)
+        by_name = {f.name: f for f in fields}
+        head = [by_name[n] for n in explicit if n in by_name]
+        return head + [f for f in fields if f.name not in explicit]
     order = ["SubType"]
     order.extend(FIELD_ORDER.get(entry_kind, ()))
     for names in table.values():
@@ -448,6 +517,8 @@ def visible_fields(entry_kind, obj, fields):
             order = [n for n in order if _condition_met(entry_kind, obj, n)]
             by_name = {f.name: f for f in fields}
             return [by_name[n] for n in order if n in by_name]
+    hidden = HIDDEN.get(entry_kind, ())
+    fields = [f for f in fields if f.name not in hidden]
     needed = required_links(entry_kind, obj) if entry_kind else None
     if needed is None:
         return list(fields)

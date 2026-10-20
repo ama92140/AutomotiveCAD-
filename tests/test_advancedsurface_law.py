@@ -112,6 +112,19 @@ def test_parallel_with_a_law_varies_the_offset(doc):
     assert ys[0] == pytest.approx(-ys[1], abs=1e-6)
 
 
+def test_parallel_uses_the_law_as_soon_as_one_is_linked(doc):
+    law = _ramp(doc)
+    base = _feat(doc, "Base", Part.makeLine(V(0, 0, 0), V(10, 0, 0)))
+    par = WO.make_parallel_object(doc)
+    par.Line1, par.Law = (base, ["Edge1"]), law                                  # no explicit mode: the link is enough
+    doc.recompute()
+    assert par.OperationSuccess and abs(abs(par.Shape.valueAt(par.Shape.LastParameter).y) - 3.0) < 1e-6
+    par.Reverse = True
+    doc.recompute()
+    assert par.Shape.valueAt(par.Shape.LastParameter).y * par.Shape.valueAt(par.Shape.FirstParameter).y > 0
+    assert abs(par.Shape.valueAt(par.Shape.LastParameter).y + 3.0) < 1e-6 or abs(par.Shape.valueAt(par.Shape.LastParameter).y - 3.0) < 1e-6
+
+
 def test_law_without_elements_is_a_typed_error(doc):
     law = LO.make_law_object(doc)
     doc.recompute()

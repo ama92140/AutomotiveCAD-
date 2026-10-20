@@ -97,6 +97,83 @@ def test_intersection_empty(doc):
     assert not x.OperationSuccess and "AS_NO_INTERSECTION" in _codes(x)
 
 
+def test_intersection_extends_linear_supports_and_segments(doc):
+    a = _feat(doc, "A", Part.makeLine(V(0, 0, 0), V(1, 0, 0)))
+    b = _feat(doc, "B", Part.makeLine(V(5, -1, 0), V(5, 1, 0)))
+    x = W.make_intersection_object(doc)
+    x.Line1, x.Line2 = (a, ["Edge1"]), (b, ["Edge1"])
+    doc.recompute()
+    assert not x.OperationSuccess and "AS_NO_INTERSECTION" in _codes(x)              # the segments do not meet
+    x.ExtendLinear1 = True
+    doc.recompute()
+    assert x.OperationSuccess and (x.Shape.Vertexes[0].Point - V(5, 0, 0)).Length < 1e-6
+    x.ExtendLinear1, x.NonIntersecting = False, True                                  # both lines extended
+    doc.recompute()
+    assert x.OperationSuccess and (x.Shape.Vertexes[0].Point - V(5, 0, 0)).Length < 1e-6
+
+
+def test_intersection_curve_or_points_result_and_extrapolation(doc):
+    a = _feat(doc, "A", Part.makeLine(V(0, 0, 0), V(10, 0, 0)))
+    b = _feat(doc, "B", Part.makeLine(V(5, 0, 0), V(15, 0, 0)))
+    x = W.make_intersection_object(doc)
+    x.Line1, x.Line2 = (a, ["Edge1"]), (b, ["Edge1"])
+    doc.recompute()
+    assert x.OperationSuccess and abs(x.Shape.Length - 5.0) < 1e-6                    # overlapping part, as a curve
+    x.CurveResult = "Points"
+    doc.recompute()
+    xs = sorted(round(v.Point.x, 6) for v in x.Shape.Vertexes)
+    assert x.OperationSuccess and xs == [5.0, 10.0]
+    arc = _feat(doc, "Arc", Part.makeCircle(5.0, V(0, 0, 0), V(0, 0, 1), 0.0, 90.0))
+    cut = _feat(doc, "Cut", Part.makeLine(V(-10, 0, 0), V(10, 0, 0)))
+    y = W.make_intersection_object(doc, "Y")
+    y.Line1, y.Line2, y.CurveResult = (arc, ["Edge1"]), (cut, ["Edge1"]), "Points"
+    doc.recompute()
+    assert y.OperationSuccess and len(y.Shape.Vertexes) == 1                          # the quarter arc meets the axis once
+    y.ExtrapolateFirst = True                                                         # the arc becomes the full circle
+    doc.recompute()
+    assert y.OperationSuccess and sorted(round(v.Point.x, 6) for v in y.Shape.Vertexes) == [-5.0, 5.0]
+
+
+def test_intersection_solid_with_surface_gives_contour_or_surface(doc):
+    box = _feat(doc, "Box", Part.makeBox(10, 10, 10))
+    plane = _feat(doc, "P", Part.makePlane(40, 40, V(-5, -5, 5)))
+    x = W.make_intersection_object(doc)
+    x.Line1, x.Line2 = box, plane
+    doc.recompute()
+    assert x.OperationSuccess and abs(x.Shape.Length - 40.0) < 1e-6                   # contour of the section
+    x.SolidResult = "Surface"
+    doc.recompute()
+    assert x.OperationSuccess and abs(x.Shape.Area - 100.0) < 1e-6                    # the part of the plane inside the box
+
+
+def test_parallel_support_reverse_point_both_sides_and_smoothing(doc):
+    line = _feat(doc, "L", Part.makeLine(V(0, 0, 0), V(10, 0, 0)))
+    floor = _feat(doc, "Floor", Part.makePlane(20, 20, V(-5, -5, 0)))
+    p = W.make_parallel_object(doc)
+    p.Line1, p.Support, p.Distance = (line, ["Edge1"]), (floor, ["Face1"]), 3.0
+    doc.recompute()
+    assert p.OperationSuccess, [d.message_fr for d in load_diagnostics(p).items]
+    assert abs(abs(p.Shape.BoundBox.YMin) - 3.0) < 1e-9 and abs(p.Shape.BoundBox.YLength) < 1e-9   # a straight line, offset in the plane
+    y_plus = p.Shape.BoundBox.YMin
+    p.Reverse = True
+    doc.recompute()
+    assert abs(p.Shape.BoundBox.YMin + y_plus) < 1e-9
+    p.Reverse = False
+    point = _feat(doc, "Pt", Part.Vertex(V(5, -2, 0)))
+    p.RefPoint = (point, ["Vertex1"])
+    doc.recompute()
+    assert abs(p.Shape.BoundBox.YMin + 3.0) < 1e-9                                    # on the side of the chosen point
+    p.RefPoint, p.BothSides = None, True
+    doc.recompute()
+    assert p.OperationSuccess and len(p.Shape.Edges) == 2
+    circle = _feat(doc, "C", Part.makeCircle(10.0))
+    q = W.make_parallel_object(doc, "Q")
+    q.Line1, q.Distance, q.Corner, q.Smoothing = (circle, ["Edge1"]), 2.0, "Pointu", "Tangence"
+    doc.recompute()
+    assert q.OperationSuccess and len(q.Shape.Edges) == 1
+    assert abs(q.Shape.Length - 2 * math.pi * 12.0) < 0.1 or abs(q.Shape.Length - 2 * math.pi * 8.0) < 0.1
+
+
 def test_projection_normal_and_direction(doc):
     f = _feat(doc, "F", Part.makePlane(20, 20, V(-10, -10, 0)))
     c = _feat(doc, "C", Part.makeCircle(3, V(0, 0, 10)))

@@ -423,7 +423,9 @@ def test_extremum_is_in_the_points_dropdown():
 _KIND_FACTORY = {"Point": ("WireframeCurves", "make_point_object"), "Plane": ("WireframeFeatures", "make_plane_object"),
                  "Line": ("WireframeFeatures", "make_line_object"),
                  "Projection": ("WireframeOps", "make_projection_object"), "Combine": ("WireframeOps", "make_combine_object"),
-                 "ReflectLine": ("ReflectLine", "make_reflect_line_object"), "Circle": ("WireframeFeatures", "make_circle_object")}
+                 "ReflectLine": ("ReflectLine", "make_reflect_line_object"),
+                 "Intersection": ("WireframeOps", "make_intersection_object"), "Parallel": ("WireframeOps", "make_parallel_object"),
+                 "Offset3D": ("CurveOps", "make_offset3d_object"), "Circle": ("WireframeFeatures", "make_circle_object")}
 
 
 @pytest.mark.parametrize("kind", sorted(PS.SUBTYPE_FIELDS))
@@ -656,6 +658,38 @@ def test_choices_shown_as_radio_buttons_are_listed_in_the_schema(doc, gui):
     p2.editors["CurveMode"].write("Fraction de longueur de courbe")
     p2.editors["CurveMode"].changed.emit()
     assert obj2.CurveMode == "Fraction de longueur de courbe"
+
+
+def test_intersection_parallel_and_offset3d_panels_follow_the_catia_dialogs(doc, gui):
+    shown = lambda panel: {n for n, (_l, ed) in panel._rows.items() if not ed.isHidden()}       # noqa: E731
+    obj, panel = _panel(doc, "AdvancedSurface_WfIntersection")
+    assert panel.form.windowTitle() == "Définition de l'intersection"
+    assert [f.name for f in panel.fields][:8] == ["Line1", "ExtendLinear1", "Line2", "ExtendLinear2", "CurveResult", "SolidResult",
+                                                  "ExtrapolateFirst", "NonIntersecting"]
+    assert panel._rows["Line1"][0].text() == "Premier élément :" and panel._rows["Line2"][0].text() == "Second élément :"
+    assert set(panel._headers) == {"Intersection courbe/courbe", "Intersection Pièce/Surface", "Options d'extrapolation"}
+    assert all(not h.isHidden() for h in panel._headers.values())
+    assert sorted(panel.editors["CurveResult"].buttons) == ["Courbe", "Points"]
+    panel.editors["CurveResult"].write("Points")
+    panel.editors["CurveResult"].changed.emit()
+    assert obj.CurveResult == "Points"
+    obj2, p2 = _panel(doc, "AdvancedSurface_WfParallel")
+    assert p2.form.windowTitle() == "Définition de la courbe parallèle"
+    assert shown(p2) == {"Line1", "Support", "Distance", "Law", "RefPoint", "ParallelMode", "Corner", "Smoothing", "BothSides"}
+    assert p2._rows["Distance"][0].text() == "Constante :" and p2._rows["BothSides"][0].text() == "Garder les deux côtés"
+    assert set(p2._headers) == {"Paramètres", "Lissage"} and "OffsetMode" not in shown(p2)
+    assert sorted(obj2.getEnumerationsOfProperty("Corner")) == ["Arrondi", "Pointu"]
+    assert [b.text() for b in p2._action_buttons] == ["Inverser la direction"]
+    p2.run_action("reverse")
+    assert obj2.Reverse is True
+    obj3, p3 = _panel(doc, "AdvancedSurface_Offset3D")
+    assert p3.form.windowTitle() == "Définition de la courbe parallèle 3D"
+    assert shown(p3) == {"Curve", "PullRef", "Offset", "Radius", "Tension"} and "Pull" not in shown(p3)
+    assert p3._rows["Curve"][0].text() == "Courbe :" and p3._rows["PullRef"][0].text() == "Direction :"
+    assert set(p3._headers) == {"Paramètres des coins 3D"}
+    before = obj3.Offset
+    p3.run_action("reverse_offset")
+    assert obj3.Offset == -before
 
 
 def test_features_without_modes_still_show_everything(doc, gui):

@@ -602,8 +602,11 @@ class FeaturePanel:
                 label.setText(PS.field_label(self.entry.kind, self.obj, spec))
             if hasattr(editor, "edit") and name in PS.DEFAULT_PLACEHOLDERS:
                 editor.edit.setPlaceholderText(PS.placeholder(self.entry.kind, self.obj, name))
+            enabled = PS.is_enabled(self.entry.kind, self.obj, name)           # greyed, not hidden, as in CATIA
+            label.setEnabled(enabled)
+            editor.setEnabled(enabled)
         for title, header in self._headers.items():
-            header.setVisible(any(n in visible for n in PS.SECTIONS[title]))
+            header.setVisible(any(n in visible for n in PS.sections(self.entry.kind)[title]))
         self._refresh_actions()
         if self._active is not None and self._active not in visible:     # le champ armé vient d'être masqué
             self.deactivate()
