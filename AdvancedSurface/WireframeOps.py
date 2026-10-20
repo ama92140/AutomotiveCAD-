@@ -235,6 +235,14 @@ def _read_parallel(obj):
         raise AsInputError("AS_UNSUPPORTED_SUPPORT",
                            "Parallel : seul le support plan est géré (écart au plan moyen %.3g mm)." % rms,
                            location="Wireframe", data={"rms": rms})
+    if str(getattr(obj, "OffsetMode", "Constante")) == "Loi":
+        from LawOps import law_plane_normal, law_values
+        law_obj = getattr(obj, "Law", None)
+        if law_obj is None:
+            raise AsInputError("AS_INPUT_MISSING", "Loi non définie.", location="Wireframe", data={"field": "Law"})
+        # a straight curve has no plane of its own: use the plane of the law (reference line + definition curve)
+        normal = law_plane_normal(law_obj) if plane is None else np.asarray(plane.normal, float)
+        return {"wire": wire, "law": law_values(law_obj), "normal": normal, "both": bool(obj.BothSides)}
     d = float(obj.Distance)
     if abs(d) <= default_tolerance().resolution_length:
         raise AsInputError("AS_INPUT_INVALID", "Parallel : distance nulle.", location="Wireframe", data={"field": "Distance"})
@@ -242,6 +250,10 @@ def _read_parallel(obj):
 
 
 def _compute_parallel(spec, topdata):
+    if "law" in spec:
+        from LawOps import variable_offset
+        return _result(variable_offset(spec["wire"], spec["normal"], spec["law"], spec["both"]), topdata,
+                       "AS_RESULT_INVALID", "Parallel : résultat vide.")
     try:
         res = spec["wire"].makeOffset2D(spec["d"], 0 if spec["round"] else 2, False, not spec["wire"].isClosed())
     except Part.OCCError as exc:
@@ -322,4 +334,10 @@ def make_parallel_object(doc, name="AdvancedParallel"):
     obj.Corner = ["Arrondi", "Vif"]
     obj.Corner = "Arrondi"
     obj.Distance = 5.0
+    _prop(obj, "App::PropertyEnumeration", "OffsetMode", "Décalage constant ou défini par une loi")
+    obj.OffsetMode = ["Constante", "Loi"]
+    obj.OffsetMode = "Constante"
+    _prop(obj, "App::PropertyLink", "Law", "Loi (mode Loi)")
+    _prop(obj, "App::PropertyBool", "BothSides", "Mode Loi : décaler des deux côtés")
+    obj.BothSides = False
     return _finish(obj, ParallelProxy, doc)

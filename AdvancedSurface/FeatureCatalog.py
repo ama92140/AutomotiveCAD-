@@ -50,6 +50,14 @@ CATALOG = [
           G_WIRE, "CurveOps", "make_offset3d_object"),
     Entry("AdvancedSurface_Isoparametric", "Courbe isoparamétrique", "Courbe à u ou v constant d'une surface, par un point, dans une direction",
           G_WIRE, "CurveOps", "make_isoparametric_object"),
+    Entry("AdvancedSurface_PointsPlanes", "Répétition de points et de plans", "Points (et plans normaux) régulièrement espacés sur une courbe",
+          G_WIRE, "RepeatOps", "make_points_planes_object"),
+    Entry("AdvancedSurface_PlanesBetween", "Plans entre deux autres", "Plans équidistants ou à pas angulaire constant entre deux plans",
+          G_WIRE, "RepeatOps", "make_planes_between_object"),
+    Entry("AdvancedSurface_ObjectRepetition", "Répétition d'objets", "Répète une fonction en faisant varier un de ses paramètres",
+          G_HYBRID, "RepeatOps", "make_object_repetition_object"),
+    Entry("AdvancedSurface_Law", "Loi", "Loi : distance entre une droite de référence et une courbe de définition",
+          G_HYBRID, "LawOps", "make_law_object"),
     Entry("AdvancedSurface_WfHelix", "Hélice", "Hélice : rayon, pas, hauteur, dépouille, sens",
           G_WIRE, "WireframeCurves", "make_helix_object"),
     Entry("AdvancedSurface_WfSpiral", "Spirale", "Spirale : rayons de départ et d'arrivée, nombre de tours",
@@ -153,7 +161,8 @@ BY_COMMAND = {e.command: e for e in CATALOG}
 ICONS = {
     "AdvancedSurface_WfPlane": "I_Plane", "AdvancedSurface_WfLine": "I_Line", "AdvancedSurface_WfCircle": "I_Circle",
     "AdvancedSurface_WfPoint": "I_Point", "AdvancedSurface_WfConic": "I_Conic", "AdvancedSurface_WfHelix": "I_Helix",
-    "AdvancedSurface_WfSpiral": "I_Spiral", "AdvancedSurface_Spline": "I_Spline", "AdvancedSurface_Offset3D": "I_3DCurveOffset", "AdvancedSurface_Isoparametric": "I_StIsoparamCurve", "AdvancedSurface_WfPolyline": "I_AssembleMono", "AdvancedSurface_WfConnect": "I_ConnectCurve",
+    "AdvancedSurface_WfSpiral": "I_Spiral", "AdvancedSurface_Spline": "I_Spline", "AdvancedSurface_Offset3D": "I_3DCurveOffset", "AdvancedSurface_Law": "I_Law",
+    "AdvancedSurface_ObjectRepetition": "I_Repeat", "AdvancedSurface_PointsPlanes": "I_Point", "AdvancedSurface_PlanesBetween": "I_Plane", "AdvancedSurface_Isoparametric": "I_StIsoparamCurve", "AdvancedSurface_WfPolyline": "I_AssembleMono", "AdvancedSurface_WfConnect": "I_ConnectCurve",
     "AdvancedSurface_WfCorner": "I_Corner", "AdvancedSurface_WfSpine": "I_Spine", "AdvancedSurface_WfExtremum": "I_Extremum",
     "AdvancedSurface_WfBoundary": "I_Boundary", "AdvancedSurface_WfIntersection": "I_Intersect",
     "AdvancedSurface_WfProjection": "I_Project", "AdvancedSurface_WfCombine": "I_Combine", "AdvancedSurface_WfParallel": "I_Parallel",
@@ -225,10 +234,10 @@ _A = "AdvancedSurface_"
 LAYOUT = [
     ("Linéaires", [
         Group(_A + "GrpPoints", "Points", "Point et point extrémum",
-              (_A + "WfPoint", _A + "WfExtremum", _A + "ConstructionPoint")),
+              (_A + "WfPoint", _A + "PointsPlanes", _A + "WfExtremum", _A + "ConstructionPoint")),
         Group(_A + "GrpLines", "Droite-Axe", "Droite et polyligne",
               (_A + "WfLine", _A + "WfPolyline", _A + "ConstructionLine")),
-        _A + "WfPlane",
+        Group(_A + "GrpPlane", "Plan", "Plan et plans entre deux autres", (_A + "WfPlane", _A + "PlanesBetween")),
         Group(_A + "GrpProjection", "Projection-Combinaison", "Projection, combinaison et ligne de reflet",
               (_A + "WfProjection", _A + "WfCombine", _A + "ReflectLine")),
         Group(_A + "GrpOffset2D3D", "Parallèle-Décalage 3D", "Courbe parallèle et décalage de courbe 3D",
@@ -258,6 +267,7 @@ LAYOUT = [
         Group(_A + "GrpOrient", "Inverser-Proche", "Inverser l'orientation, élément le plus proche",
               (_A + "Invert", _A + "Near")),
         _A + "Simplify",
+        Group(_A + "GrpRepeat", "Répétition-Loi", "Répétition d'objets et loi", (_A + "ObjectRepetition", _A + "Law")),
     ]),
     ("Analyses", [
         Group(_A + "GrpAnalysis", "Analyse", "Contrôle de raccord, peigne de courbure, courbure, dépouille, distance",
@@ -277,8 +287,8 @@ LAYOUT = [
 #: Menu « Insertion » (celui de CATIA) : sous-menus et commandes dans l'ordre de l'aide en ligne CATIA GSD
 MENU_TITLE = "Insertion"
 MENU_LAYOUT = [
-    ("Fil de fer", [_A + "WfPoint", _A + "WfExtremum", _A + "ConstructionPoint", _A + "WfLine", _A + "WfPolyline",
-                    _A + "ConstructionLine", _A + "WfPlane", _A + "WfProjection", _A + "WfCombine", _A + "ReflectLine",
+    ("Fil de fer", [_A + "WfPoint", _A + "PointsPlanes", _A + "WfExtremum", _A + "ConstructionPoint", _A + "WfLine", _A + "WfPolyline",
+                    _A + "ConstructionLine", _A + "WfPlane", _A + "PlanesBetween", _A + "WfProjection", _A + "WfCombine", _A + "ReflectLine",
                     _A + "WfIntersection", _A + "WfParallel", _A + "Offset3D", _A + "WfCircle", _A + "WfCorner", _A + "WfConnect",
                     _A + "WfConic", _A + "Spline", _A + "WfHelix", _A + "WfSpiral", _A + "WfSpine",
                     _A + "Isoparametric"]),
@@ -286,7 +296,7 @@ MENU_LAYOUT = [
     ("Opérations", [_A + "Join", _A + "Healing", _A + "Untrim", _A + "Disassemble", _A + "Split", _A + "Trim",
                     _A + "WfBoundary", _A + "Extract", _A + "MultipleExtract", _A + "EdgeFillet", _A + "FaceFillet", _A + "Translate", _A + "Rotate",
                     _A + "Symmetry", _A + "Scaling", _A + "Affinity", _A + "AxisToAxis", _A + "Extrapolate", _A + "Invert",
-                    _A + "Near", _A + "Simplify"]),
+                    _A + "Near", _A + "Simplify", _A + "ObjectRepetition", _A + "Law"]),
     ("Analyse", [_A + "ConnectChecker", _A + "CurvatureAnalysis", _A + "DraftAnalysis", _A + "Comb",
                  _A + "DistanceAnalysis"]),
     ("Surfaces optimisées", [_A + "Bump", _A + "Wrap", _A + "Morph"]),

@@ -413,7 +413,7 @@ def test_reflect_line_sits_with_projection_and_untrim_with_join():
 
 def test_extremum_is_in_the_points_dropdown():
     by = {g.label: g.commands for g in FC.layout_groups()}
-    assert by["Points"][:2] == ("AdvancedSurface_WfPoint", "AdvancedSurface_WfExtremum")
+    assert by["Points"][:3] == ("AdvancedSurface_WfPoint", "AdvancedSurface_PointsPlanes", "AdvancedSurface_WfExtremum")
     assert "AdvancedSurface_WfExtremum" not in FC.layout_toolbar_items(dict(FC.LAYOUT)["Linéaires"])
 
 
