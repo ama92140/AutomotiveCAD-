@@ -629,12 +629,14 @@ def test_result_view_provider_picks_points_mode_for_vertices_only():
 
     point = _Obj(Part.Vertex(V(0, 0, 0)))
     assert VP.attach_result_view(point) is True and isinstance(point.ViewObject.Proxy, VP.ViewProviderResult)
+    point.ViewObject.Proxy.updateData(point, "Shape")
     assert point.ViewObject.PointSize == 8.0
     assert point.ViewObject.Proxy.getDefaultDisplayMode() == "Points" and "Points" in point.ViewObject.Proxy.getDisplayModes(None)
     assert VP.attach_result_view(point) is False                                   # already attached: left alone
     point.Shape = Part.makeLine(V(0, 0, 0), V(1, 0, 0))                          # becomes a curve: the mode follows
     point.ViewObject.Proxy.updateData(point, "Shape")
     assert point.ViewObject.DisplayMode == "Flat Lines" and point.ViewObject.LineWidth == 2.0
+    assert point.ViewObject.PointSize == 2.0                      # a curve's end points must not hide a short curve
     face = _Obj(Part.makePlane(1, 1))
     VP.attach_result_view(face)
     face.ViewObject.Proxy.updateData(face, "Shape")
@@ -657,3 +659,19 @@ def test_each_property_is_set_even_if_one_is_refused():
     holder = types.SimpleNamespace(Shape=Part.Vertex(V(0, 0, 0)), ViewObject=_View())
     style_result_view(holder)
     assert holder.ViewObject.PointSize == 8.0 and holder.ViewObject.PointColor == (1.0, 0.8, 0.0)
+
+
+def test_style_keeps_curve_end_points_small_and_default_line_is_long_enough(doc):
+    from advanced_surface_services.common import style_result_view
+    from WireframeFeatures import make_line_object
+
+    class _View:
+        DisplayMode = "Flat Lines"
+        PointSize = 8.0
+        LineWidth = 1.0
+
+    holder = types.SimpleNamespace(Shape=Part.makeLine(V(0, 0, 0), V(1, 0, 0)), ViewObject=_View())
+    style_result_view(holder)
+    assert holder.ViewObject.PointSize == 2.0 and holder.ViewObject.LineWidth == 2.0
+    line = make_line_object(doc)
+    assert line.OperationSuccess and line.Shape.Length >= 10.0 - 1e-9

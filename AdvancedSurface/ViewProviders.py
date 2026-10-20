@@ -38,8 +38,7 @@ class ViewProviderResult:
         self._style(vobj)
 
     def _style(self, vobj):
-        _set(vobj, "PointColor", (1.0, 0.8, 0.0))
-        _set(vobj, "PointSize", 8.0)
+        _set(vobj, "PointColor", (1.0, 0.8, 0.0))              # la taille des points ne change que pour un résultat de sommets
 
     def attach(self, vobj):
         self.Object = vobj.Object
@@ -65,7 +64,10 @@ class ViewProviderResult:
             curves_only = (not shape.isNull()) and bool(shape.Edges) and not shape.Faces
         except Exception:
             curves_only = False
-        wanted = "Points" if _vertices_only(obj) else "Flat Lines"
+        vertices = _vertices_only(obj)
+        wanted = "Points" if vertices else "Flat Lines"
+        # les extrémités d'une courbe sont aussi dessinées comme des points : grosses, elles cachent une courbe courte
+        _set(vobj, "PointSize", 8.0 if vertices else 2.0)
         try:
             if vobj.DisplayMode != wanted:
                 vobj.DisplayMode = wanted

@@ -32,7 +32,8 @@ def style_result_view(obj: Any) -> None:
     if vertices_only:
         settings = [("DisplayMode", "Points"), ("PointSize", 8.0), ("PointColor", (1.0, 0.8, 0.0))]
     elif curves_only:
-        settings = [("LineWidth", max(float(getattr(view, "LineWidth", 2.0) or 2.0), 2.0))]
+        settings = [("LineWidth", max(float(getattr(view, "LineWidth", 2.0) or 2.0), 2.0)),
+                    ("PointSize", 2.0)]                      # extrémités discrètes : de gros points cacheraient une courbe courte
     for prop, value in settings:
         try:                                           # une propriété refusée n'empêche pas les autres
             setattr(view, prop, value)

@@ -375,7 +375,7 @@ def make_line_object(doc, name="AdvancedLine"):
     _prop(obj, "App::PropertyFloat", "Length2", "Longueur côté - (mm)")
     _prop(obj, "App::PropertyBool", "UseExtents", "Point-Point : utiliser Length1/Length2 au lieu des deux points")
     obj.Direction = App.Vector(1, 0, 0)
-    obj.Point2 = App.Vector(1, 0, 0)
+    obj.Point2 = App.Vector(10, 0, 0)                      # 10 mm : une droite de 1 mm se réduit à ses extrémités à l'écran
     obj.Length1 = 10.0
     obj.Length2 = 0.0
     obj.UseExtents = False
