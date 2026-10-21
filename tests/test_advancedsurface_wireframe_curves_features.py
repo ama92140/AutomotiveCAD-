@@ -291,11 +291,77 @@ def test_helix_placed_on_axis(doc):
 
 def test_helix_tapered_end_radius(doc):
     h = W.make_helix_object(doc)
-    h.Radius, h.Pitch, h.Height, h.Taper = 5.0, 5.0, 10.0, 10.0
+    h.Radius, h.Pitch, h.Height, h.Taper, h.TaperSense = 5.0, 5.0, 10.0, 10.0, "Augmentation"
     doc.recompute()
     assert h.OperationSuccess
     end = h.Shape.valueAt(h.Shape.LastParameter)
     assert abs(math.hypot(end.x, end.y) - (5.0 + 10.0 * math.tan(math.radians(10.0)))) < 1e-3
+    h.TaperSense = "Diminution"                                                  # the CATIA default : the radius shrinks
+    doc.recompute()
+    end = h.Shape.valueAt(h.Shape.LastParameter)
+    assert abs(math.hypot(end.x, end.y) - (5.0 - 10.0 * math.tan(math.radians(10.0)))) < 1e-3
+
+
+def _edge0(obj):
+    return obj.Shape.Edges[0]
+
+
+def _axis(doc):
+    return _feat(doc, "Axis", Part.makeLine(V(0, 0, 0), V(0, 0, 1)))
+
+
+def test_helix_start_point_and_axis_give_the_radius_and_the_origin(doc):
+    h = W.make_helix_object(doc)
+    h.Point1, h.AxisRef, h.Pitch, h.Height = V(3, 0, 2), (_axis(doc), ["Edge1"]), 5.0, 10.0
+    doc.recompute()
+    assert h.OperationSuccess, [d.message_fr for d in load_diagnostics(h).items]
+    e = _edge0(h)
+    start = e.valueAt(e.FirstParameter)
+    assert (start - V(3, 0, 2)).Length < 1e-6                                       # starts at the chosen point
+    assert abs(h.Shape.BoundBox.ZMin - 2.0) < 1e-6 and abs(h.Shape.BoundBox.ZMax - 12.0) < 1e-6
+    assert abs(h.Shape.BoundBox.XMax - 3.0) < 1e-6
+    h.StartAngle = 90.0                                                              # « Angle de départ »
+    doc.recompute()
+    assert (_edge0(h).valueAt(_edge0(h).FirstParameter) - V(0, 3, 2)).Length < 1e-6
+
+
+def test_helix_orientation_reverse_and_types(doc):
+    h = W.make_helix_object(doc)
+    h.Point1, h.AxisRef, h.Pitch, h.Height = V(3, 0, 0), (_axis(doc), ["Edge1"]), 5.0, 10.0
+    doc.recompute()
+    eighth = _edge0(h).valueAt(_edge0(h).FirstParameter + (_edge0(h).LastParameter - _edge0(h).FirstParameter) / 8.0)
+    assert eighth.y > 1.0                                                            # counter-clockwise : towards +y
+    h.Orientation = "Sens des aiguilles"
+    doc.recompute()
+    eighth = _edge0(h).valueAt(_edge0(h).FirstParameter + (_edge0(h).LastParameter - _edge0(h).FirstParameter) / 8.0)
+    assert eighth.y < -1.0
+    h.Orientation, h.Reverse = "Sens inverse des aiguilles", True                    # « Inverser la direction »
+    doc.recompute()
+    assert abs(h.Shape.BoundBox.ZMin + 10.0) < 1e-6 and abs(h.Shape.BoundBox.ZMax) < 1e-6
+    h.Reverse, h.HelixType, h.Pitch, h.Revolutions = False, "Pas & Révolutions", 2.0, 3.0
+    doc.recompute()
+    assert abs(h.Shape.BoundBox.ZLength - 6.0) < 1e-6                                # height = pitch x revolutions
+    h.HelixType, h.Revolutions, h.Height = "Révolutions & Hauteur", 4.0, 8.0
+    doc.recompute()
+    assert abs(h.Shape.BoundBox.ZLength - 8.0) < 1e-6
+    assert abs(h.Shape.Length - 4.0 * math.sqrt((2 * math.pi * 3.0) ** 2 + 2.0 ** 2)) < 1e-3     # four turns of pitch 2
+    h.Revolutions = 0.0
+    doc.recompute()
+    assert not h.OperationSuccess and "AS_INPUT_INVALID" in _codes(h)
+
+
+def test_helix_radius_follows_a_profile(doc):
+    profile = _feat(doc, "Profile", Part.makeLine(V(5, 0, 0), V(2, 0, 10)))
+    h = W.make_helix_object(doc)
+    h.Pitch, h.Height, h.VariationMode = 5.0, 10.0, "Profil"
+    doc.recompute()
+    assert not h.OperationSuccess and "AS_INPUT_MISSING" in _codes(h)
+    h.ProfileRef = (profile, ["Edge1"])
+    doc.recompute()
+    assert h.OperationSuccess, [d.message_fr for d in load_diagnostics(h).items]
+    e = _edge0(h)
+    start, end = e.valueAt(e.FirstParameter), e.valueAt(e.LastParameter)
+    assert abs(math.hypot(start.x, start.y) - 5.0) < 1e-3 and abs(math.hypot(end.x, end.y) - 2.0) < 1e-3
 
 
 def test_helix_invalid_pitch(doc):
@@ -303,6 +369,43 @@ def test_helix_invalid_pitch(doc):
     h.Pitch = 0.0
     doc.recompute()
     assert not h.OperationSuccess and "AS_INPUT_INVALID" in _codes(h)
+
+
+def test_spiral_support_reference_direction_and_orientation(doc):
+    floor = _feat(doc, "Floor", Part.makePlane(30, 30, V(-15, -15, 4)))
+    ref = _feat(doc, "Ref", Part.makeLine(V(0, 0, 0), V(0, 1, 0)))
+    s = W.make_spiral_object(doc)
+    s.Support, s.Point1, s.Radius, s.EndRadius, s.Turns = (floor, ["Face1"]), V(1, 2, 9), 2.0, 8.0, 2.0
+    doc.recompute()                                                                  # the centre is projected on the support plane
+    assert s.OperationSuccess, [d.message_fr for d in load_diagnostics(s).items]
+    assert abs(s.Shape.BoundBox.ZMin - 4.0) < 1e-6 and abs(s.Shape.BoundBox.ZMax - 4.0) < 1e-6
+    assert abs((s.Shape.valueAt(s.Shape.FirstParameter) - V(1, 2, 4)).Length - 2.0) < 1e-6
+    s.RefDirection = (ref, ["Edge1"])                                                # the angle origin
+    doc.recompute()
+    assert (s.Shape.valueAt(s.Shape.FirstParameter) - V(1, 4, 4)).Length < 1e-6
+    t0 = s.Shape.FirstParameter
+    ccw = s.Shape.valueAt(t0 + (s.Shape.LastParameter - t0) / 16.0)                  # a quarter turn later (two turns in all)
+    assert ccw.x < 1.0                                                               # counter-clockwise from +y goes towards -x
+    s.Orientation = "Sens des aiguilles"
+    doc.recompute()
+    cw = s.Shape.valueAt(t0 + (s.Shape.LastParameter - t0) / 16.0)
+    assert cw.x > 1.0
+
+
+def test_spiral_types_angle_and_pitch(doc):
+    s = W.make_spiral_object(doc)
+    s.SpiralType, s.Radius, s.Turns, s.EndAngle, s.Pitch = "Angle & Pas", 1.0, 2.0, 180.0, 2.0
+    doc.recompute()                                                                  # 2.5 turns of pitch 2 : the end radius is 6
+    assert s.OperationSuccess, [d.message_fr for d in load_diagnostics(s).items]
+    end = s.Shape.valueAt(s.Shape.LastParameter)
+    assert abs(math.hypot(end.x, end.y) - 6.0) < 1e-3 and end.x < 0.0               # half a turn past the start direction
+    s.SpiralType, s.EndRadius = "Rayon & Pas", 7.0
+    doc.recompute()                                                                  # (7 - 1) / 2 = 3 turns : back on the start direction
+    end = s.Shape.valueAt(s.Shape.LastParameter)
+    assert abs(end.x - 7.0) < 1e-3 and abs(end.y) < 1e-3
+    s.Pitch = 0.0
+    doc.recompute()
+    assert not s.OperationSuccess and "AS_INPUT_INVALID" in _codes(s)
 
 
 def test_spiral(doc):

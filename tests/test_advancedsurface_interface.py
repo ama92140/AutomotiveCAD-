@@ -897,6 +897,50 @@ def test_spine_contour_and_isoparametric_panels(doc, gui):
     assert set(p3._headers) == {"Entrées"} and p3._rows["SwapCells"][0].text() == "Cellules permutées :"
 
 
+def test_helix_and_spiral_panels_follow_the_catia_dialogs(doc, gui):
+    shown = lambda panel: {n for n, (_l, ed) in panel._rows.items() if not ed.isHidden()}       # noqa: E731
+    obj, panel = _panel(doc, "AdvancedSurface_WfHelix")
+    assert panel.form.windowTitle() == "Définition de la courbe Hélice"
+    order = ["Point1", "AxisRef", "HelixType", "Pitch", "Revolutions", "Height", "Orientation", "StartAngle", "VariationMode",
+             "Taper", "TaperSense", "ProfileRef"]
+    assert shown(panel) == set(order)
+    assert [f.name for f in panel.fields][:len(order)] == order
+    assert set(panel._headers) == {"Type", "Variation du rayon"}
+    assert panel._rows["Point1"][0].text() == "Point de départ :" and panel._rows["Orientation"][0].text() == "Orientation :"
+    assert panel.editors["AxisRef"].edit.placeholderText() == "Défaut (axe Z)"
+    on = lambda name: panel.editors[name].isEnabled()                                          # noqa: E731
+    assert on("Pitch") and on("Height") and not on("Revolutions")                              # Pas & Hauteur
+    panel.editors["HelixType"].write("Pas & Révolutions")
+    panel.editors["HelixType"].changed.emit()
+    assert on("Pitch") and on("Revolutions") and not on("Height")
+    panel.editors["HelixType"].write("Révolutions & Hauteur")
+    panel.editors["HelixType"].changed.emit()
+    assert not on("Pitch") and on("Revolutions") and on("Height")
+    assert on("Taper") and on("TaperSense") and not on("ProfileRef")                           # radio « Angle de variation »
+    assert sorted(panel.editors["VariationMode"].buttons) == ["Angle de variation", "Profil"]
+    panel.editors["VariationMode"].write("Profil")
+    panel.editors["VariationMode"].changed.emit()
+    assert not on("Taper") and not on("TaperSense") and on("ProfileRef")
+    assert [b.text() for b in panel._action_buttons] == ["Inverser la direction"]
+    panel.run_action("reverse")
+    assert obj.Reverse is True
+    assert obj.getEnumerationsOfProperty("Orientation") == ["Sens inverse des aiguilles", "Sens des aiguilles"]
+    obj2, p2 = _panel(doc, "AdvancedSurface_WfSpiral")
+    assert p2.form.windowTitle() == "Définition de la courbe Spirale"
+    assert [f.name for f in p2.fields][:10] == ["Support", "Point1", "RefDirection", "Radius", "Orientation", "SpiralType", "EndAngle",
+                                                "Turns", "EndRadius", "Pitch"]
+    assert "Direction" not in shown(p2) and p2._rows["Radius"][0].text() == "Rayon début :"
+    on2 = lambda name: p2.editors[name].isEnabled()                                            # noqa: E731
+    assert on2("EndAngle") and on2("Turns") and on2("EndRadius") and not on2("Pitch")          # Angle & Rayon
+    p2.editors["SpiralType"].write("Angle & Pas")
+    p2.editors["SpiralType"].changed.emit()
+    assert on2("EndAngle") and on2("Pitch") and not on2("EndRadius")
+    p2.editors["SpiralType"].write("Rayon & Pas")
+    p2.editors["SpiralType"].changed.emit()
+    assert not on2("EndAngle") and not on2("Turns") and on2("EndRadius") and on2("Pitch")
+    assert set(p2._headers) == {"Type"}
+
+
 def test_features_without_modes_still_show_everything(doc, gui):
     obj, panel = _panel(doc, "AdvancedSurface_Join")
     assert all(not ed.isHidden() for _l, ed in panel._rows.values())

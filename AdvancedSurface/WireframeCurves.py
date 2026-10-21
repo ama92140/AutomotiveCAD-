@@ -471,11 +471,25 @@ def _compute_conic(spec, topdata):
 # Helix / Spiral
 # ---------------------------------------------------------------------------
 
-def _placement(origin, axis):
+HELIX_TYPES = ["Pas & Hauteur", "Pas & Révolutions", "Révolutions & Hauteur"]
+HELIX_VARIATIONS = ["Angle de variation", "Profil"]
+ORIENTATIONS = ["Sens inverse des aiguilles", "Sens des aiguilles"]
+TAPER_SENSES = ["Diminution", "Augmentation"]
+SPIRAL_TYPES = ["Angle & Rayon", "Angle & Pas", "Rayon & Pas"]
+
+
+def _placement(origin, axis, xdir=None, start_angle=0.0):
+    """Frame of a helix / spiral : origin, Z along ``axis``, X towards ``xdir`` (any perpendicular by default) turned by
+    ``start_angle`` degrees about the axis."""
     axis = np.asarray(axis, float)
     if np.linalg.norm(axis) <= default_tolerance().resolution_length:
         raise AsInputError("AS_INPUT_INVALID", "Axe nul.", location="Wireframe", data={"field": "Direction"})
-    return App.Placement(_fc(origin), App.Rotation(App.Vector(0, 0, 1), _fc(axis / np.linalg.norm(axis))))
+    z = axis / np.linalg.norm(axis)
+    x = C._xdir_for(z, None if xdir is None else np.asarray(xdir, float))
+    a = math.radians(start_angle)
+    x = x * math.cos(a) + np.cross(z, x) * math.sin(a)
+    y = np.cross(z, x)
+    return App.Placement(_fc(origin), App.Rotation(_fc(x), _fc(y), _fc(z), "ZXY"))
 
 
 def _bake(shape, placement):
@@ -485,17 +499,79 @@ def _bake(shape, placement):
     return out
 
 
+def _helix_axis(obj):
+    """(foot of the start point on the axis, unit axis, start radius, direction of the start point or None)."""
+    tol = default_tolerance().resolution_length
+    start = _v(obj.Point1)
+    if not _is_unset(getattr(obj, "AxisRef", None)):
+        line = _line_from_ref(obj.AxisRef, "AxisRef")
+        axis, origin = np.asarray(line.direction, float), np.asarray(line.origin, float)
+        foot = origin + float(np.dot(start - origin, axis)) * axis
+        radial = start - foot
+        radius = float(np.linalg.norm(radial))
+        if radius > tol:                                           # the start point gives the radius and the angle origin
+            return foot, (-axis if bool(obj.Reverse) else axis), radius, radial / radius
+        return start, (-axis if bool(obj.Reverse) else axis), float(obj.Radius), None
+    axis = _v(obj.Direction)
+    if np.linalg.norm(axis) <= tol:
+        raise AsInputError("AS_INPUT_INVALID", "Axe nul.", location="Wireframe", data={"field": "Direction"})
+    axis = axis / np.linalg.norm(axis)
+    return start, (-axis if bool(obj.Reverse) else axis), float(obj.Radius), None
+
+
+def _profile_radius(obj, foot, axis):
+    """Radius as a function of the height along the axis, from the profile curve (a curve in a plane holding the axis)."""
+    edge = _edge(obj, "ProfileRef")
+    pts = np.array([_v(edge.valueAt(u)) for u in np.linspace(edge.FirstParameter, edge.LastParameter, 200)])
+    s = (pts - foot) @ axis
+    r = np.linalg.norm((pts - foot) - np.outer(s, axis), axis=1)
+    order = np.argsort(s)
+    s, r = s[order], r[order]
+    if s[-1] - s[0] <= default_tolerance().resolution_length:
+        raise AsInputError("AS_INPUT_INVALID", "Profil : la courbe doit s'étendre le long de l'axe.", location="Wireframe",
+                           data={"field": "ProfileRef"})
+    return lambda z: np.interp(z, s, r)
+
+
 def _read_helix(obj):
-    r, pitch, h = float(obj.Radius), float(obj.Pitch), float(obj.Height)
-    taper, left = float(obj.Taper), bool(obj.LeftHanded)
-    pts = K.helix_points(r, pitch, h, taper_deg=taper, left_handed=left)       # validation + tapered curve
-    return {"pts": pts, "r": r, "pitch": pitch, "h": h, "taper": taper, "left": left,
-            "placement": _placement(_v(obj.Point1), _v(obj.Direction))}
+    foot, axis, r, xdir = _helix_axis(obj)
+    kind = str(obj.HelixType)
+    pitch, height, turns = float(obj.Pitch), float(obj.Height), float(obj.Revolutions)
+    if kind == "Pas & Révolutions":
+        height = pitch * turns
+    elif kind == "Révolutions & Hauteur":
+        if turns <= default_tolerance().resolution_length:
+            raise AsInputError("AS_INPUT_INVALID", "Hélice : le nombre de révolutions doit être positif.", location="Wireframe",
+                               data={"field": "Revolutions"})
+        pitch = height / turns
+    left = str(obj.Orientation) == "Sens des aiguilles"
+    placement = _placement(foot, axis, xdir, float(obj.StartAngle))
+    if str(obj.VariationMode) == "Profil":
+        _need(obj, ("ProfileRef",), "Profil")
+        if pitch <= default_tolerance().resolution_length or height <= default_tolerance().resolution_length:
+            raise AsInputError("AS_INPUT_INVALID", "Pas et hauteur de l'hélice doivent être strictement positifs.",
+                               location="Wireframe", data={"pitch": pitch, "height": height})
+        radius_of = _profile_radius(obj, foot, axis)
+        n = max(8, int(math.ceil(height / pitch * 36)))
+        t = np.linspace(0.0, 1.0, n + 1)
+        z = height * t
+        ang = 2.0 * math.pi * (height / pitch) * t * (-1.0 if left else 1.0)
+        rad = np.array([float(radius_of(zz)) for zz in z])
+        if np.any(rad <= default_tolerance().resolution_length):
+            raise AsInputError("AS_INPUT_INVALID", "Le rayon du profil s'annule le long de l'hélice.", location="Wireframe",
+                               data={"field": "ProfileRef"})
+        pts = np.column_stack([rad * np.cos(ang), rad * np.sin(ang), z])
+        return {"pts": pts, "exact": None, "placement": placement}
+    taper = float(obj.Taper) * (1.0 if str(obj.TaperSense) == "Augmentation" else -1.0)
+    pts = K.helix_points(r, pitch, height, taper_deg=taper, left_handed=left)       # validation + tapered curve
+    exact = (pitch, height, r, left) if abs(taper) < 1e-12 else None
+    return {"pts": pts, "exact": exact, "placement": placement}
 
 
 def _compute_helix(spec, topdata):
-    if abs(spec["taper"]) < 1e-12:
-        shape = Part.makeHelix(spec["pitch"], spec["h"], spec["r"], 0.0, spec["left"])      # exact cylindrical helix
+    if spec["exact"] is not None:
+        pitch, height, r, left = spec["exact"]
+        shape = Part.makeHelix(pitch, height, r, 0.0, left)                      # exact cylindrical helix
     else:
         bs = Part.BSplineCurve()
         bs.interpolate([_fc(p) for p in spec["pts"]])
@@ -506,8 +582,34 @@ def _compute_helix(spec, topdata):
 
 
 def _read_spiral(obj):
-    pts = K.spiral_points(float(obj.Radius), float(obj.EndRadius), float(obj.Turns), clockwise=bool(obj.Clockwise))
-    return {"pts": pts, "placement": _placement(_v(obj.Point1), _v(obj.Direction))}
+    tol = default_tolerance().resolution_length
+    support = _support_plane(obj)
+    if support is not None:                                        # the spiral lies in the support plane
+        normal, centre = np.asarray(support.normal, float), _flatten(_v(obj.Point1), np.asarray(support.normal, float),
+                                                                       np.asarray(support.origin, float))
+    else:
+        normal, centre = _v(obj.Direction), _v(obj.Point1)
+    xdir = None
+    if not _is_unset(getattr(obj, "RefDirection", None)):
+        d = _line_from_ref(obj.RefDirection, "RefDirection").direction
+        unit = normal / max(np.linalg.norm(normal), 1e-12)
+        flat = np.asarray(d, float) - float(np.dot(d, unit)) * unit
+        xdir = flat if np.linalg.norm(flat) > tol else None
+    r0, kind = float(obj.Radius), str(obj.SpiralType)
+    total = float(obj.Turns) + float(obj.EndAngle) / 360.0
+    if kind == "Angle & Rayon":
+        r1 = float(obj.EndRadius)
+    elif kind == "Angle & Pas":
+        r1 = r0 + float(obj.Pitch) * total
+    else:                                                          # Rayon & Pas : the number of turns follows
+        pitch = float(obj.Pitch)
+        if abs(pitch) <= tol:
+            raise AsInputError("AS_INPUT_INVALID", "Spirale : le pas doit être non nul.", location="Wireframe",
+                               data={"field": "Pitch"})
+        r1 = float(obj.EndRadius)
+        total = (r1 - r0) / pitch
+    pts = K.spiral_points(r0, r1, total, clockwise=str(obj.Orientation) == "Sens des aiguilles")
+    return {"pts": pts, "placement": _placement(centre, normal, xdir)}
 
 
 def _compute_spiral(spec, topdata):
@@ -936,11 +1038,23 @@ def make_helix_object(doc, name="AdvancedHelix"):
     if doc is None:
         return None
     obj = _new(doc, name, HelixProxy)
-    for n, t, d in (("Radius", "App::PropertyFloat", "Rayon de départ (mm)"), ("Pitch", "App::PropertyFloat", "Pas (mm)"),
-                    ("Height", "App::PropertyFloat", "Hauteur (mm)"), ("Taper", "App::PropertyFloat", "Dépouille (degrés)"),
-                    ("LeftHanded", "App::PropertyBool", "Hélice à gauche")):
+    for n, t, d in (("Radius", "App::PropertyFloat", "Rayon de départ (mm), si le point de départ est sur l'axe"),
+                    ("Pitch", "App::PropertyFloat", "Pas (mm)"), ("Height", "App::PropertyFloat", "Hauteur (mm)"),
+                    ("Revolutions", "App::PropertyFloat", "Révolutions"),
+                    ("Taper", "App::PropertyFloat", "Angle de variation du rayon (degrés)"),
+                    ("StartAngle", "App::PropertyFloat", "Angle de départ (degrés)"),
+                    ("AxisRef", "App::PropertyLinkSub", "Axe : droite ou arête"),
+                    ("ProfileRef", "App::PropertyLinkSub", "Profil : courbe donnant le rayon le long de l'axe"),
+                    ("Reverse", "App::PropertyBool", "Inverser la direction")):
         _prop(obj, t, n, d)
-    obj.Radius, obj.Pitch, obj.Height, obj.Taper, obj.LeftHanded = 10.0, 5.0, 20.0, 0.0, False
+    for n, choices, d in (("HelixType", HELIX_TYPES, "Type"), ("Orientation", ORIENTATIONS, "Orientation"),
+                          ("VariationMode", HELIX_VARIATIONS, "Variation du rayon"),
+                          ("TaperSense", TAPER_SENSES, "Sens de la variation du rayon")):
+        _prop(obj, "App::PropertyEnumeration", n, d)
+        setattr(obj, n, choices)
+        setattr(obj, n, choices[0])
+    obj.Radius, obj.Pitch, obj.Height, obj.Revolutions, obj.Taper, obj.StartAngle = 10.0, 5.0, 20.0, 4.0, 0.0, 0.0
+    obj.Reverse = False
     return _finish(obj, HelixProxy, doc)
 
 
@@ -948,12 +1062,17 @@ def make_spiral_object(doc, name="AdvancedSpiral"):
     if doc is None:
         return None
     obj = _new(doc, name, SpiralProxy)
-    for n, t, d in (("Radius", "App::PropertyFloat", "Rayon de départ (mm)"),
-                    ("EndRadius", "App::PropertyFloat", "Rayon d'arrivée (mm)"),
-                    ("Turns", "App::PropertyFloat", "Nombre de tours"),
-                    ("Clockwise", "App::PropertyBool", "Sens horaire")):
+    for n, t, d in (("Radius", "App::PropertyFloat", "Rayon début (mm)"), ("EndRadius", "App::PropertyFloat", "Rayon fin (mm)"),
+                    ("Turns", "App::PropertyFloat", "Révolutions"), ("EndAngle", "App::PropertyFloat", "Angle fin (degrés)"),
+                    ("Pitch", "App::PropertyFloat", "Pas (mm)"),
+                    ("Support", "App::PropertyLinkSub", "Support (plan de la spirale)"),
+                    ("RefDirection", "App::PropertyLinkSub", "Direction de référence (origine de l'angle)")):
         _prop(obj, t, n, d)
-    obj.Radius, obj.EndRadius, obj.Turns, obj.Clockwise = 2.0, 20.0, 3.0, False
+    for n, choices, d in (("SpiralType", SPIRAL_TYPES, "Type"), ("Orientation", ORIENTATIONS, "Orientation")):
+        _prop(obj, "App::PropertyEnumeration", n, d)
+        setattr(obj, n, choices)
+        setattr(obj, n, choices[0])
+    obj.Radius, obj.EndRadius, obj.Turns, obj.EndAngle, obj.Pitch = 2.0, 20.0, 3.0, 0.0, 5.0
     return _finish(obj, SpiralProxy, doc)
 
 

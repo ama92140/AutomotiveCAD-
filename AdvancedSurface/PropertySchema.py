@@ -156,6 +156,10 @@ SUBTYPE_FIELDS = {
 #: ordre des lignes du panneau quand il diffère de l'ordre de première apparition dans ``SUBTYPE_FIELDS`` (le type d'abord ;
 #: les sections « Référence » et « Projection » en dernier, comme dans la boîte de CATIA)
 FIELD_ORDER = {
+    "Helix": ("Point1", "AxisRef", "HelixType", "Pitch", "Revolutions", "Height", "Orientation", "StartAngle", "VariationMode",
+              "Taper", "TaperSense", "ProfileRef"),
+    "Spiral": ("Support", "Point1", "RefDirection", "Radius", "Orientation", "SpiralType", "EndAngle", "Turns", "EndRadius",
+               "Pitch"),
     "Spline": ("Points", "UseSupport", "Support", "Closed", "WilsonFowler", "StartDirection", "EndDirection"),
     "Spine": ("Curves", "Guides", "StartComputed", "StartPoint"),
     "Contour": ("Surface", "Curves", "ExtrapolDistance"),
@@ -221,6 +225,28 @@ LABELS = {
     ("ReflectLine", "Origin"): {"Conique": "Origine :"},
     ("ReflectLine", "Angle"): {s: "Angle :" for s in ("Cylindriques", "Conique")},
     ("ReflectLine", "AngleReference"): {s: "Référence de l'angle :" for s in ("Cylindriques", "Conique")},
+    ("Helix", "Point1"): {"*": "Point de départ :"},
+    ("Helix", "AxisRef"): {"*": "Axe :"},
+    ("Helix", "HelixType"): {"*": " "},
+    ("Helix", "Pitch"): {"*": "Pas :"},
+    ("Helix", "Revolutions"): {"*": "Révolutions :"},
+    ("Helix", "Height"): {"*": "Hauteur :"},
+    ("Helix", "Orientation"): {"*": "Orientation :"},
+    ("Helix", "StartAngle"): {"*": "Angle de départ :"},
+    ("Helix", "VariationMode"): {"*": " "},
+    ("Helix", "Taper"): {"*": "Angle de variation :"},
+    ("Helix", "TaperSense"): {"*": "Sens :"},
+    ("Helix", "ProfileRef"): {"*": "Profil :"},
+    ("Spiral", "Support"): {"*": "Support :"},
+    ("Spiral", "Point1"): {"*": "Point centre :"},
+    ("Spiral", "RefDirection"): {"*": "Direction référence :"},
+    ("Spiral", "Radius"): {"*": "Rayon début :"},
+    ("Spiral", "Orientation"): {"*": "Orientation :"},
+    ("Spiral", "SpiralType"): {"*": " "},
+    ("Spiral", "EndAngle"): {"*": "Angle fin :"},
+    ("Spiral", "Turns"): {"*": "Révolutions :"},
+    ("Spiral", "EndRadius"): {"*": "Rayon fin :"},
+    ("Spiral", "Pitch"): {"*": "Pas :"},
     ("Spline", "Points"): {"*": " "},
     ("Spline", "UseSupport"): {"*": "Géométrie sur support"},
     ("Spline", "Support"): {"*": "Support :"},
@@ -381,6 +407,7 @@ ACTIONS = {
     ("Connect", "Courbe de référence"): (("reverse1", "Inverser la direction"), ("reverse2", "Inverser la direction")),
     ("Spline", ""): (("toggle_params", "Voir les paramètres >>"),),
     ("Spine", ""): (("reverse", "Inverser la direction"),),
+    ("Helix", ""): (("reverse", "Inverser la direction"),),
     ("Parallel", ""): (("reverse", "Inverser la direction"),),
     ("Offset3D", ""): (("reverse_offset", "Inverser la direction"),),
     ("Plane", "Décalé"): (("reverse", "Inverser la Direction"),),
@@ -405,6 +432,9 @@ SECTIONS_BY_KIND = {
     "Parallel": {"Paramètres": ("ParallelMode", "Corner"), "Lissage": ("Smoothing",)},
     "Circle": {"Relimitations du cercle": ("LimitMode", "StartAngle", "EndAngle")},
     "Isoparametric": {"Entrées": ("Support", "Point", "Direction", "SwapCells")},
+    "Helix": {"Type": ("HelixType", "Pitch", "Revolutions", "Height"),
+              "Variation du rayon": ("VariationMode", "Taper", "TaperSense", "ProfileRef")},
+    "Spiral": {"Type": ("SpiralType", "EndAngle", "Turns", "EndRadius", "Pitch")},
     "Connect": {"Première Courbe": ("ConnPoint1", "Line1", "Continuity", "Tension1"),
                 "Seconde Courbe": ("ConnPoint2", "Line2", "Continuity2", "Tension2")},
     "Conic": {"Impositions aux extrémités": ("Point1", "Point2", "Direction", "Direction2", "UseTangentPoint", "TangentPoint"),
@@ -423,6 +453,8 @@ def sections(entry_kind):
 HIDDEN = {
     "Conic": ("UsePassPoint",),
     "Spine": ("Reverse",),
+    "Helix": ("Direction", "Point2", "Radius", "Reverse"),
+    "Spiral": ("Direction", "Point2"),
     "Isoparametric": ("IsoDirection", "SwapUV", "UseParameters", "U", "V"),
     "Parallel": ("OffsetMode", "Reverse"),
     "Offset3D": ("Pull",),
@@ -430,6 +462,16 @@ HIDDEN = {
 
 #: champs grisés tant qu'une autre propriété n'a pas la bonne valeur : (feature, champ) -> (propriété, valeurs)
 ENABLED_WHEN = {
+    ("Helix", "Pitch"): ("HelixType", ("Pas & Hauteur", "Pas & Révolutions")),
+    ("Helix", "Revolutions"): ("HelixType", ("Pas & Révolutions", "Révolutions & Hauteur")),
+    ("Helix", "Height"): ("HelixType", ("Pas & Hauteur", "Révolutions & Hauteur")),
+    ("Helix", "Taper"): ("VariationMode", ("Angle de variation",)),
+    ("Helix", "TaperSense"): ("VariationMode", ("Angle de variation",)),
+    ("Helix", "ProfileRef"): ("VariationMode", ("Profil",)),
+    ("Spiral", "EndAngle"): ("SpiralType", ("Angle & Rayon", "Angle & Pas")),
+    ("Spiral", "Turns"): ("SpiralType", ("Angle & Rayon", "Angle & Pas")),
+    ("Spiral", "EndRadius"): ("SpiralType", ("Angle & Rayon", "Rayon & Pas")),
+    ("Spiral", "Pitch"): ("SpiralType", ("Angle & Pas", "Rayon & Pas")),
     ("Spline", "Support"): ("UseSupport", (True,)),
     ("Spine", "StartPoint"): ("StartComputed", (False,)),
     ("Connect", "Continuity"): ("SubType", ("Normal",)), ("Connect", "Tension1"): ("SubType", ("Normal",)),
@@ -471,7 +513,7 @@ SUBTYPE_LABEL = {"Corner": "Type de coin :", "Connect": "Type du raccordement :"
                  "Projection": "Type de projection :", "Combine": "Type de combinaison :", "ReflectLine": "TYPE :"}
 
 #: listes de choix affichées en boutons radio (comme CATIA) : (feature, champ) -> nombre de colonnes
-RADIO = {("Circle", "LimitMode"): 2, ("Intersection", "CurveResult"): 2, ("Intersection", "SolidResult"): 2, ("Parallel", "Smoothing"): 3,
+RADIO = {("Helix", "VariationMode"): 2, ("Circle", "LimitMode"): 2, ("Intersection", "CurveResult"): 2, ("Intersection", "SolidResult"): 2, ("Parallel", "Smoothing"): 3,
          ("ReflectLine", "SubType"): 2, ("ReflectLine", "AngleReference"): 2, ("Projection", "Smoothing"): 3,
          ("Line", "LengthType"): 2, ("Point", "CurveMode"): 1}
 
@@ -490,7 +532,8 @@ class FieldSpec:
 
 
 #: champs de sélection facultatifs : texte affiché tant que rien n'est choisi (comme « Défaut (Origine) » de CATIA)
-DEFAULT_PLACEHOLDERS = {"StartPoint": "Aucune sélection", "SwapCells": "Aucune sélection", "DirRef": "Par défaut (Calculé)", "PassPoint2": "Aucune sélection", "PassPoint3": "Aucune sélection",
+DEFAULT_PLACEHOLDERS = {"AxisRef": "Défaut (axe Z)", "RefDirection": "Aucune sélection", "ProfileRef": "Aucune sélection",
+                        "StartPoint": "Aucune sélection", "SwapCells": "Aucune sélection", "DirRef": "Par défaut (Calculé)", "PassPoint2": "Aucune sélection", "PassPoint3": "Aucune sélection",
                         "PassTangent1": "Aucune sélection", "PassTangent2": "Aucune sélection", "ConnPoint1": "Aucune sélection",
                         "ConnPoint2": "Aucune sélection", "PullRef": "Défaut (axe Z)", "Law": "Aucune (constante)", "RefPoint": "Défaut (Origine)", "RefAxes": "Par défaut (Absolu)", "ProjSurface": "Défaut (Aucun)",
                         "Support": "Défaut (Aucun)", "BisectorPoint": "Défaut (Intersection)", "StartUntil": "Aucune sélection",
@@ -596,7 +639,7 @@ def apply_action(entry_kind, obj, action):
     if entry_kind == "Circle" and action == "next_solution":
         obj.Solution = int(obj.Solution) + 1
         return
-    if entry_kind == "Spine" and action == "reverse":
+    if entry_kind in ("Spine", "Helix") and action == "reverse":
         obj.Reverse = not bool(obj.Reverse)
         return
     if entry_kind == "Parallel" and action == "reverse":
@@ -631,7 +674,8 @@ def apply_action(entry_kind, obj, action):
         obj.RefPoint = None
         obj.FromEnd = bool((here - b).Length < (here - a).Length)
 
-DIALOG_TITLE = {"Spline": "Définition de la courbe", "Spine": "Courbe de contrôle :", "Contour": "Définition du contour",
+DIALOG_TITLE = {"Helix": "Définition de la courbe Hélice", "Spiral": "Définition de la courbe Spirale",
+                "Spline": "Définition de la courbe", "Spine": "Courbe de contrôle :", "Contour": "Définition du contour",
                 "Isoparametric": "Isoparamètre", "Corner": "Définition du coin", "Connect": "Définition d'une courbe de raccord",
                 "Conic": "Définition de la conique", "Intersection": "Définition de l'intersection", "Parallel": "Définition de la courbe parallèle",
                 "Offset3D": "Définition de la courbe parallèle 3D", "Point": "Définition de point", "Plane": "Définition du plan", "Line": "Définition de la droite",
