@@ -660,6 +660,56 @@ def _execute_explicit_two_guides(obj):
         obj.Shape = Part.Shape()
 
 
+def _face_of(ref):
+    target = ref[0]
+    subs = [x for x in (ref[1] if isinstance(ref[1], (list, tuple)) else [ref[1]]) if x]
+    shape = target.Shape.getElement(subs[0]) if subs else target.Shape
+    return shape.Faces[0]
+
+
+def _tangent_direction(face, point, guide_tangent, angle_deg):
+    """Direction tangent to ``face`` at the guide point, perpendicular to the guide, turned by ``angle_deg`` about the guide."""
+    import math
+    u, v = face.Surface.parameter(point)
+    n = face.normalAt(u, v)
+    t = App.Vector(guide_tangent)
+    t.normalize()
+    d = n.cross(t)
+    d.normalize()
+    a = math.radians(angle_deg)
+    return d * math.cos(a) + t.cross(d) * math.sin(a) + t * (t.dot(d)) * (1.0 - math.cos(a))
+
+
+def _execute_conic_two_guides(obj):
+    """Conique — Deux courbes guides : à chaque abscisse relative, un arc de conique entre les deux guides, tangent aux surfaces
+    de tangence (tournées de l'angle choisi) et de paramètre ``ConicParam``."""
+    import numpy as np
+    from advanced_surface_core.wireframe import curves as K
+    from WireframeCurves import _to_bspline
+    n_samples = max(int(getattr(obj, "NSamples", 30)), 4)
+    try:
+        g1, g2 = _wire_from_linksub(obj.Guide1), _wire_from_linksub(obj.Guide2)
+        f1, f2 = _face_of(obj.RefSurface), _face_of(obj.RefSurface2)
+        pts1, tan1 = _sample_wire_with_tangents(g1, n_samples)
+        pts2, tan2 = _sample_wire_with_tangents(g2, n_samples)
+        sections = []
+        for p1, t1, p2, t2 in zip(pts1, tan1, pts2, tan2):
+            d1 = _tangent_direction(f1, p1, t1, float(obj.DraftAngle))
+            d2 = _tangent_direction(f2, p2, t2, float(obj.Angle2))
+            chord = p2 - p1
+            if d1.dot(chord) < 0:
+                d1 = d1 * -1.0
+            if d2.dot(chord) < 0:
+                d2 = d2 * -1.0
+            arc, _kind = K.conic_from_tangents(np.array(p1), np.array(d1), np.array(p2), np.array(d2), float(obj.ConicParam))
+            sections.append(_to_bspline(arc).toShape())
+        obj.Shape = Part.makeLoft(sections, bool(getattr(obj, "Solid", False)), False, False)
+        App.Console.PrintMessage("[AdvancedSurface] Conique 2 guides OK (%d tranches).\n" % len(sections))
+    except Exception:
+        App.Console.PrintError("[AdvancedSurface] Conique 2 guides échec :\n" + traceback.format_exc() + "\n")
+        obj.Shape = Part.Shape()
+
+
 def _execute_explicit(obj, frenet):
     """Modes Explicite/Standard et Explicite/Direction."""
     spine_ref = getattr(obj, "Guide1", None)
@@ -1030,6 +1080,10 @@ _REQUIRED_LINKS = {
 }
 
 
+#: entrées obligatoires des modes qui ne figurent que dans la boîte CATIA (pas dans la liste historique ``SWEEP_MODES``)
+_EXTRA_REQUIRED = {"Conique — Deux courbes guides": ("Guide1", "Guide2", "RefSurface", "RefSurface2")}
+
+
 def _link_is_unset(ref):
     return not ref or (isinstance(ref, (tuple, list)) and not ref[0])
 
@@ -1041,6 +1095,7 @@ def _mode_functions(obj):
         "Explicite — Surface de référence":   lambda: _execute_explicit_ref_surface(obj),
         "Explicite — Deux courbes guides":    lambda: _execute_explicit_two_guides(obj),
         "Explicite — Transport parallèle":    lambda: _execute_explicit_parallel(obj),
+        "Conique — Deux courbes guides":      lambda: _execute_conic_two_guides(obj),
         "Réglé — Deux limites":               lambda: _execute_ruled_two_limits(obj),
         "Réglé — Direction de dépouille":     lambda: _execute_ruled_draft_dir(obj),
         "Réglé — Surface de référence":       lambda: _execute_ruled_ref_surface(obj),
@@ -1076,11 +1131,18 @@ CATIA_SUBTYPES = {
         "Une guide et surface de tangence": "Circulaire — Une guide et surface de tangence",
         "Courbe limite et surface de tangence": "Circulaire — Courbe limite et surface de tangence",
     },
+    "Conique": {
+        "Deux courbes guides": "Conique — Deux courbes guides",
+        "Trois courbes guides": "Conique — Trois courbes guides",
+        "Quatre courbes guides": "Conique — Quatre courbes guides",
+        "Cinq courbes guides": "Conique — Cinq courbes guides",
+    },
 }
 #: sous-types de la boîte CATIA dont le calcul n'existe pas encore (l'interface est là, le calcul refuse avec un message)
 NOT_COMPUTED = ("Réglé — Limite et médiane", "Réglé — Courbe de référence", "Réglé — Deux surfaces de tangence",
                 "Circulaire — Centre et deux angles", "Circulaire — Deux guides et surface de tangence",
-                "Circulaire — Une guide et surface de tangence", "Circulaire — Courbe limite et surface de tangence")
+                "Circulaire — Une guide et surface de tangence", "Circulaire — Courbe limite et surface de tangence", "Conique — Trois courbes guides",
+                "Conique — Quatre courbes guides", "Conique — Cinq courbes guides")
 
 
 def set_profile_type(obj, profile_type):
@@ -1112,7 +1174,7 @@ def _read_sweep_inputs(obj):
     if fn is None:
         raise AsInputError("AS_INPUT_INVALID", "Mode de sweep inconnu : '%s'." % mode,
                            location="Sweep", data={"field": "SweepMode", "value": str(mode)})
-    for name in _REQUIRED_LINKS[mode]:
+    for name in _REQUIRED_LINKS.get(mode) or _EXTRA_REQUIRED.get(mode, ()):
         if _link_is_unset(getattr(obj, name, None)):
             raise AsInputError("AS_INPUT_MISSING", "%s non défini (mode « %s »)." % (name, mode),
                                location="Sweep", data={"field": name, "mode": mode})
@@ -1270,6 +1332,10 @@ def make_catia_sweep_object(doc, name="AdvancedSweepSurface"):
     obj.SubType = subs
     obj.SubType = subs[1]                                    # CATIA : « Avec deux courbes guides » est le défaut
     obj.addProperty("App::PropertyLinkSub", "RefSurface2", "AdvancedSurface", "Seconde surface de tangence")
+    obj.addProperty("App::PropertyFloat", "ConicParam", "AdvancedSurface", "Paramètre de la conique ]0,1[")
+    obj.ConicParam = 0.5
+    for extra in ("Guide4", "Guide5"):
+        obj.addProperty("App::PropertyLinkSub", extra, "AdvancedSurface", "Courbe guide supplémentaire")
     obj.addProperty("App::PropertyFloat", "Angle2", "AdvancedSurface", "Angle 2 (degrés)")
     obj.Angle2 = 45.0
     obj.DraftAngle = 0.0

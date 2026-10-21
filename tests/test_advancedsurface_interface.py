@@ -436,7 +436,7 @@ def test_every_subtype_has_a_field_list_made_of_real_properties(doc, kind):
     fields = PS.describe(obj)
     names = {f.name for f in fields}
     choices = next(f.choices for f in fields if f.name == "SubType")
-    keys = {k.split("/", 1)[1] if k.split("/", 1)[0] in ("Ligne", "Cercle") else k for k in PS.SUBTYPE_FIELDS[kind]}
+    keys = {k.split("/", 1)[1] if "/" in k and k.split("/", 1)[0] in ("Ligne", "Cercle", "Conique") else k for k in PS.SUBTYPE_FIELDS[kind]}
     all_choices = set(choices) | ({n for sub in __import__("SweepFeature").CATIA_SUBTYPES.values() for n in sub} if kind == "Sweep" else set())
     assert keys == all_choices                                           # every mode is described, none invented
     for sub, listed in PS.SUBTYPE_FIELDS[kind].items():
@@ -975,7 +975,7 @@ def test_catia_sweep_computes_through_its_subtype(doc):
 def test_sweep_line_profile_type_lists_its_own_subtypes(doc, gui):
     shown = lambda panel: {n for n, (_l, ed) in panel._rows.items() if not ed.isHidden()}       # noqa: E731
     obj, panel = _panel(doc, "AdvancedSurface_SweepSurface")
-    assert sorted(panel.editors["ProfileType"].buttons) == ["Cercle", "Explicite", "Ligne"] and "ProfileType" in shown(panel)
+    assert sorted(panel.editors["ProfileType"].buttons) == ["Cercle", "Conique", "Explicite", "Ligne"] and "ProfileType" in shown(panel)
     panel.editors["ProfileType"].write("Ligne")
     panel.editors["ProfileType"].changed.emit()
     expected = ["Deux limites", "Limite et médiane", "Avec surface de référence", "Avec courbe de référence",
@@ -1027,6 +1027,27 @@ def test_sweep_circle_profile_type(doc, gui):
     panel.editors["SubType"].changed.emit()
     assert shown(panel) == {"ProfileType", "SubType", "Guide1", "RefSurface", "Radius", "DraftAngle", "Angle2"}
     assert not obj.OperationSuccess and "AS_INPUT_INVALID" in [d.code for d in load_diagnostics(obj).items]
+
+
+def test_sweep_conic_two_guides_computes(doc, gui):
+    from SweepFeature import make_catia_sweep_object, set_profile_type
+    from advanced_surface_core.persist import load_diagnostics
+    g1 = _feat(doc, "G1", Part.makeLine(V(0, 0, 0), V(10, 0, 0)))
+    g2 = _feat(doc, "G2", Part.makeLine(V(0, 10, 0), V(10, 10, 0)))
+    s1 = _feat(doc, "S1", Part.makePlane(10, 10, V(0, 0, 0), V(0, 1, -1)))
+    s2 = _feat(doc, "S2", Part.makePlane(10, 10, V(0, 10, 0), V(0, 1, 1)))
+    sw = make_catia_sweep_object(doc)
+    set_profile_type(sw, "Conique")
+    sw.ProfileType = "Conique"
+    sw.Guide1, sw.Guide2 = (g1, ["Edge1"]), (g2, ["Edge1"])
+    sw.RefSurface, sw.RefSurface2, sw.DraftAngle, sw.Angle2 = (s1, ["Face1"]), (s2, ["Face1"]), 0.0, 0.0
+    doc.recompute()
+    assert sw.OperationSuccess, [d.message_fr for d in load_diagnostics(sw).items]
+    bb = sw.Shape.BoundBox
+    assert bb.YMin > -1e-6 and bb.YMax < 10 + 1e-6 and bb.ZLength > 1.0                  # an arch between the guides
+    sw.SubType = "Trois courbes guides"
+    doc.recompute()
+    assert not sw.OperationSuccess
 
 
 def test_features_without_modes_still_show_everything(doc, gui):
