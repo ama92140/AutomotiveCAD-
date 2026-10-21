@@ -386,7 +386,7 @@ def test_show_panel_falls_back_to_the_task_panel_when_disabled(doc, floating):
 # ------------------------------------------------------------------------- disposition CATIA
 def test_layout_places_every_command_exactly_once():
     legacy = ["AdvancedSurface_Loft", "AdvancedSurface_Sweep", "AdvancedSurface_Fill", "AdvancedSurface_ThroughCurves",
-              "AdvancedSurface_Offset", "AdvancedSurface_Blend", "AdvancedSurface_ConstructionPoint", "AdvancedSurface_ConstructionLine"]
+              "AdvancedSurface_Blend", "AdvancedSurface_ConstructionPoint", "AdvancedSurface_ConstructionLine"]   # Offset: replaced by OffsetSurface
     placed = [c for _t, items in FC.LAYOUT for c in FC.layout_flat_commands(items)]
     assert sorted(placed) == sorted(legacy + FC.command_names())            # nothing missing, nothing twice
 
@@ -1087,6 +1087,23 @@ def test_sweep_common_options_and_median(doc, gui):
     assert sw.OperationSuccess and "AS_OPTION_NOT_APPLIED" in [d.code for d in load_diagnostics(sw).items]
 
 
+def test_offset_panels(doc, gui):
+    shown = lambda panel: {n for n, (_l, ed) in panel._rows.items() if not ed.isHidden()}       # noqa: E731
+    obj, panel = _panel(doc, "AdvancedSurface_OffsetSurface")
+    assert panel.form.windowTitle() == "Définition de la surface décalée"
+    assert shown(panel) == {"SourceSurface", "Distance", "Reverse", "BothSides", "Smoothing", "Deviation"}
+    assert not panel.editors["Deviation"].isEnabled()
+    panel.editors["Smoothing"].write("Local")
+    panel.editors["Smoothing"].changed.emit()
+    assert panel.editors["Deviation"].isEnabled()
+    o2, p2 = _panel(doc, "AdvancedSurface_VariableOffset")
+    assert p2.form.windowTitle() == "Définition de la surface décalée variable"
+    assert shown(p2) == {"SourceSurface", "Distance", "Points", "Values", "Reverse"}
+    o3, p3 = _panel(doc, "AdvancedSurface_RoughOffset")
+    assert p3.form.windowTitle() == "Définition de la surface décalée floue"
+    assert shown(p3) == {"SourceSurface", "Distance", "Deviation"}
+
+
 def test_features_without_modes_still_show_everything(doc, gui):
     obj, panel = _panel(doc, "AdvancedSurface_Join")
     assert all(not ed.isHidden() for _l, ed in panel._rows.values())
@@ -1430,7 +1447,7 @@ def test_toolbars_follow_the_catia_help_order():
     assert labels == ["Points", "Droite-Axe", "Plan", "Projection-Combinaison", "Parallèle-Décalage 3D", "Intersection",
                       "Cercle-Conique", "Courbes"]
     surfaces = [i.label if isinstance(i, FC.Group) else i.split("_")[1] for i in toolbars["Surfaces"]]
-    assert surfaces == ["Offset", "Sweep", "SweepSurface", "Fill", "Multi-sections", "Blend"]
+    assert surfaces == ["Décalage", "Sweep", "SweepSurface", "Fill", "Multi-sections", "Blend"]
     by = {g.label: g.commands for g in FC.layout_groups()}
     assert by["Cercle-Conique"] == tuple("AdvancedSurface_" + n for n in ("WfCircle", "WfCorner", "WfConnect", "WfConic"))
     assert [FC.BY_COMMAND[c].label for c in by["Analyse"]][:2] == ["Analyse de connexion", "Analyse de courbure"]
@@ -1439,7 +1456,7 @@ def test_toolbars_follow_the_catia_help_order():
 
 def test_insertion_menu_lists_every_command_once_in_catia_submenus():
     legacy = ["AdvancedSurface_Loft", "AdvancedSurface_Sweep", "AdvancedSurface_Fill", "AdvancedSurface_ThroughCurves",
-              "AdvancedSurface_Offset", "AdvancedSurface_Blend", "AdvancedSurface_ConstructionPoint", "AdvancedSurface_ConstructionLine"]
+              "AdvancedSurface_Blend", "AdvancedSurface_ConstructionPoint", "AdvancedSurface_ConstructionLine"]   # Offset: replaced by OffsetSurface
     listed = [c for _t, commands in FC.MENU_LAYOUT for c in commands]
     assert sorted(listed) == sorted(legacy + FC.command_names())
     assert FC.MENU_TITLE == "Insertion"

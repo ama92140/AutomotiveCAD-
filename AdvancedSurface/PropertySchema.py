@@ -179,6 +179,9 @@ SUBTYPE_FIELDS = {
 #: ordre des lignes du panneau quand il diffère de l'ordre de première apparition dans ``SUBTYPE_FIELDS`` (le type d'abord ;
 #: les sections « Référence » et « Projection » en dernier, comme dans la boîte de CATIA)
 FIELD_ORDER = {
+    "Offset": ("SourceSurface", "Distance", "Reverse", "BothSides", "Smoothing", "Deviation"),
+    "VariableOffset": ("SourceSurface", "Distance", "Points", "Values", "Reverse"),
+    "RoughOffset": ("SourceSurface", "Distance", "Deviation"),
     "Sweep": ("Profile", "Guide1", "Guide2", "Guide3", "Guide4", "Guide5", "ConicParam", "RefSurface", "RefSurface2", "DraftDirection", "Radius", "DraftAngle", "Angle2",
               "Length1", "Length2"),
     "Helix": ("Point1", "AxisRef", "HelixType", "Pitch", "Revolutions", "Height", "Orientation", "StartAngle", "VariationMode",
@@ -286,6 +289,14 @@ LABELS = {
     ("Sweep", "CanonicalDetection"): {"*": "Détection d'éléments canoniques"},
     ("Sweep", "AngularCorrectionValue"): {"*": " "}, ("Sweep", "GuideDeviationValue"): {"*": " "},
     ("Sweep", "MedianCurve"): {"*": "Seconde courbe comme courbe milieu"},
+    ("Offset", "SourceSurface"): {"*": "Surface :"}, ("Offset", "Distance"): {"*": "Distance :"},
+    ("Offset", "Reverse"): {"*": "Inverser la direction"}, ("Offset", "BothSides"): {"*": "Garder les deux côtés"},
+    ("Offset", "Smoothing"): {"*": "Lissage :"}, ("Offset", "Deviation"): {"*": "Déviation maximale :"},
+    ("VariableOffset", "SourceSurface"): {"*": "Surface de base :"}, ("VariableOffset", "Distance"): {"*": "Distance de base :"},
+    ("VariableOffset", "Points"): {"*": "Sommets :"}, ("VariableOffset", "Values"): {"*": "Valeurs (une par sommet) :"},
+    ("VariableOffset", "Reverse"): {"*": "Inverser la direction"},
+    ("RoughOffset", "SourceSurface"): {"*": "Surface :"}, ("RoughOffset", "Distance"): {"*": "Distance :"},
+    ("RoughOffset", "Deviation"): {"*": "Déviation :"},
     ("Sweep", "Radius"): {"*": "Rayon :"}, ("Sweep", "Angle2"): {"*": "Angle 2 :"},
     ("Sweep", "RefSurface2"): {"*": "Seconde surface de tangence :"},
     ("Sweep", "Guide2"): {"*": "Courbe guide 2 :"},
@@ -512,6 +523,7 @@ HIDDEN = {
 
 #: champs grisés tant qu'une autre propriété n'a pas la bonne valeur : (feature, champ) -> (propriété, valeurs)
 ENABLED_WHEN = {
+    ("Offset", "Deviation"): ("Smoothing", ("Local", "Global")),
     ("Sweep", "AngularCorrectionValue"): ("AngularCorrection", (True,)),
     ("Sweep", "GuideDeviationValue"): ("GuideDeviation", (True,)),
     ("Sweep", "CutRetreat"): ("RemoveCuts", (True,)),
@@ -742,7 +754,8 @@ def apply_action(entry_kind, obj, action):
         obj.RefPoint = None
         obj.FromEnd = bool((here - b).Length < (here - a).Length)
 
-DIALOG_TITLE = {"Sweep": "Définition de la surface de balayage", "Helix": "Définition de la courbe Hélice", "Spiral": "Définition de la courbe Spirale",
+DIALOG_TITLE = {"Offset": "Définition de la surface décalée", "VariableOffset": "Définition de la surface décalée variable",
+                "RoughOffset": "Définition de la surface décalée floue", "Sweep": "Définition de la surface de balayage", "Helix": "Définition de la courbe Hélice", "Spiral": "Définition de la courbe Spirale",
                 "Spline": "Définition de la courbe", "Spine": "Courbe de contrôle :", "Contour": "Définition du contour",
                 "Isoparametric": "Isoparamètre", "Corner": "Définition du coin", "Connect": "Définition d'une courbe de raccord",
                 "Conic": "Définition de la conique", "Intersection": "Définition de l'intersection", "Parallel": "Définition de la courbe parallèle",

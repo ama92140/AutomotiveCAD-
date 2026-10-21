@@ -100,7 +100,7 @@ def _read_offset_inputs(obj):
     if not src_ref or (isinstance(src_ref, (tuple, list)) and not src_ref[0]):
         raise AsInputError("AS_INPUT_MISSING", "SourceSurface non défini.",
                            location="Offset", data={"field": "SourceSurface"})
-    distance = float(getattr(obj, "Distance", 10.0))
+    distance = float(getattr(obj, "Distance", 10.0)) * (-1.0 if bool(getattr(obj, "Reverse", False)) else 1.0)
     if abs(distance) < tol.resolution_length:
         raise AsInputError("AS_INPUT_INVALID",
                            "Distance d'offset nulle (inférieure à la résolution %g mm)." % tol.resolution_length,
@@ -110,12 +110,17 @@ def _read_offset_inputs(obj):
     except Exception as exc:
         raise AsInputError("AS_INPUT_INVALID", "Résolution de la source : %s" % exc,
                            location="Offset", data={"field": "SourceSurface"}) from exc
+    deviation = float(getattr(obj, "Deviation", 0.0)) if str(getattr(obj, "Smoothing", "Aucun")) != "Aucun" else 0.0
     return {"src": src_shape, "distance": distance, "both": bool(getattr(obj, "BothSides", False)),
-            "tol": tol}
+            "tol": tol, "deviation": deviation}
 
 
 def _compute_offset(spec, topdata):
     src, distance, tol = spec["src"], spec["distance"], spec["tol"]
+    if spec.get("deviation", 0.0) > 0.0:                                   # smoothing : the offset precision is the deviation
+        class _Tol:
+            resolution_length = spec["deviation"] * 10.0
+        tol = _Tol()
     try:
         if spec["both"]:
             result = Part.Compound([_offset_shape(src, distance, tol), _offset_shape(src, -distance, tol)])

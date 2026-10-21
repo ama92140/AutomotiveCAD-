@@ -89,6 +89,7 @@ KNOWN_CODES: dict[str, str] = {
     "AS_TRANSFORM_DONE": "Transformation effectuée (information).",
     "AS_LAW_BUILT": "Loi construite (information).",
     "AS_LAW_AMBIGUOUS": "La courbe de définition coupe plusieurs fois le plan normal à la droite.",
+    "AS_OFFSET_VARIABLE_BUILT": "Décalage variable construit (information).",
     "AS_CONTOUR_BUILT": "Contour construit (information).",
     "AS_CONTOUR_OFF_SURFACE": "Une courbe du contour ne repose pas sur la surface.",
     "AS_OPTION_NOT_APPLIED": "Une option de la boîte de dialogue n'est pas appliquée par ce calcul.",
