@@ -423,7 +423,7 @@ def test_extremum_is_in_the_points_dropdown():
 _KIND_FACTORY = {"Point": ("WireframeCurves", "make_point_object"), "Plane": ("WireframeFeatures", "make_plane_object"),
                  "Line": ("WireframeFeatures", "make_line_object"),
                  "Projection": ("WireframeOps", "make_projection_object"), "Combine": ("WireframeOps", "make_combine_object"),
-                 "ReflectLine": ("ReflectLine", "make_reflect_line_object"),
+                 "ReflectLine": ("ReflectLine", "make_reflect_line_object"), "Sweep": ("SweepFeature", "make_catia_sweep_object"),
                  "Intersection": ("WireframeOps", "make_intersection_object"),
                  "Corner": ("WireframeCurves", "make_corner_object"), "Connect": ("WireframeCurves", "make_connect_object"), "Parallel": ("WireframeOps", "make_parallel_object"),
                  "Offset3D": ("CurveOps", "make_offset3d_object"), "Circle": ("WireframeFeatures", "make_circle_object")}
@@ -941,6 +941,35 @@ def test_helix_and_spiral_panels_follow_the_catia_dialogs(doc, gui):
     assert set(p2._headers) == {"Type"}
 
 
+def test_sweep_panel_follows_the_catia_explicit_subtypes(doc, gui):
+    shown = lambda panel: {n for n, (_l, ed) in panel._rows.items() if not ed.isHidden()}       # noqa: E731
+    obj, panel = _panel(doc, "AdvancedSurface_SweepSurface")
+    assert panel.form.windowTitle() == "Définition de la surface de balayage"
+    assert list(obj.getEnumerationsOfProperty("SubType")) == ["Avec surface de référence", "Avec deux courbes guides",
+                                                              "Avec direction d'extraction"]
+    assert obj.SubType == "Avec deux courbes guides" and shown(panel) == {"SubType", "Profile", "Guide1", "Guide2"}
+    assert panel._rows["Guide1"][0].text() == "Courbe guide 1 :"
+    panel.editors["SubType"].write("Avec surface de référence")
+    panel.editors["SubType"].changed.emit()
+    assert shown(panel) == {"SubType", "Profile", "Guide1", "RefSurface", "DraftAngle"}
+    panel.editors["SubType"].write("Avec direction d'extraction")
+    panel.editors["SubType"].changed.emit()
+    assert shown(panel) == {"SubType", "Profile", "Guide1", "DraftDirection", "DraftAngle"}
+    assert not obj.OperationSuccess                                                            # no profile or guide yet
+
+
+def test_catia_sweep_computes_through_its_subtype(doc):
+    from SweepFeature import make_catia_sweep_object, resolve_mode
+    prof = _feat(doc, "Prof", Part.makeLine(V(0, 0, 0), V(0, 5, 0)))
+    guide = _feat(doc, "Guide", Part.makeLine(V(0, 0, 0), V(10, 0, 0)))
+    sw = make_catia_sweep_object(doc)
+    sw.Profile, sw.Guide1, sw.SubType = (prof, ["Edge1"]), (guide, ["Edge1"]), "Avec direction d'extraction"
+    doc.recompute()
+    assert resolve_mode(sw) == "Explicite — Direction d'extraction"
+    assert sw.OperationSuccess, [d.message_fr for d in load_diagnostics(sw).items]
+    assert abs(sw.Shape.Area - 50.0) < 1e-6
+
+
 def test_features_without_modes_still_show_everything(doc, gui):
     obj, panel = _panel(doc, "AdvancedSurface_Join")
     assert all(not ed.isHidden() for _l, ed in panel._rows.values())
@@ -1284,7 +1313,7 @@ def test_toolbars_follow_the_catia_help_order():
     assert labels == ["Points", "Droite-Axe", "Plan", "Projection-Combinaison", "Parallèle-Décalage 3D", "Intersection",
                       "Cercle-Conique", "Courbes"]
     surfaces = [i.label if isinstance(i, FC.Group) else i.split("_")[1] for i in toolbars["Surfaces"]]
-    assert surfaces == ["Offset", "Sweep", "Fill", "Multi-sections", "Blend"]
+    assert surfaces == ["Offset", "Sweep", "SweepSurface", "Fill", "Multi-sections", "Blend"]
     by = {g.label: g.commands for g in FC.layout_groups()}
     assert by["Cercle-Conique"] == tuple("AdvancedSurface_" + n for n in ("WfCircle", "WfCorner", "WfConnect", "WfConic"))
     assert [FC.BY_COMMAND[c].label for c in by["Analyse"]][:2] == ["Analyse de connexion", "Analyse de courbure"]

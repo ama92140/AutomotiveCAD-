@@ -28,9 +28,10 @@ G_HYBRID = "Opérations hybrides"
 G_FILLET = "Filets et développements"
 G_ANALYSIS = "Analyse"
 G_GSO = "GSO"
+G_SURF = "Surfaces"
 
 #: ordre d'affichage des groupes
-GROUPS = [G_WIRE, G_HYBRID, G_FILLET, G_ANALYSIS, G_GSO]
+GROUPS = [G_WIRE, G_SURF, G_HYBRID, G_FILLET, G_ANALYSIS, G_GSO]
 
 CATALOG = [
     # --- fil de fer -------------------------------------------------------------------------------------------
@@ -70,6 +71,8 @@ CATALOG = [
           G_WIRE, "WireframeCurves", "make_corner_object", "Corner"),
     Entry("AdvancedSurface_WfSpine", "Armature", "Spline passant par les centres de courbes de section",
           G_WIRE, "WireframeCurves", "make_spine_object", "Spine"),
+    Entry("AdvancedSurface_SweepSurface", "Balayage", "Surface de balayage : profil explicite avec surface de référence, deux guides ou direction d'extraction",
+          G_SURF, "SweepFeature", "make_catia_sweep_object", "Sweep"),
     Entry("AdvancedSurface_Contour", "Contour", "Contour continu assemblé à partir de courbes portées par une surface",
           G_WIRE, "ContourOps", "make_contour_object", "Contour"),
     Entry("AdvancedSurface_WfExtremum", "Extremum", "Point extrême d'une courbe, d'une face ou d'un objet selon une direction",
@@ -165,7 +168,7 @@ ICONS = {
     "AdvancedSurface_WfPoint": "I_Point", "AdvancedSurface_WfConic": "I_Conic", "AdvancedSurface_WfHelix": "I_Helix",
     "AdvancedSurface_WfSpiral": "I_Spiral", "AdvancedSurface_Spline": "I_Spline", "AdvancedSurface_Offset3D": "I_3DCurveOffset", "AdvancedSurface_Law": "I_Law",
     "AdvancedSurface_ObjectRepetition": "I_Repeat", "AdvancedSurface_PointsPlanes": "I_Point", "AdvancedSurface_PlanesBetween": "I_Plane", "AdvancedSurface_Isoparametric": "I_StIsoparamCurve", "AdvancedSurface_WfPolyline": "I_AssembleMono", "AdvancedSurface_WfConnect": "I_ConnectCurve",
-    "AdvancedSurface_WfCorner": "I_Corner", "AdvancedSurface_WfSpine": "I_Spine", "AdvancedSurface_Contour": "I_GSMContour", "AdvancedSurface_WfExtremum": "I_Extremum",
+    "AdvancedSurface_WfCorner": "I_Corner", "AdvancedSurface_WfSpine": "I_Spine", "AdvancedSurface_Contour": "I_GSMContour", "AdvancedSurface_SweepSurface": "I_Sweep", "AdvancedSurface_WfExtremum": "I_Extremum",
     "AdvancedSurface_WfBoundary": "I_Boundary", "AdvancedSurface_WfIntersection": "I_Intersect",
     "AdvancedSurface_WfProjection": "I_Project", "AdvancedSurface_WfCombine": "I_Combine", "AdvancedSurface_WfParallel": "I_Parallel",
     "AdvancedSurface_ReflectLine": "I_ReflectLine",
@@ -251,7 +254,7 @@ LAYOUT = [
               (_A + "Spline", _A + "WfHelix", _A + "WfSpiral", _A + "WfSpine", _A + "Contour", _A + "Isoparametric")),
     ]),
     ("Surfaces", [
-        _A + "Offset", _A + "Sweep", _A + "Fill",
+        _A + "Offset", _A + "Sweep", _A + "SweepSurface", _A + "Fill",
         Group(_A + "GrpMultiSections", "Multi-sections", "Surface multi-sections (loft) et surface par courbes",
               (_A + "Loft", _A + "ThroughCurves")),
         _A + "Blend",
@@ -294,7 +297,7 @@ MENU_LAYOUT = [
                     _A + "WfIntersection", _A + "WfParallel", _A + "Offset3D", _A + "WfCircle", _A + "WfCorner", _A + "WfConnect",
                     _A + "WfConic", _A + "Spline", _A + "WfHelix", _A + "WfSpiral", _A + "WfSpine",
                     _A + "Contour", _A + "Isoparametric"]),
-    ("Surfaces", [_A + "Offset", _A + "Sweep", _A + "Fill", _A + "Loft", _A + "ThroughCurves", _A + "Blend"]),
+    ("Surfaces", [_A + "Offset", _A + "Sweep", _A + "SweepSurface", _A + "Fill", _A + "Loft", _A + "ThroughCurves", _A + "Blend"]),
     ("Opérations", [_A + "Join", _A + "Healing", _A + "Untrim", _A + "Disassemble", _A + "Split", _A + "Trim",
                     _A + "WfBoundary", _A + "Extract", _A + "MultipleExtract", _A + "EdgeFillet", _A + "FaceFillet", _A + "Translate", _A + "Rotate",
                     _A + "Symmetry", _A + "Scaling", _A + "Affinity", _A + "AxisToAxis", _A + "Extrapolate", _A + "Invert",

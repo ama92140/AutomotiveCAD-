@@ -1051,10 +1051,31 @@ def _mode_functions(obj):
     }
 
 
+#: sous-types de la boîte CATIA « Définition de la surface de balayage » -> mode de calcul
+CATIA_SUBTYPES = {
+    "Explicite": {
+        "Avec surface de référence": "Explicite — Surface de référence",
+        "Avec deux courbes guides": "Explicite — Deux courbes guides",
+        "Avec direction d'extraction": "Explicite — Direction d'extraction",
+    },
+}
+PROFILE_TYPES = list(CATIA_SUBTYPES)
+
+
+def resolve_mode(obj):
+    """Mode de calcul : celui du sous-type CATIA quand l'objet en porte un, sinon ``SweepMode``."""
+    sub = getattr(obj, "SubType", None)
+    if sub is not None:
+        mode = CATIA_SUBTYPES.get(str(getattr(obj, "ProfileType", "Explicite")), {}).get(str(sub))
+        if mode:
+            return mode
+    return getattr(obj, "SweepMode", "Explicite — Standard")
+
+
 def _read_sweep_inputs(obj):
     """Valide mode et entrées (AsInputError) avant de lancer le calcul."""
     tol = default_tolerance()
-    mode = getattr(obj, "SweepMode", "Explicite — Standard")
+    mode = resolve_mode(obj)
     fn = _mode_functions(obj).get(mode)
     if fn is None:
         raise AsInputError("AS_INPUT_INVALID", "Mode de sweep inconnu : '%s'." % mode,
@@ -1203,6 +1224,23 @@ class ViewProviderSweep:
 # ---------------------------------------------------------------------------
 # Factory
 # ---------------------------------------------------------------------------
+
+def make_catia_sweep_object(doc, name="AdvancedSweepSurface"):
+    """Balayage de l'interface CATIA : type de profil et sous-type, sur le même calcul que ``make_sweep_object``."""
+    obj = make_sweep_object(doc, name)
+    if obj is None:
+        return None
+    obj.addProperty("App::PropertyEnumeration", "ProfileType", "AdvancedSurface", "Type de profil")
+    obj.ProfileType = PROFILE_TYPES
+    obj.ProfileType = PROFILE_TYPES[0]
+    subs = list(CATIA_SUBTYPES[PROFILE_TYPES[0]])
+    obj.addProperty("App::PropertyEnumeration", "SubType", "AdvancedSurface", "Sous-type")
+    obj.SubType = subs
+    obj.SubType = subs[1]                                    # CATIA : « Avec deux courbes guides » est le défaut
+    obj.DraftAngle = 0.0
+    doc.recompute()
+    return obj
+
 
 def make_sweep_object(doc, name="AdvancedSweep"):
     """Crée l'objet AdvancedSweep avec toutes les propriétés nécessaires."""

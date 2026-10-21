@@ -120,6 +120,11 @@ SUBTYPE_FIELDS = {
         "Courbe de référence": ("RefCurve", "ConnPoint1", "Line1", "Continuity", "Tension1", "ConnPoint2", "Line2",
                                 "Continuity2", "Tension2", "TrimSupports"),
     },
+    "Sweep": {
+        "Avec surface de référence": ("Profile", "Guide1", "RefSurface", "DraftAngle"),
+        "Avec deux courbes guides": ("Profile", "Guide1", "Guide2"),
+        "Avec direction d'extraction": ("Profile", "Guide1", "DraftDirection", "DraftAngle"),
+    },
     "Projection": {
         "Normale": ("Line1", "Line2", "NearestSolution", "Smoothing"),
         "Selon une direction": ("Line1", "Line2", "Direction", "NearestSolution", "Smoothing"),
@@ -156,6 +161,7 @@ SUBTYPE_FIELDS = {
 #: ordre des lignes du panneau quand il diffère de l'ordre de première apparition dans ``SUBTYPE_FIELDS`` (le type d'abord ;
 #: les sections « Référence » et « Projection » en dernier, comme dans la boîte de CATIA)
 FIELD_ORDER = {
+    "Sweep": ("Profile", "Guide1", "Guide2", "RefSurface", "DraftDirection", "DraftAngle"),
     "Helix": ("Point1", "AxisRef", "HelixType", "Pitch", "Revolutions", "Height", "Orientation", "StartAngle", "VariationMode",
               "Taper", "TaperSense", "ProfileRef"),
     "Spiral": ("Support", "Point1", "RefDirection", "Radius", "Orientation", "SpiralType", "EndAngle", "Turns", "EndRadius",
@@ -247,6 +253,12 @@ LABELS = {
     ("Spiral", "Turns"): {"*": "Révolutions :"},
     ("Spiral", "EndRadius"): {"*": "Rayon fin :"},
     ("Spiral", "Pitch"): {"*": "Pas :"},
+    ("Sweep", "Profile"): {"*": "Profil :"},
+    ("Sweep", "Guide1"): {"Avec deux courbes guides": "Courbe guide 1 :", "*": "Courbe guide :"},
+    ("Sweep", "Guide2"): {"*": "Courbe guide 2 :"},
+    ("Sweep", "RefSurface"): {"*": "Surface :"},
+    ("Sweep", "DraftDirection"): {"*": "Direction :"},
+    ("Sweep", "DraftAngle"): {"*": "Angle :"},
     ("Spline", "Points"): {"*": " "},
     ("Spline", "UseSupport"): {"*": "Géométrie sur support"},
     ("Spline", "Support"): {"*": "Support :"},
@@ -455,6 +467,8 @@ HIDDEN = {
     "Spine": ("Reverse",),
     "Helix": ("Direction", "Point2", "Radius", "Reverse"),
     "Spiral": ("Direction", "Point2"),
+    "Sweep": ("SweepMode", "Length1", "Length2", "Guide3", "Radius", "NSamples", "TwistAngle", "Frenet", "Solid",
+              "ScaleProfile", "Transition", "ProfileType"),
     "Isoparametric": ("IsoDirection", "SwapUV", "UseParameters", "U", "V"),
     "Parallel": ("OffsetMode", "Reverse"),
     "Offset3D": ("Pull",),
@@ -509,7 +523,7 @@ COMMON = {
 }
 
 #: libellé du sélecteur de sous-type
-SUBTYPE_LABEL = {"Corner": "Type de coin :", "Connect": "Type du raccordement :", "Point": "Type de point :", "Plane": "Type de plan :", "Line": "Type de droite :", "Circle": "Type de cercle :",
+SUBTYPE_LABEL = {"Sweep": "Sous-type :", "Corner": "Type de coin :", "Connect": "Type du raccordement :", "Point": "Type de point :", "Plane": "Type de plan :", "Line": "Type de droite :", "Circle": "Type de cercle :",
                  "Projection": "Type de projection :", "Combine": "Type de combinaison :", "ReflectLine": "TYPE :"}
 
 #: listes de choix affichées en boutons radio (comme CATIA) : (feature, champ) -> nombre de colonnes
@@ -674,7 +688,7 @@ def apply_action(entry_kind, obj, action):
         obj.RefPoint = None
         obj.FromEnd = bool((here - b).Length < (here - a).Length)
 
-DIALOG_TITLE = {"Helix": "Définition de la courbe Hélice", "Spiral": "Définition de la courbe Spirale",
+DIALOG_TITLE = {"Sweep": "Définition de la surface de balayage", "Helix": "Définition de la courbe Hélice", "Spiral": "Définition de la courbe Spirale",
                 "Spline": "Définition de la courbe", "Spine": "Courbe de contrôle :", "Contour": "Définition du contour",
                 "Isoparametric": "Isoparamètre", "Corner": "Définition du coin", "Connect": "Définition d'une courbe de raccord",
                 "Conic": "Définition de la conique", "Intersection": "Définition de l'intersection", "Parallel": "Définition de la courbe parallèle",
