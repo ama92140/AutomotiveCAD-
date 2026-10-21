@@ -125,7 +125,7 @@ SUBTYPE_FIELDS = {
         "Avec deux courbes guides": ("Profile", "Guide1", "Guide2"),
         "Avec direction d'extraction": ("Profile", "Guide1", "DraftDirection", "DraftAngle"),
         "Ligne/Deux limites": ("Guide1", "Guide2", "Length1", "Length2"),
-        "Ligne/Limite et médiane": ("Guide1", "Guide2"),
+        "Ligne/Limite et médiane": ("Guide1", "Guide2", "MedianCurve"),
         "Ligne/Avec surface de référence": ("Guide1", "RefSurface", "DraftAngle", "Length1", "Length2"),
         "Ligne/Avec courbe de référence": ("Guide1", "Guide2", "DraftAngle", "Length1", "Length2"),
         "Ligne/Avec surface de tangence": ("Guide1", "RefSurface", "Length1"),
@@ -277,6 +277,15 @@ LABELS = {
     ("Sweep", "Length1"): {"*": "Longueur 1 :"}, ("Sweep", "Length2"): {"*": "Longueur 2 :"},
     ("Sweep", "ConicParam"): {"*": "Paramètre :"}, ("Sweep", "Guide4"): {"*": "Courbe guide 4 :"},
     ("Sweep", "Guide5"): {"*": "Dernière courbe guide :"},
+    ("Sweep", "ControlCurve"): {"*": "Courbe de contrôle :"}, ("Sweep", "Relimit1"): {"*": "Relimitant 1 :"},
+    ("Sweep", "Relimit2"): {"*": "Relimitant 2 :"}, ("Sweep", "AngularCorrection"): {"*": "Correction angulaire :"},
+    ("Sweep", "GuideDeviation"): {"*": "Déviation guide(s) :"}, ("Sweep", "RemoveCuts"): {"*": "Enlever les découpes de l'aperçu"},
+    ("Sweep", "CutRetreat"): {"*": "Retrait (%)"}, ("Sweep", "FillTwisted"): {"*": "Remplir les zones vrillées"},
+    ("Sweep", "C0AsTwisted"): {"*": "Calculer les sommets C0 comme zones vrillées"},
+    ("Sweep", "ConnectionStrategy"): {"*": "Stratégie de connexion :"},
+    ("Sweep", "CanonicalDetection"): {"*": "Détection d'éléments canoniques"},
+    ("Sweep", "AngularCorrectionValue"): {"*": " "}, ("Sweep", "GuideDeviationValue"): {"*": " "},
+    ("Sweep", "MedianCurve"): {"*": "Seconde courbe comme courbe milieu"},
     ("Sweep", "Radius"): {"*": "Rayon :"}, ("Sweep", "Angle2"): {"*": "Angle 2 :"},
     ("Sweep", "RefSurface2"): {"*": "Seconde surface de tangence :"},
     ("Sweep", "Guide2"): {"*": "Courbe guide 2 :"},
@@ -471,6 +480,9 @@ SECTIONS_BY_KIND = {
     "Helix": {"Type": ("HelixType", "Pitch", "Revolutions", "Height"),
               "Variation du rayon": ("VariationMode", "Taper", "TaperSense", "ProfileRef")},
     "Spiral": {"Type": ("SpiralType", "EndAngle", "Turns", "EndRadius", "Pitch")},
+    "Sweep": {"Éléments optionnels": ("ControlCurve", "Relimit1", "Relimit2"),
+              "Lissage du balayage": ("AngularCorrection", "AngularCorrectionValue", "GuideDeviation", "GuideDeviationValue"),
+              "Gestion des zones vrillées": ("RemoveCuts", "CutRetreat", "FillTwisted", "C0AsTwisted", "ConnectionStrategy")},
     "Connect": {"Première Courbe": ("ConnPoint1", "Line1", "Continuity", "Tension1"),
                 "Seconde Courbe": ("ConnPoint2", "Line2", "Continuity2", "Tension2")},
     "Conic": {"Impositions aux extrémités": ("Point1", "Point2", "Direction", "Direction2", "UseTangentPoint", "TangentPoint"),
@@ -500,6 +512,9 @@ HIDDEN = {
 
 #: champs grisés tant qu'une autre propriété n'a pas la bonne valeur : (feature, champ) -> (propriété, valeurs)
 ENABLED_WHEN = {
+    ("Sweep", "AngularCorrectionValue"): ("AngularCorrection", (True,)),
+    ("Sweep", "GuideDeviationValue"): ("GuideDeviation", (True,)),
+    ("Sweep", "CutRetreat"): ("RemoveCuts", (True,)),
     ("Helix", "Pitch"): ("HelixType", ("Pas & Hauteur", "Pas & Révolutions")),
     ("Helix", "Revolutions"): ("HelixType", ("Pas & Révolutions", "Révolutions & Hauteur")),
     ("Helix", "Height"): ("HelixType", ("Pas & Hauteur", "Révolutions & Hauteur")),
@@ -542,6 +557,9 @@ def is_enabled(entry_kind, obj, name):
 
 #: champs communs à tous les sous-types d'une feature
 COMMON = {
+    "Sweep": ("ControlCurve", "Relimit1", "Relimit2", "AngularCorrection", "AngularCorrectionValue", "GuideDeviation",
+              "GuideDeviationValue", "RemoveCuts", "CutRetreat", "FillTwisted", "C0AsTwisted", "ConnectionStrategy",
+              "CanonicalDetection"),
     "Line": ("Length2", "StartUntil", "Length1", "EndUntil", "LengthType", "Symmetric"),
     "Circle": ("LimitMode", "StartAngle", "EndAngle"),
 }

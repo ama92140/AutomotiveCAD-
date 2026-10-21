@@ -943,20 +943,25 @@ def test_helix_and_spiral_panels_follow_the_catia_dialogs(doc, gui):
     assert set(p2._headers) == {"Type"}
 
 
+_SWEEP_COMMON = {"ControlCurve", "Relimit1", "Relimit2", "AngularCorrection", "AngularCorrectionValue", "GuideDeviation",
+                 "GuideDeviationValue", "RemoveCuts", "CutRetreat", "FillTwisted", "C0AsTwisted", "ConnectionStrategy",
+                 "CanonicalDetection"}
+
+
 def test_sweep_panel_follows_the_catia_explicit_subtypes(doc, gui):
     shown = lambda panel: {n for n, (_l, ed) in panel._rows.items() if not ed.isHidden()}       # noqa: E731
     obj, panel = _panel(doc, "AdvancedSurface_SweepSurface")
     assert panel.form.windowTitle() == "Définition de la surface de balayage"
     assert list(obj.getEnumerationsOfProperty("SubType")) == ["Avec surface de référence", "Avec deux courbes guides",
                                                               "Avec direction d'extraction"]
-    assert obj.SubType == "Avec deux courbes guides" and shown(panel) == {"ProfileType", "SubType", "Profile", "Guide1", "Guide2"}
+    assert obj.SubType == "Avec deux courbes guides" and shown(panel) == {"ProfileType", "SubType", "Profile", "Guide1", "Guide2"} | _SWEEP_COMMON
     assert panel._rows["Guide1"][0].text() == "Courbe guide 1 :"
     panel.editors["SubType"].write("Avec surface de référence")
     panel.editors["SubType"].changed.emit()
-    assert shown(panel) == {"ProfileType", "SubType", "Profile", "Guide1", "RefSurface", "DraftAngle"}
+    assert shown(panel) == {"ProfileType", "SubType", "Profile", "Guide1", "RefSurface", "DraftAngle"} | _SWEEP_COMMON
     panel.editors["SubType"].write("Avec direction d'extraction")
     panel.editors["SubType"].changed.emit()
-    assert shown(panel) == {"ProfileType", "SubType", "Profile", "Guide1", "DraftDirection", "DraftAngle"}
+    assert shown(panel) == {"ProfileType", "SubType", "Profile", "Guide1", "DraftDirection", "DraftAngle"} | _SWEEP_COMMON
     assert not obj.OperationSuccess                                                            # no profile or guide yet
 
 
@@ -983,10 +988,10 @@ def test_sweep_line_profile_type_lists_its_own_subtypes(doc, gui):
     assert list(obj.getEnumerationsOfProperty("SubType")) == expected and obj.SubType == "Deux limites"
     box = panel.editors["SubType"].box
     assert [box.itemText(i) for i in range(box.count())] == expected
-    assert shown(panel) == {"ProfileType", "SubType", "Guide1", "Guide2", "Length1", "Length2"}
+    assert shown(panel) == {"ProfileType", "SubType", "Guide1", "Guide2", "Length1", "Length2"} | _SWEEP_COMMON
     panel.editors["SubType"].write("Avec direction de dépouille")
     panel.editors["SubType"].changed.emit()
-    assert shown(panel) == {"ProfileType", "SubType", "Guide1", "DraftDirection", "DraftAngle", "Length1", "Length2"}
+    assert shown(panel) == {"ProfileType", "SubType", "Guide1", "DraftDirection", "DraftAngle", "Length1", "Length2"} | _SWEEP_COMMON
     panel.editors["ProfileType"].write("Explicite")
     panel.editors["ProfileType"].changed.emit()
     assert obj.SubType == "Avec deux courbes guides" and "Profile" in shown(panel)
@@ -1005,7 +1010,7 @@ def test_sweep_line_computes_and_refuses_uncomputed_subtypes(doc):
     doc.recompute()
     assert sw.OperationSuccess, [d.message_fr for d in load_diagnostics(sw).items]
     assert abs(sw.Shape.Area - 50.0) < 1e-6
-    sw.SubType = "Limite et médiane"
+    sw.SubType = "Avec courbe de référence"
     doc.recompute()
     assert not sw.OperationSuccess and "AS_INPUT_INVALID" in [d.code for d in load_diagnostics(sw).items]
 
@@ -1019,13 +1024,13 @@ def test_sweep_circle_profile_type(doc, gui):
     assert list(obj.getEnumerationsOfProperty("SubType")) == [
         "Trois guides", "Deux guides et rayon", "Centre et deux angles", "Centre et rayon", "Deux guides et surface de tangence",
         "Une guide et surface de tangence", "Courbe limite et surface de tangence"]
-    assert shown(panel) == {"ProfileType", "SubType", "Guide1", "Guide2", "Guide3"}
+    assert shown(panel) == {"ProfileType", "SubType", "Guide1", "Guide2", "Guide3"} | _SWEEP_COMMON
     panel.editors["SubType"].write("Deux guides et rayon")
     panel.editors["SubType"].changed.emit()
-    assert shown(panel) == {"ProfileType", "SubType", "Guide1", "Guide2", "Radius"}
+    assert shown(panel) == {"ProfileType", "SubType", "Guide1", "Guide2", "Radius"} | _SWEEP_COMMON
     panel.editors["SubType"].write("Courbe limite et surface de tangence")
     panel.editors["SubType"].changed.emit()
-    assert shown(panel) == {"ProfileType", "SubType", "Guide1", "RefSurface", "Radius", "DraftAngle", "Angle2"}
+    assert shown(panel) == {"ProfileType", "SubType", "Guide1", "RefSurface", "Radius", "DraftAngle", "Angle2"} | _SWEEP_COMMON
     assert not obj.OperationSuccess and "AS_INPUT_INVALID" in [d.code for d in load_diagnostics(obj).items]
 
 
@@ -1048,6 +1053,38 @@ def test_sweep_conic_two_guides_computes(doc, gui):
     sw.SubType = "Trois courbes guides"
     doc.recompute()
     assert not sw.OperationSuccess
+
+
+def test_sweep_common_options_and_median(doc, gui):
+    from SweepFeature import make_catia_sweep_object, set_profile_type
+    from advanced_surface_core.persist import load_diagnostics
+    obj, panel = _panel(doc, "AdvancedSurface_SweepSurface")
+    assert {"Éléments optionnels", "Lissage du balayage", "Gestion des zones vrillées"} <= set(panel._headers)
+    on = lambda name: panel.editors[name].isEnabled()                                            # noqa: E731
+    assert not on("AngularCorrectionValue") and not on("GuideDeviationValue") and on("CutRetreat")
+    assert panel.editors["AngularCorrectionValue"].read() == 0.5 and panel.editors["CutRetreat"].read() == 2
+    panel.editors["AngularCorrection"].write(True)
+    panel.editors["AngularCorrection"].changed.emit()
+    assert on("AngularCorrectionValue")
+    panel.editors["RemoveCuts"].write(False)
+    panel.editors["RemoveCuts"].changed.emit()
+    assert not on("CutRetreat")
+    g1 = _feat(doc, "G1", Part.makeLine(V(0, 0, 0), V(10, 0, 0)))
+    g2 = _feat(doc, "G2", Part.makeLine(V(0, 3, 0), V(10, 3, 0)))
+    sw = make_catia_sweep_object(doc)
+    set_profile_type(sw, "Ligne")
+    sw.ProfileType = "Ligne"
+    sw.SubType = "Limite et médiane"
+    sw.Guide1, sw.Guide2 = (g1, ["Edge1"]), (g2, ["Edge1"])
+    doc.recompute()
+    assert sw.OperationSuccess, [d.message_fr for d in load_diagnostics(sw).items]
+    assert abs(sw.Shape.BoundBox.YMin) < 1e-6 and abs(sw.Shape.BoundBox.YMax - 6.0) < 1e-6   # limit at 0, mirrored limit at 6
+    sw.MedianCurve = False                                                                    # Guide2 is then the second limit
+    doc.recompute()
+    assert abs(sw.Shape.BoundBox.YMax - 3.0) < 1e-6
+    sw.ControlCurve = (g2, ["Edge1"])
+    doc.recompute()
+    assert sw.OperationSuccess and "AS_OPTION_NOT_APPLIED" in [d.code for d in load_diagnostics(sw).items]
 
 
 def test_features_without_modes_still_show_everything(doc, gui):

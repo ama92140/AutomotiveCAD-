@@ -660,6 +660,29 @@ def _execute_explicit_two_guides(obj):
         obj.Shape = Part.Shape()
 
 
+def _execute_ruled_median(obj):
+    """Réglé — Limite et médiane : surface réglée entre la limite (Guide1) et son symétrique par rapport à la médiane (Guide2).
+    Avec « seconde courbe comme courbe milieu » décochée, Guide2 est la seconde limite (surface réglée classique)."""
+    try:
+        n = max(int(getattr(obj, "NSamples", 30)), 4)
+        g1, g2 = _wire_from_linksub(obj.Guide1), _wire_from_linksub(obj.Guide2)
+        p1, p2 = _sample_wire(g1, n), _sample_wire(g2, n)
+        if bool(getattr(obj, "MedianCurve", True)):
+            far = [a * 2.0 - b for a, b in zip(p2, p1)]
+        else:
+            far = p2
+        curves = []
+        for pts in (p1, far):
+            bs = Part.BSplineCurve()
+            bs.interpolate([App.Vector(p) for p in pts])
+            curves.append(bs.toShape())
+        obj.Shape = Part.makeRuledSurface(curves[0], curves[1])
+        App.Console.PrintMessage("[AdvancedSurface] Réglé limite et médiane OK.\n")
+    except Exception:
+        App.Console.PrintError("[AdvancedSurface] Réglé limite et médiane échec :\n" + traceback.format_exc() + "\n")
+        obj.Shape = Part.Shape()
+
+
 def _face_of(ref):
     target = ref[0]
     subs = [x for x in (ref[1] if isinstance(ref[1], (list, tuple)) else [ref[1]]) if x]
@@ -1081,7 +1104,8 @@ _REQUIRED_LINKS = {
 
 
 #: entrées obligatoires des modes qui ne figurent que dans la boîte CATIA (pas dans la liste historique ``SWEEP_MODES``)
-_EXTRA_REQUIRED = {"Conique — Deux courbes guides": ("Guide1", "Guide2", "RefSurface", "RefSurface2")}
+_EXTRA_REQUIRED = {"Réglé — Limite et médiane": ("Guide1", "Guide2"),
+                   "Conique — Deux courbes guides": ("Guide1", "Guide2", "RefSurface", "RefSurface2")}
 
 
 def _link_is_unset(ref):
@@ -1096,6 +1120,7 @@ def _mode_functions(obj):
         "Explicite — Deux courbes guides":    lambda: _execute_explicit_two_guides(obj),
         "Explicite — Transport parallèle":    lambda: _execute_explicit_parallel(obj),
         "Conique — Deux courbes guides":      lambda: _execute_conic_two_guides(obj),
+        "Réglé — Limite et médiane":          lambda: _execute_ruled_median(obj),
         "Réglé — Deux limites":               lambda: _execute_ruled_two_limits(obj),
         "Réglé — Direction de dépouille":     lambda: _execute_ruled_draft_dir(obj),
         "Réglé — Surface de référence":       lambda: _execute_ruled_ref_surface(obj),
@@ -1139,7 +1164,7 @@ CATIA_SUBTYPES = {
     },
 }
 #: sous-types de la boîte CATIA dont le calcul n'existe pas encore (l'interface est là, le calcul refuse avec un message)
-NOT_COMPUTED = ("Réglé — Limite et médiane", "Réglé — Courbe de référence", "Réglé — Deux surfaces de tangence",
+NOT_COMPUTED = ("Réglé — Courbe de référence", "Réglé — Deux surfaces de tangence",
                 "Circulaire — Centre et deux angles", "Circulaire — Deux guides et surface de tangence",
                 "Circulaire — Une guide et surface de tangence", "Circulaire — Courbe limite et surface de tangence", "Conique — Trois courbes guides",
                 "Conique — Quatre courbes guides", "Conique — Cinq courbes guides")
@@ -1240,7 +1265,16 @@ def _compute_sweep(spec, topdata):
             "GSMMODELINTERNAL_ERR_2800",
             "Sweep « %s » : aucune forme produite (détail dans la console)." % mode,
             location="Sweep", data={"mode": mode})
-    _report_canonical_faces(shape, topdata.diagnostics)
+    if bool(getattr(obj, "CanonicalDetection", True)):
+        _report_canonical_faces(shape, topdata.diagnostics)
+    for label, active in (("Courbe de contrôle", not _link_is_unset(getattr(obj, "ControlCurve", None))),
+                          ("Relimitant 1", not _link_is_unset(getattr(obj, "Relimit1", None))),
+                          ("Relimitant 2", not _link_is_unset(getattr(obj, "Relimit2", None))),
+                          ("Correction angulaire", bool(getattr(obj, "AngularCorrection", False))),
+                          ("Déviation guide(s)", bool(getattr(obj, "GuideDeviation", False)))):
+        if active:
+            topdata.diagnostics.warning("AS_OPTION_NOT_APPLIED", location="Sweep",
+                                        message_fr="Balayage : « %s » n'est pas appliqué par ce calcul." % label)
     op = topdata.journal.begin_op("Sweep")
     ids = topdata.journal.ids
     topdata.journal.report_creation(op, [ids.next(op, "face") for _ in shape.Faces], role="face")
@@ -1332,6 +1366,25 @@ def make_catia_sweep_object(doc, name="AdvancedSweepSurface"):
     obj.SubType = subs
     obj.SubType = subs[1]                                    # CATIA : « Avec deux courbes guides » est le défaut
     obj.addProperty("App::PropertyLinkSub", "RefSurface2", "AdvancedSurface", "Seconde surface de tangence")
+    for name, kind, doc_str in (
+            ("ControlCurve", "App::PropertyLinkSub", "Courbe de contrôle"), ("Relimit1", "App::PropertyLinkSub", "Relimitant 1"),
+            ("Relimit2", "App::PropertyLinkSub", "Relimitant 2"), ("AngularCorrection", "App::PropertyBool", "Correction angulaire"),
+            ("AngularCorrectionValue", "App::PropertyFloat", "Correction angulaire (degrés)"),
+            ("GuideDeviation", "App::PropertyBool", "Déviation guide(s)"),
+            ("GuideDeviationValue", "App::PropertyFloat", "Déviation guide(s) (mm)"),
+            ("RemoveCuts", "App::PropertyBool", "Enlever les découpes de l'aperçu"),
+            ("CutRetreat", "App::PropertyInteger", "Retrait (%)"), ("FillTwisted", "App::PropertyBool", "Remplir les zones vrillées"),
+            ("C0AsTwisted", "App::PropertyBool", "Calculer les sommets C0 comme zones vrillées"),
+            ("ConnectionStrategy", "App::PropertyEnumeration", "Stratégie de connexion"),
+            ("CanonicalDetection", "App::PropertyBool", "Détection d'éléments canoniques"),
+            ("MedianCurve", "App::PropertyBool", "Seconde courbe comme courbe milieu")):
+        obj.addProperty(kind, name, "AdvancedSurface", doc_str)
+    obj.ConnectionStrategy = ["Automatique", "Manuelle"]
+    obj.ConnectionStrategy = "Automatique"
+    obj.AngularCorrectionValue, obj.GuideDeviationValue, obj.CutRetreat = 0.5, 0.001, 2
+    obj.AngularCorrection = obj.GuideDeviation = False
+    obj.RemoveCuts = obj.FillTwisted = obj.C0AsTwisted = obj.MedianCurve = True
+    obj.CanonicalDetection = False
     obj.addProperty("App::PropertyFloat", "ConicParam", "AdvancedSurface", "Paramètre de la conique ]0,1[")
     obj.ConicParam = 0.5
     for extra in ("Guide4", "Guide5"):
