@@ -690,8 +690,37 @@ def _compute_corner(spec, topdata):
 # Spine
 # ---------------------------------------------------------------------------
 
+def _section_plane(shape):
+    """Plane of a planar section (a planar face, or a planar curve), else None."""
+    if shape.Faces and type(shape.Faces[0].Surface).__name__ == "Plane":
+        f = shape.Faces[0]
+        return C.Plane(_v(f.CenterOfMass), np.asarray(_v(f.normalAt(0.0, 0.0)), float))
+    if shape.Edges and not shape.Faces:
+        pts = [_v(e.valueAt(u)) for e in shape.Edges for u in np.linspace(e.FirstParameter, e.LastParameter, 9)]
+        try:
+            plane, rms = C.plane_mean(pts)
+        except AsInputError:
+            return None
+        return plane if rms <= default_tolerance().resolution_length * 10 else None
+    return None
+
+
+def _guided_centre(plane, guides, fallback):
+    """Centre of a section given by the guides: the mean of the points where the guides cross the section's plane."""
+    big = 1e4
+    face = Part.Plane(_fc(plane.origin), _fc(plane.normal)).toShape(-big, big, -big, big)
+    pts = []
+    for g in guides:
+        try:
+            pts.extend(_v(v.Point) for v in g.Shape.section(face).Vertexes)
+        except Exception:
+            continue
+    return np.mean(pts, axis=0) if pts else fallback
+
+
 def _read_spine(obj):
     curves = list(getattr(obj, "Curves", []) or [])
+    guides = list(getattr(obj, "Guides", []) or [])
     if len(curves) < 2:
         raise AsInputError("AS_INPUT_MISSING", "Spine : au moins 2 courbes de section requises (%d)." % len(curves),
                            location="Wireframe", data={"field": "Curves", "count": len(curves)})
@@ -699,10 +728,18 @@ def _read_spine(obj):
     for i, c in enumerate(curves):
         try:
             shp = c.Shape
-            centres.append(_v(shp.CenterOfMass if shp.Edges and not shp.Faces else shp.CenterOfMass))
+            centre = _v(shp.CenterOfMass)
+            plane = _section_plane(shp) if guides else None
+            if plane is not None:
+                centre = _guided_centre(plane, guides, centre)
+            centres.append(centre)
         except Exception as exc:
             raise AsInputError("AS_INPUT_INVALID", "Section [%d] illisible : %s" % (i, exc), location="Wireframe",
                                data={"field": "Curves", "index": i}) from exc
+    if not bool(obj.StartComputed) and not _is_unset(obj.StartPoint):          # imposed starting point of the spine
+        centres.insert(0, reference_origin(obj.StartPoint, "StartPoint"))
+    if bool(obj.Reverse):
+        centres.reverse()
     return {"hs": _spline.wilson_fowler(np.array(centres))}
 
 
@@ -991,8 +1028,15 @@ def make_spine_object(doc, name="AdvancedSpine"):
     if doc is None:
         return None
     obj = doc.addObject("Part::FeaturePython", name)
-    _prop(obj, "App::PropertyLinkList", "Curves", "Courbes de section ordonnées")
+    _prop(obj, "App::PropertyLinkList", "Curves", "Sections ou plans ordonnés")
+    _prop(obj, "App::PropertyLinkList", "Guides", "Guides : les sections sont centrées sur leurs points d'intersection")
+    _prop(obj, "App::PropertyBool", "StartComputed", "Point de début calculé")
+    _prop(obj, "App::PropertyLinkSub", "StartPoint", "Point de début")
+    _prop(obj, "App::PropertyBool", "Reverse", "Inverser la direction")
     obj.Curves = []
+    obj.Guides = []
+    obj.StartComputed = True
+    obj.Reverse = False
     ensure_result_properties(obj)
     return _finish(obj, SpineProxy, doc)
 

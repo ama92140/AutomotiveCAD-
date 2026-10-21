@@ -193,7 +193,8 @@ def _read_iso(obj):
     if not face.Faces:
         raise AsInputError("AS_INPUT_INVALID", "Support : une face est attendue.", location="Isoparametric", data={"field": "Support"})
     face = face.Faces[0]
-    spec = {"face": face, "point": None, "uv": None, "direction": None, "mode": str(obj.IsoDirection), "swap": bool(obj.SwapUV)}
+    spec = {"face": face, "point": None, "uv": None, "direction": None, "mode": str(obj.IsoDirection),
+            "swap": bool(obj.SwapUV) or not _is_unset(obj.SwapCells)}
     if bool(obj.UseParameters):
         for name in ("U", "V"):
             value = float(getattr(obj, name))
@@ -272,6 +273,7 @@ def make_isoparametric_object(doc, name="AdvancedIsoparametric"):
     obj.IsoDirection = ["U", "V"]
     obj.IsoDirection = "U"
     _prop(obj, "App::PropertyBool", "SwapUV", "Permuter U/V")
+    _prop(obj, "App::PropertyLinkSub", "SwapCells", "Cellules permutées : U et V y sont échangés")
     _prop(obj, "App::PropertyBool", "UseParameters", "Définir par paramètres U et V (normalisés de 0 à 1)")
     _prop(obj, "App::PropertyFloat", "U", "Paramètre U normalisé (de 0 à 1)")
     _prop(obj, "App::PropertyFloat", "V", "Paramètre V normalisé (de 0 à 1)")

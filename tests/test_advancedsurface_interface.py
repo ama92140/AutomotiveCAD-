@@ -802,6 +802,101 @@ def test_corner_connect_and_conic_panels_follow_the_catia_dialogs(doc, gui):
     assert p3._rows["UseTangentPoint"][0].text() == "Pt Tgt Intersection"
 
 
+def test_spline_panel_table_buttons_and_advanced_parameters(doc, gui):
+    obj, panel = _panel(doc, "AdvancedSurface_Spline")
+    shown = lambda: {n for n, (_l, ed) in panel._rows.items() if not ed.isHidden()}           # noqa: E731
+    assert panel.form.windowTitle() == "Définition de la courbe"
+    ed = panel.editors["Points"]
+    assert [ed.table.horizontalHeaderItem(i).text() for i in range(5)] == [
+        "Points", "Dir. Tangentes", "Tensions", "Dir. courbure", "Rayon courbure"]
+    assert not {"TangentDirs", "Tensions", "CurvatureDirs", "CurvatureRadii"} & set(panel.editors)    # carried by the table
+    assert shown() == {"Points", "UseSupport", "Support", "Closed"} and panel._active == "Points"
+    assert not panel.editors["Support"].isEnabled()                                          # until « Géométrie sur support »
+    verts = [_feat(doc, "V%d" % i, Part.Vertex(V(10 * i, (i % 2) * 5, 0))) for i in range(4)]
+    for v in verts[:3]:
+        _click(panel, v, "Vertex1")
+    assert len(obj.Points) == 3 and obj.OperationSuccess and ed.table.rowCount() == 3
+    ed.table.item(0, 1).setText("1 0 0")                                                     # tangent direction of the first point
+    ed.table.item(0, 2).setText("2")
+    assert tuple(obj.TangentDirs[0]) == (1.0, 0.0, 0.0) and obj.Tensions[0] == 2.0
+    ed.table.selectRow(0)
+    ed.buttons["reverse_tangent"].click()
+    assert tuple(obj.TangentDirs[0]) == (-1.0, 0.0, 0.0)
+    ed.buttons["delete_tangent"].click()
+    assert tuple(obj.TangentDirs[0]) == (0.0, 0.0, 0.0) and obj.Tensions[0] == 1.0
+    ed.table.item(1, 3).setText("0 1 0")
+    ed.table.item(1, 4).setText("4")
+    assert tuple(obj.CurvatureDirs[1]) == (0.0, 1.0, 0.0) and obj.CurvatureRadii[1] == 4.0
+    ed.table.selectRow(1)
+    ed.buttons["delete_curvature"].click()
+    assert tuple(obj.CurvatureDirs[1]) == (0.0, 0.0, 0.0) and obj.CurvatureRadii[1] == 0.0
+    ed.radios["before"].setChecked(True)                                                      # insert before the chosen row
+    ed.table.selectRow(1)
+    _click(panel, verts[3], "Vertex1")
+    assert obj.Points[1][0].Name == verts[3].Name and len(obj.Points) == 4
+    ed.radios["replace"].setChecked(True)
+    ed.table.selectRow(0)
+    _click(panel, verts[2], "Vertex1")
+    assert obj.Points[0][0].Name == verts[2].Name and len(obj.Points) == 4
+    ed.table.selectRow(2)
+    ed.buttons["delete_point"].click()
+    assert len(obj.Points) == 3 and ed.table.rowCount() == 3
+    assert [b.text() for b in panel._action_buttons] == ["Voir les paramètres >>"]
+    panel.run_action("toggle_params")
+    assert {"WilsonFowler", "StartDirection", "EndDirection"} <= shown()
+    assert [b.text() for b in panel._action_buttons] == ["<< Masquer les paramètres"]
+    panel.editors["UseSupport"].write(True)
+    panel.editors["UseSupport"].changed.emit()
+    assert panel.editors["Support"].isEnabled()
+    assert panel._rows["Closed"][0].text() == "Courbe fermée"
+
+
+def test_spine_contour_and_isoparametric_panels(doc, gui):
+    shown = lambda panel: {n for n, (_l, ed) in panel._rows.items() if not ed.isHidden()}       # noqa: E731
+    obj, panel = _panel(doc, "AdvancedSurface_WfSpine")
+    assert panel.form.windowTitle() == "Courbe de contrôle :"
+    assert shown(panel) == {"Curves", "Guides", "StartComputed", "StartPoint"}
+    assert panel.editors["Curves"].table.horizontalHeaderItem(1).text() == "Section/Plan"
+    assert panel.editors["Guides"].table.horizontalHeaderItem(1).text() == "Guide"
+    assert sorted(panel.editors["Curves"].buttons) == ["after", "delete", "replace"]
+    assert not panel.editors["StartPoint"].isEnabled()
+    panel.editors["StartComputed"].write(False)
+    panel.editors["StartComputed"].changed.emit()
+    assert panel.editors["StartPoint"].isEnabled()
+    c1, c2, c3 = (_feat(doc, "C%d" % i, Part.makeCircle(2.0, V(0, 0, 10 * i))) for i in range(3))
+    assert panel._active == "Curves"                                                           # armed from the start
+    _click(panel, c1)
+    _click(panel, c3)
+    ed = panel.editors["Curves"]
+    assert obj.Curves == [c1, c3] and ed.table.rowCount() == 2
+    ed.table.selectRow(0)
+    ed.buttons["after"].click()
+    _click(panel, c2)                                                                          # inserted after the first row
+    assert obj.Curves == [c1, c2, c3]
+    ed.table.selectRow(1)
+    ed.buttons["delete"].click()
+    assert obj.Curves == [c1, c3] and [b.text() for b in panel._action_buttons] == ["Inverser la direction"]
+    panel.run_action("reverse")
+    assert obj.Reverse is True
+    obj2, p2 = _panel(doc, "AdvancedSurface_Contour")
+    assert p2.form.windowTitle() == "Définition du contour" and shown(p2) == {"Surface", "Curves", "ExtrapolDistance"}
+    assert [b.text() for b in p2.editors["Curves"].buttons.values()] == ["Ajouter après", "Ajouter avant", "Remplacer", "Supprimer"]
+    assert p2._rows["ExtrapolDistance"][0].text() == "Distance d'extrapolation :" and obj2.ExtrapolDistance == 0.003
+    before = _feat(doc, "Before", Part.makeLine(V(0, 0, 0), V(1, 0, 0)))
+    after = _feat(doc, "After", Part.makeLine(V(1, 0, 0), V(2, 0, 0)))
+    ed2 = p2.editors["Curves"]
+    ed2.buttons["after"].click()                                                               # arms the list (the surface comes first)
+    assert p2._active == "Curves"
+    _click(p2, after)
+    ed2.table.selectRow(0)
+    ed2.buttons["before"].click()
+    _click(p2, before)
+    assert obj2.Curves == [before, after]
+    obj3, p3 = _panel(doc, "AdvancedSurface_Isoparametric")
+    assert p3.form.windowTitle() == "Isoparamètre" and shown(p3) == {"Support", "Point", "Direction", "SwapCells"}
+    assert set(p3._headers) == {"Entrées"} and p3._rows["SwapCells"][0].text() == "Cellules permutées :"
+
+
 def test_features_without_modes_still_show_everything(doc, gui):
     obj, panel = _panel(doc, "AdvancedSurface_Join")
     assert all(not ed.isHidden() for _l, ed in panel._rows.values())

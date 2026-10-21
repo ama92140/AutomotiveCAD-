@@ -35,7 +35,47 @@ _KINDS = {
     "App::PropertyFloatList": "floatlist",
 }
 
-SELECTION_KINDS = ("link", "linklist", "objlist")
+SELECTION_KINDS = ("link", "linklist", "objlist", "splinetable")
+
+#: champs dont l'éditeur est un tableau (liste d'objets) : (feature, champ) -> (titre de la colonne, boutons (libellé, action))
+#: actions : ``after`` / ``before`` / ``replace`` (mode du prochain clic dans la vue) et ``delete`` (retire la ligne choisie)
+TABLES = {
+    ("Spine", "Curves"): ("Section/Plan", (("Remplacer", "replace"), ("Supprimer", "delete"), ("Ajouter", "after"))),
+    ("Spine", "Guides"): ("Guide", (("Remplacer", "replace"), ("Supprimer", "delete"), ("Ajouter", "after"))),
+    ("Contour", "Curves"): ("Courbes", (("Ajouter après", "after"), ("Ajouter avant", "before"), ("Remplacer", "replace"),
+                                         ("Supprimer", "delete"))),
+}
+
+#: type d'éditeur imposé à un champ (le tableau de points d'une spline regroupe cinq propriétés)
+KIND_OVERRIDES = {("Spline", "Points"): "splinetable"}
+
+#: propriétés prises en charge par un autre éditeur (pas de ligne de panneau propre)
+DROPPED = {"Spline": ("TangentDirs", "Tensions", "CurvatureDirs", "CurvatureRadii")}
+
+#: champs repliés derrière le bouton « Voir les paramètres >> »
+ADVANCED = {"Spline": ("WilsonFowler", "StartDirection", "EndDirection")}
+
+
+def table_config(entry_kind, name):
+    return TABLES.get((entry_kind, name))
+
+
+def prepare_fields(entry_kind, fields):
+    """Applique les types d'éditeur imposés et retire les champs pris en charge par un autre éditeur."""
+    dropped = DROPPED.get(entry_kind, ())
+    out = []
+    for f in fields:
+        if f.name in dropped:
+            continue
+        kind = KIND_OVERRIDES.get((entry_kind, f.name))
+        if kind:
+            f.kind = kind
+        out.append(f)
+    return out
+
+
+def new_spline_row(link):
+    return {"point": link, "tangent": None, "tension": 1.0, "cdir": None, "radius": 0.0}
 
 #: liens nécessaires par sous-type du Point (les autres champs de sélection sont masqués)
 POINT_LINKS = {
@@ -116,6 +156,10 @@ SUBTYPE_FIELDS = {
 #: ordre des lignes du panneau quand il diffère de l'ordre de première apparition dans ``SUBTYPE_FIELDS`` (le type d'abord ;
 #: les sections « Référence » et « Projection » en dernier, comme dans la boîte de CATIA)
 FIELD_ORDER = {
+    "Spline": ("Points", "UseSupport", "Support", "Closed", "WilsonFowler", "StartDirection", "EndDirection"),
+    "Spine": ("Curves", "Guides", "StartComputed", "StartPoint"),
+    "Contour": ("Surface", "Curves", "ExtrapolDistance"),
+    "Isoparametric": ("Support", "Point", "Direction", "SwapCells"),
     "Corner": ("OnVertex", "Line1", "Trim1", "Line2", "Trim2", "Support", "DirRef", "Radius"),
     "Connect": ("RefCurve", "ConnPoint1", "Line1", "Continuity", "Tension1", "ConnPoint2", "Line2", "Continuity2", "Tension2",
                 "TrimSupports"),
@@ -177,6 +221,24 @@ LABELS = {
     ("ReflectLine", "Origin"): {"Conique": "Origine :"},
     ("ReflectLine", "Angle"): {s: "Angle :" for s in ("Cylindriques", "Conique")},
     ("ReflectLine", "AngleReference"): {s: "Référence de l'angle :" for s in ("Cylindriques", "Conique")},
+    ("Spline", "Points"): {"*": " "},
+    ("Spline", "UseSupport"): {"*": "Géométrie sur support"},
+    ("Spline", "Support"): {"*": "Support :"},
+    ("Spline", "Closed"): {"*": "Courbe fermée"},
+    ("Spline", "WilsonFowler"): {"*": "Type Wilson-Fowler"},
+    ("Spline", "StartDirection"): {"*": "Direction de départ :"},
+    ("Spline", "EndDirection"): {"*": "Direction d'arrivée :"},
+    ("Spine", "Curves"): {"*": " "},
+    ("Spine", "Guides"): {"*": " "},
+    ("Spine", "StartComputed"): {"*": "Point de début calculé"},
+    ("Spine", "StartPoint"): {"*": "Point de début :"},
+    ("Contour", "Surface"): {"*": "Surface :"},
+    ("Contour", "Curves"): {"*": " "},
+    ("Contour", "ExtrapolDistance"): {"*": "Distance d'extrapolation :"},
+    ("Isoparametric", "Support"): {"*": "Support :"},
+    ("Isoparametric", "Point"): {"*": "Point :"},
+    ("Isoparametric", "Direction"): {"*": "Direction :"},
+    ("Isoparametric", "SwapCells"): {"*": "Cellules permutées :"},
     ("Corner", "OnVertex"): {"*": "Coin sur sommet"},
     ("Corner", "Line1"): {"*": "Élément 1 :"},
     ("Corner", "Line2"): {"*": "Élément 2 :"},
@@ -317,6 +379,8 @@ ACTIONS = {
     ("Corner", "Coin en 3D"): (("next_solution", "Solution suivante"),),
     ("Connect", "Normal"): (("reverse1", "Inverser la direction"), ("reverse2", "Inverser la direction")),
     ("Connect", "Courbe de référence"): (("reverse1", "Inverser la direction"), ("reverse2", "Inverser la direction")),
+    ("Spline", ""): (("toggle_params", "Voir les paramètres >>"),),
+    ("Spine", ""): (("reverse", "Inverser la direction"),),
     ("Parallel", ""): (("reverse", "Inverser la direction"),),
     ("Offset3D", ""): (("reverse_offset", "Inverser la direction"),),
     ("Plane", "Décalé"): (("reverse", "Inverser la Direction"),),
@@ -340,6 +404,7 @@ SECTIONS_BY_KIND = {
                      "Options d'extrapolation": ("ExtrapolateFirst", "NonIntersecting")},
     "Parallel": {"Paramètres": ("ParallelMode", "Corner"), "Lissage": ("Smoothing",)},
     "Circle": {"Relimitations du cercle": ("LimitMode", "StartAngle", "EndAngle")},
+    "Isoparametric": {"Entrées": ("Support", "Point", "Direction", "SwapCells")},
     "Connect": {"Première Courbe": ("ConnPoint1", "Line1", "Continuity", "Tension1"),
                 "Seconde Courbe": ("ConnPoint2", "Line2", "Continuity2", "Tension2")},
     "Conic": {"Impositions aux extrémités": ("Point1", "Point2", "Direction", "Direction2", "UseTangentPoint", "TangentPoint"),
@@ -357,12 +422,16 @@ def sections(entry_kind):
 #: champs masqués des features sans table de sous-types (propriétés techniques absentes de la boîte CATIA)
 HIDDEN = {
     "Conic": ("UsePassPoint",),
+    "Spine": ("Reverse",),
+    "Isoparametric": ("IsoDirection", "SwapUV", "UseParameters", "U", "V"),
     "Parallel": ("OffsetMode", "Reverse"),
     "Offset3D": ("Pull",),
 }
 
 #: champs grisés tant qu'une autre propriété n'a pas la bonne valeur : (feature, champ) -> (propriété, valeurs)
 ENABLED_WHEN = {
+    ("Spline", "Support"): ("UseSupport", (True,)),
+    ("Spine", "StartPoint"): ("StartComputed", (False,)),
     ("Connect", "Continuity"): ("SubType", ("Normal",)), ("Connect", "Tension1"): ("SubType", ("Normal",)),
     ("Connect", "Continuity2"): ("SubType", ("Normal",)), ("Connect", "Tension2"): ("SubType", ("Normal",)),
     ("Conic", "Parameter"): ("UseParameter", (True,)),
@@ -421,7 +490,7 @@ class FieldSpec:
 
 
 #: champs de sélection facultatifs : texte affiché tant que rien n'est choisi (comme « Défaut (Origine) » de CATIA)
-DEFAULT_PLACEHOLDERS = {"DirRef": "Par défaut (Calculé)", "PassPoint2": "Aucune sélection", "PassPoint3": "Aucune sélection",
+DEFAULT_PLACEHOLDERS = {"StartPoint": "Aucune sélection", "SwapCells": "Aucune sélection", "DirRef": "Par défaut (Calculé)", "PassPoint2": "Aucune sélection", "PassPoint3": "Aucune sélection",
                         "PassTangent1": "Aucune sélection", "PassTangent2": "Aucune sélection", "ConnPoint1": "Aucune sélection",
                         "ConnPoint2": "Aucune sélection", "PullRef": "Défaut (axe Z)", "Law": "Aucune (constante)", "RefPoint": "Défaut (Origine)", "RefAxes": "Par défaut (Absolu)", "ProjSurface": "Défaut (Aucun)",
                         "Support": "Défaut (Aucun)", "BisectorPoint": "Défaut (Intersection)", "StartUntil": "Aucune sélection",
@@ -431,7 +500,7 @@ DEFAULT_PLACEHOLDERS = {"DirRef": "Par défaut (Calculé)", "PassPoint2": "Aucun
 #: un clic sur un autre type d'élément est refusé avec un message (sélection depuis la vue 3D)
 EXPECTED_SUB = {"Face1": "Face", "Face2": "Face", "RefPlane": "Face", "RefSurface": "Face", "TargetSurface": "Face",
                 "Support1": "Face", "Support2": "Face", "RefPoint": "Vertex", "Points": "Vertex", "ProjSurface": "Face",
-                "Support": "Face", "BisectorPoint": "Vertex"}
+                "Support": "Face", "BisectorPoint": "Vertex", "Surface": "Face", "StartPoint": "Vertex"}
 
 
 def expected_sub(name):
@@ -497,6 +566,10 @@ def actions_for(entry_kind, obj):
     return ACTIONS.get((entry_kind, str(getattr(obj, "SubType", ""))), ())
 
 
+def advanced_fields(entry_kind):
+    return ADVANCED.get(entry_kind, ())
+
+
 def apply_action(entry_kind, obj, action):
     """Applique un bouton d'action aux propriétés de ``obj`` (le panneau relit ensuite les éditeurs)."""
     sub = str(getattr(obj, "SubType", ""))
@@ -522,6 +595,9 @@ def apply_action(entry_kind, obj, action):
         return
     if entry_kind == "Circle" and action == "next_solution":
         obj.Solution = int(obj.Solution) + 1
+        return
+    if entry_kind == "Spine" and action == "reverse":
+        obj.Reverse = not bool(obj.Reverse)
         return
     if entry_kind == "Parallel" and action == "reverse":
         obj.Reverse = not bool(obj.Reverse)
@@ -555,7 +631,8 @@ def apply_action(entry_kind, obj, action):
         obj.RefPoint = None
         obj.FromEnd = bool((here - b).Length < (here - a).Length)
 
-DIALOG_TITLE = {"Corner": "Définition du coin", "Connect": "Définition d'une courbe de raccord",
+DIALOG_TITLE = {"Spline": "Définition de la courbe", "Spine": "Courbe de contrôle :", "Contour": "Définition du contour",
+                "Isoparametric": "Isoparamètre", "Corner": "Définition du coin", "Connect": "Définition d'une courbe de raccord",
                 "Conic": "Définition de la conique", "Intersection": "Définition de l'intersection", "Parallel": "Définition de la courbe parallèle",
                 "Offset3D": "Définition de la courbe parallèle 3D", "Point": "Définition de point", "Plane": "Définition du plan", "Line": "Définition de la droite",
                 "Circle": "Définition du cercle", "Projection": "Définition de la projection",
@@ -675,6 +752,8 @@ def _sub_of(subs):
 
 def get_value(obj, spec):
     """Valeur simple du champ : liens -> (objet, sous-élément) ; vecteurs -> (x, y, z)."""
+    if spec.kind == "splinetable":
+        return _spline_rows(obj)
     raw = getattr(obj, spec.name)
     if spec.kind == "link":
         if not raw or not raw[0]:
@@ -707,6 +786,9 @@ def set_value(obj, spec, value):
     if get_value(obj, spec) == value:
         return False
     import FreeCAD as App
+    if spec.kind == "splinetable":
+        _write_spline_rows(obj, value)
+        return True
     if spec.kind == "link":
         setattr(obj, spec.name, None if value is None else (value[0], value[1]))
     elif spec.kind == "linklist":
@@ -722,6 +804,30 @@ def set_value(obj, spec, value):
     else:
         setattr(obj, spec.name, value)
     return True
+
+
+def _spline_rows(obj):
+    """Lignes du tableau d'une spline : un point et ses contraintes (tangente, tension, courbure)."""
+    zero = lambda v: (v.x, v.y, v.z) if (v.x or v.y or v.z) else None                      # noqa: E731
+    tangents, tensions = list(obj.TangentDirs), list(obj.Tensions)
+    cdirs, radii = list(obj.CurvatureDirs), list(obj.CurvatureRadii)
+    rows = []
+    for i, item in enumerate(obj.Points or []):
+        rows.append({"point": (item[0], _sub_of(item[1])),
+                     "tangent": zero(tangents[i]) if i < len(tangents) else None,
+                     "tension": float(tensions[i]) if i < len(tensions) and tensions[i] else 1.0,
+                     "cdir": zero(cdirs[i]) if i < len(cdirs) else None,
+                     "radius": float(radii[i]) if i < len(radii) else 0.0})
+    return rows
+
+
+def _write_spline_rows(obj, rows):
+    import FreeCAD as App
+    obj.Points = [(r["point"][0], [r["point"][1]] if r["point"][1] else [""]) for r in rows]
+    obj.TangentDirs = [App.Vector(*(r["tangent"] or (0.0, 0.0, 0.0))) for r in rows]
+    obj.Tensions = [float(r["tension"]) for r in rows]
+    obj.CurvatureDirs = [App.Vector(*(r["cdir"] or (0.0, 0.0, 0.0))) for r in rows]
+    obj.CurvatureRadii = [float(r["radius"]) for r in rows]
 
 
 def parse_vectors(text):
@@ -769,6 +875,9 @@ def autofill(fields, selection, already=()):
             continue
         if f.kind == "link":
             out[f.name] = items.pop(0)
+        elif f.kind == "splinetable":
+            out[f.name] = [new_spline_row(i) for i in items]
+            items.clear()
         elif f.kind == "linklist":
             out[f.name] = list(items)
             items.clear()

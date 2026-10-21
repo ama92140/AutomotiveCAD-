@@ -55,6 +55,7 @@ class _Editor(QtWidgets.QWidget):
 
     changed = QtCore.Signal()
     activated = QtCore.Signal()               # l'utilisateur veut renseigner ce champ en cliquant dans la vue 3D
+    arm = QtCore.Signal()                     # idem, mais sans désarmer un champ déjà armé (boutons de mode des tableaux)
 
     def set_active(self, active):
         """Surlignage du champ en attente d'une sélection dans la vue (bleu, comme CATIA)."""
@@ -183,6 +184,231 @@ class _RadioEnumEditor(_Editor):
             self.group.blockSignals(False)
 
 
+class _ListTableEditor(_Editor):
+    """Liste d'objets présentée en tableau (« N° », titre) avec des boutons de mode : un clic dans la vue ajoute après / avant la
+    ligne choisie, la remplace, ou « Supprimer » la retire (comme les listes de CATIA)."""
+
+    arms = True                                  # le champ attend des clics dans la vue 3D
+
+    def __init__(self, title, buttons):
+        super().__init__()
+        self.items = []
+        self.mode = "after"
+        lay = QtWidgets.QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        self.table = QtWidgets.QTableWidget(0, 2)
+        self.table.setHorizontalHeaderLabels(["N°", title])
+        self.table.verticalHeader().setVisible(False)
+        self.table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
+        self.table.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
+        self.table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setMinimumHeight(110)
+        lay.addWidget(self.table)
+        row = QtWidgets.QHBoxLayout()
+        self.buttons = {}
+        group = QtWidgets.QButtonGroup(self)
+        for label, action in buttons:
+            button = QtWidgets.QPushButton(label)
+            if action != "delete":
+                button.setCheckable(True)
+                group.addButton(button)
+                if action == "after":
+                    button.setChecked(True)
+            button.clicked.connect(lambda _c=False, a=action: self._on_button(a))
+            self.buttons[action] = button
+            row.addWidget(button)
+        lay.addLayout(row)
+
+    def set_active(self, active):
+        self.table.setStyleSheet("QTableWidget {border:1px solid #2f6fd0; background:#cfe5ff;}" if active else "")
+
+    def _on_button(self, action):
+        if action == "delete":
+            row = self.table.currentRow()
+            if row < 0 and self.items:
+                row = len(self.items) - 1
+            if 0 <= row < len(self.items):
+                self.items.pop(row)
+                self._refresh()
+                self.changed.emit()
+            return
+        self.mode = action
+        self.arm.emit()
+
+    def _refresh(self, select=None):
+        self.table.setRowCount(len(self.items))
+        for i, o in enumerate(self.items):
+            self.table.setItem(i, 0, QtWidgets.QTableWidgetItem(str(i + 1)))
+            self.table.setItem(i, 1, QtWidgets.QTableWidgetItem(getattr(o, "Label", str(o))))
+        if select is not None and 0 <= select < len(self.items):
+            self.table.selectRow(select)
+
+    def pick(self, target):
+        """Clic dans la vue sur ``target`` : ajouté, inséré ou remplaçant la ligne choisie selon le mode."""
+        row = self.table.currentRow()
+        if self.mode == "replace" and 0 <= row < len(self.items):
+            self.items[row] = target
+            at = row
+        elif self.mode == "before" and 0 <= row < len(self.items):
+            self.items.insert(row, target)
+            at = row
+        elif 0 <= row < len(self.items):
+            self.items.insert(row + 1, target)
+            at = row + 1
+        else:
+            self.items.append(target)
+            at = len(self.items) - 1
+        self._refresh(select=at)
+
+    def read(self):
+        return list(self.items)
+
+    def write(self, value):
+        self.items = [o if not isinstance(o, tuple) else o[0] for o in (value or [])]
+        self._refresh()
+
+
+class _SplineTableEditor(_Editor):
+    """Tableau de points d'une spline : le point, sa direction de tangente, sa tension, sa direction et son rayon de courbure."""
+
+    arms = True
+    COLUMNS = ["Points", "Dir. Tangentes", "Tensions", "Dir. courbure", "Rayon courbure"]
+
+    def __init__(self):
+        super().__init__()
+        self.rows = []
+        self._loading = False
+        lay = QtWidgets.QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        self.table = QtWidgets.QTableWidget(0, len(self.COLUMNS))
+        self.table.setHorizontalHeaderLabels(self.COLUMNS)
+        self.table.verticalHeader().setVisible(False)
+        self.table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
+        self.table.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setMinimumHeight(130)
+        lay.addWidget(self.table)
+        modes = QtWidgets.QHBoxLayout()
+        self.radios = {}
+        for key, label in (("after", "Ajouter après"), ("before", "Ajouter avant"), ("replace", "Remplacer")):
+            radio = QtWidgets.QRadioButton(label)
+            radio.setChecked(key == "after")
+            radio.toggled.connect(lambda checked: self.arm.emit() if checked else None)
+            self.radios[key] = radio
+            modes.addWidget(radio)
+        lay.addLayout(modes)
+        buttons = QtWidgets.QHBoxLayout()
+        self.buttons = {}
+        for key, label in (("delete_point", "Supprimer Point"), ("delete_tangent", "Supprimer Tgt"),
+                           ("reverse_tangent", "Inverser Tgt"), ("delete_curvature", "Supprimer Courb.")):
+            button = QtWidgets.QPushButton(label)
+            button.clicked.connect(lambda _c=False, k=key: self._on_button(k))
+            self.buttons[key] = button
+            buttons.addWidget(button)
+        lay.addLayout(buttons)
+        self.table.itemChanged.connect(lambda _item: None if self._loading else self.changed.emit())
+
+    def set_active(self, active):
+        self.table.setStyleSheet("QTableWidget {border:1px solid #2f6fd0; background:#cfe5ff;}" if active else "")
+
+    # -- données -----------------------------------------------------------------------------------------------
+    @staticmethod
+    def _vec_text(v):
+        return "" if v is None else "%.6g %.6g %.6g" % tuple(v)
+
+    @staticmethod
+    def _parse_vec(text):
+        text = text.strip().replace(";", " ").replace(",", " ")
+        if not text:
+            return None
+        parts = text.split()
+        if len(parts) != 3:
+            raise ValueError("trois nombres attendus (x y z)")
+        return tuple(float(p) for p in parts)
+
+    def _refresh(self, select=None):
+        self._loading = True
+        self.table.setRowCount(len(self.rows))
+        for i, r in enumerate(self.rows):
+            obj, sub = r["point"]
+            first = QtWidgets.QTableWidgetItem("%s%s" % (getattr(obj, "Label", obj), "›" + sub if sub else ""))
+            first.setFlags(first.flags() & ~QtCore.Qt.ItemIsEditable)
+            self.table.setItem(i, 0, first)
+            self.table.setItem(i, 1, QtWidgets.QTableWidgetItem(self._vec_text(r["tangent"])))
+            self.table.setItem(i, 2, QtWidgets.QTableWidgetItem("%.6g" % r["tension"]))
+            self.table.setItem(i, 3, QtWidgets.QTableWidgetItem(self._vec_text(r["cdir"])))
+            self.table.setItem(i, 4, QtWidgets.QTableWidgetItem("%.6g" % r["radius"] if r["radius"] else ""))
+        self._loading = False
+        if select is not None and 0 <= select < len(self.rows):
+            self.table.selectRow(select)
+
+    def read(self):
+        out = []
+        for i, r in enumerate(self.rows):
+            cell = lambda c: (self.table.item(i, c).text() if self.table.item(i, c) else "")        # noqa: E731
+            try:
+                tension = float(cell(2).replace(",", ".")) if cell(2).strip() else 1.0
+                radius = float(cell(4).replace(",", ".")) if cell(4).strip() else 0.0
+                out.append({"point": r["point"], "tangent": self._parse_vec(cell(1)), "tension": tension,
+                            "cdir": self._parse_vec(cell(3)), "radius": radius})
+            except ValueError as exc:
+                raise ValueError("point %d : %s" % (i + 1, exc)) from None
+        return out
+
+    def write(self, value):
+        self.rows = [dict(r) for r in (value or [])]
+        self._refresh()
+
+    # -- actions -----------------------------------------------------------------------------------------------
+    def _mode(self):
+        return next(k for k, radio in self.radios.items() if radio.isChecked())
+
+    def pick(self, target, sub=""):
+        """Clic dans la vue sur un point : ajouté après / avant la ligne choisie, ou la remplaçant."""
+        try:
+            self.rows = self.read()
+        except ValueError:
+            pass
+        new = PS.new_spline_row((target, sub))
+        row, mode = self.table.currentRow(), self._mode()
+        if mode == "replace" and 0 <= row < len(self.rows):
+            self.rows[row]["point"] = new["point"]
+            at = row
+        elif mode == "before" and 0 <= row < len(self.rows):
+            self.rows.insert(row, new)
+            at = row
+        elif 0 <= row < len(self.rows):
+            self.rows.insert(row + 1, new)
+            at = row + 1
+        else:
+            self.rows.append(new)
+            at = len(self.rows) - 1
+        self._refresh(select=at)
+
+    def _on_button(self, key):
+        try:
+            self.rows = self.read()
+        except ValueError:
+            return
+        row = self.table.currentRow()
+        if not 0 <= row < len(self.rows):
+            row = len(self.rows) - 1
+        if row < 0:
+            return
+        r = self.rows[row]
+        if key == "delete_point":
+            self.rows.pop(row)
+        elif key == "delete_tangent":
+            r["tangent"], r["tension"] = None, 1.0
+        elif key == "reverse_tangent" and r["tangent"] is not None:
+            r["tangent"] = tuple(-c for c in r["tangent"])
+        elif key == "delete_curvature":
+            r["cdir"], r["radius"] = None, 0.0
+        self._refresh(select=min(row, len(self.rows) - 1))
+        self.changed.emit()
+
+
 class _VectorEditor(_Editor):
     def __init__(self):
         super().__init__()
@@ -297,9 +523,13 @@ class _LinkEditor(_Editor):
             "%s%s" % (o.Label, "›" + s if s else "") for o, s in self.items))
 
 
-def make_editor(spec, radio_columns=0):
-    """Éditeur adapté au type du champ (``radio_columns`` > 0 : choix en boutons radio)."""
+def make_editor(spec, radio_columns=0, table=None):
+    """Éditeur adapté au type du champ (``radio_columns`` > 0 : choix en boutons radio ; ``table`` : liste d'objets en tableau)."""
     kind = spec.kind
+    if kind == "splinetable":
+        return _SplineTableEditor()
+    if kind == "objlist" and table:
+        return _ListTableEditor(*table)
     if kind == "enum" and radio_columns:
         return _RadioEnumEditor(spec.choices, radio_columns)
     if kind == "float":
@@ -377,7 +607,8 @@ class FeaturePanel:
 
     def __init__(self, obj, entry, transaction=None, selection=None):
         self.obj, self.entry, self._transaction = obj, entry, transaction
-        self.fields = PS.row_order(entry.kind, PS.describe(obj))
+        self.fields = PS.prepare_fields(entry.kind, PS.row_order(entry.kind, PS.describe(obj)))
+        self._show_advanced = False              # « Voir les paramètres >> »
         self.editors = {}
         self._rows = {}
         self._active = None                      # champ en attente d'un clic dans la vue 3D
@@ -400,7 +631,7 @@ class FeaturePanel:
                     self._headers[title] = QtWidgets.QLabel("<b>%s</b>" % title)
                     self._grid.addRow(self._headers[title])             # intitulé de section, comme CATIA
             self._ref_header = self._headers.get("Référence")
-            editor = make_editor(spec, PS.radio_columns(entry.kind, spec.name))
+            editor = make_editor(spec, PS.radio_columns(entry.kind, spec.name), PS.table_config(entry.kind, spec.name))
             editor.setToolTip(spec.tooltip)
             label = QtWidgets.QLabel(PS.subtype_label(entry.kind, spec.label) if spec.name == "SubType" else spec.label)
             label.setWordWrap(True)
@@ -431,8 +662,9 @@ class FeaturePanel:
         self._refresh_visibility()
         for name, editor in self.editors.items():
             editor.changed.connect(self._on_changed)
-            if hasattr(editor, "pick_btn"):
+            if hasattr(editor, "pick_btn") or getattr(editor, "arms", False):
                 editor.activated.connect(lambda n=name: self.activate(n))
+                editor.arm.connect(lambda n=name: self._arm(n))
         self._last_sub = str(getattr(obj, "SubType", ""))
         self.activate_first_empty()               # comme CATIA : le premier champ à renseigner attend déjà un clic dans la vue
 
@@ -467,6 +699,11 @@ class FeaturePanel:
         self.editors[name].set_active(True)
         self._register_observer()
         self.show_status()
+
+    def _arm(self, name):
+        """Arme le champ sans jamais le désarmer (un bouton de mode ne doit pas annuler l'attente d'un clic)."""
+        if self._active != name:
+            self.activate(name)
 
     def deactivate(self):
         if self._active is not None and self._active in self.editors:
@@ -524,6 +761,10 @@ class FeaturePanel:
         spec = next(f for f in self.fields if f.name == name)
         editor = self.editors[name]
         sub = (sub or "").split(".")[-1] if sub else ""
+        if spec.kind == "splinetable":
+            editor.pick(target, sub)
+            self._after_pick(name, advance=False)
+            return
         if spec.kind == "vector":
             point = None
             try:
@@ -549,6 +790,8 @@ class FeaturePanel:
             else:
                 items.append((target, sub))
             editor.write(items)
+        elif hasattr(editor, "pick"):              # objlist en tableau : mode ajouter / insérer / remplacer
+            editor.pick(target)
         else:                                      # objlist
             objs = list(editor.read())
             if any(o is target for o in objs):
@@ -574,7 +817,8 @@ class FeaturePanel:
         for action, button in self._anchored.items():
             button.setVisible(any(name == action for name, _label in all_actions))
         wanted = [(n, t) for n, t in all_actions if n not in self._anchored]
-        if [name for name, _label in wanted] == [b.property("action") for b in self._action_buttons]:
+        wanted = [(n, ("<< Masquer les paramètres" if n == "toggle_params" and self._show_advanced else t)) for n, t in wanted]
+        if [(n, t) for n, t in wanted] == [(b.property("action"), b.text()) for b in self._action_buttons]:
             return
         for b in self._action_buttons:
             self._action_lay.removeWidget(b)
@@ -590,6 +834,10 @@ class FeaturePanel:
 
     def run_action(self, name):
         """Bouton d'action : modifie l'objet, relit les éditeurs puis recalcule."""
+        if name == "toggle_params":                 # affiche / replie les paramètres avancés (aucun changement de l'objet)
+            self._show_advanced = not self._show_advanced
+            self._refresh_visibility()
+            return
         message = self._write_all()
         if message:
             self.show_status(message)
@@ -607,6 +855,8 @@ class FeaturePanel:
 
     def _refresh_visibility(self):
         visible = {f.name for f in PS.visible_fields(self.entry.kind, self.obj, self.fields)}
+        if not self._show_advanced:
+            visible -= set(PS.advanced_fields(self.entry.kind))
         for name, (label, editor) in self._rows.items():
             label.setVisible(name in visible)
             editor.setVisible(name in visible)
