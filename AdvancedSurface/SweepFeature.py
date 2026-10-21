@@ -1058,7 +1058,25 @@ CATIA_SUBTYPES = {
         "Avec deux courbes guides": "Explicite — Deux courbes guides",
         "Avec direction d'extraction": "Explicite — Direction d'extraction",
     },
+    "Ligne": {
+        "Deux limites": "Réglé — Deux limites",
+        "Limite et médiane": "Réglé — Limite et médiane",
+        "Avec surface de référence": "Réglé — Surface de référence",
+        "Avec courbe de référence": "Réglé — Courbe de référence",
+        "Avec surface de tangence": "Réglé — Surface de tangence",
+        "Avec direction de dépouille": "Réglé — Direction de dépouille",
+        "Avec deux surfaces de tangence": "Réglé — Deux surfaces de tangence",
+    },
 }
+#: sous-types de la boîte CATIA dont le calcul n'existe pas encore (l'interface est là, le calcul refuse avec un message)
+NOT_COMPUTED = ("Réglé — Limite et médiane", "Réglé — Courbe de référence", "Réglé — Deux surfaces de tangence")
+
+
+def set_profile_type(obj, profile_type):
+    """Change le type de profil et la liste des sous-types qui en dépend ; le premier sous-type devient le courant."""
+    subs = list(CATIA_SUBTYPES[profile_type])
+    obj.SubType = subs
+    obj.SubType = subs[0] if profile_type == "Ligne" else subs[1]
 PROFILE_TYPES = list(CATIA_SUBTYPES)
 
 
@@ -1076,6 +1094,9 @@ def _read_sweep_inputs(obj):
     """Valide mode et entrées (AsInputError) avant de lancer le calcul."""
     tol = default_tolerance()
     mode = resolve_mode(obj)
+    if mode in NOT_COMPUTED:
+        raise AsInputError("AS_INPUT_INVALID", "Balayage « %s » : ce sous-type n'est pas encore calculé." % mode,
+                           location="Sweep", data={"field": "SubType", "mode": mode})
     fn = _mode_functions(obj).get(mode)
     if fn is None:
         raise AsInputError("AS_INPUT_INVALID", "Mode de sweep inconnu : '%s'." % mode,
@@ -1237,6 +1258,7 @@ def make_catia_sweep_object(doc, name="AdvancedSweepSurface"):
     obj.addProperty("App::PropertyEnumeration", "SubType", "AdvancedSurface", "Sous-type")
     obj.SubType = subs
     obj.SubType = subs[1]                                    # CATIA : « Avec deux courbes guides » est le défaut
+    obj.addProperty("App::PropertyLinkSub", "RefSurface2", "AdvancedSurface", "Seconde surface de tangence")
     obj.DraftAngle = 0.0
     doc.recompute()
     return obj

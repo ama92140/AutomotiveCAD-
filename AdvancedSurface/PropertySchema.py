@@ -124,6 +124,13 @@ SUBTYPE_FIELDS = {
         "Avec surface de référence": ("Profile", "Guide1", "RefSurface", "DraftAngle"),
         "Avec deux courbes guides": ("Profile", "Guide1", "Guide2"),
         "Avec direction d'extraction": ("Profile", "Guide1", "DraftDirection", "DraftAngle"),
+        "Ligne/Deux limites": ("Guide1", "Guide2", "Length1", "Length2"),
+        "Ligne/Limite et médiane": ("Guide1", "Guide2"),
+        "Ligne/Avec surface de référence": ("Guide1", "RefSurface", "DraftAngle", "Length1", "Length2"),
+        "Ligne/Avec courbe de référence": ("Guide1", "Guide2", "DraftAngle", "Length1", "Length2"),
+        "Ligne/Avec surface de tangence": ("Guide1", "RefSurface", "Length1"),
+        "Ligne/Avec direction de dépouille": ("Guide1", "DraftDirection", "DraftAngle", "Length1", "Length2"),
+        "Ligne/Avec deux surfaces de tangence": ("Guide1", "RefSurface", "RefSurface2"),
     },
     "Projection": {
         "Normale": ("Line1", "Line2", "NearestSolution", "Smoothing"),
@@ -161,7 +168,7 @@ SUBTYPE_FIELDS = {
 #: ordre des lignes du panneau quand il diffère de l'ordre de première apparition dans ``SUBTYPE_FIELDS`` (le type d'abord ;
 #: les sections « Référence » et « Projection » en dernier, comme dans la boîte de CATIA)
 FIELD_ORDER = {
-    "Sweep": ("Profile", "Guide1", "Guide2", "RefSurface", "DraftDirection", "DraftAngle"),
+    "Sweep": ("Profile", "Guide1", "Guide2", "RefSurface", "RefSurface2", "DraftDirection", "DraftAngle", "Length1", "Length2"),
     "Helix": ("Point1", "AxisRef", "HelixType", "Pitch", "Revolutions", "Height", "Orientation", "StartAngle", "VariationMode",
               "Taper", "TaperSense", "ProfileRef"),
     "Spiral": ("Support", "Point1", "RefDirection", "Radius", "Orientation", "SpiralType", "EndAngle", "Turns", "EndRadius",
@@ -255,6 +262,8 @@ LABELS = {
     ("Spiral", "Pitch"): {"*": "Pas :"},
     ("Sweep", "Profile"): {"*": "Profil :"},
     ("Sweep", "Guide1"): {"Avec deux courbes guides": "Courbe guide 1 :", "*": "Courbe guide :"},
+    ("Sweep", "Length1"): {"*": "Longueur 1 :"}, ("Sweep", "Length2"): {"*": "Longueur 2 :"},
+    ("Sweep", "RefSurface2"): {"*": "Seconde surface de tangence :"},
     ("Sweep", "Guide2"): {"*": "Courbe guide 2 :"},
     ("Sweep", "RefSurface"): {"*": "Surface :"},
     ("Sweep", "DraftDirection"): {"*": "Direction :"},
@@ -467,8 +476,8 @@ HIDDEN = {
     "Spine": ("Reverse",),
     "Helix": ("Direction", "Point2", "Radius", "Reverse"),
     "Spiral": ("Direction", "Point2"),
-    "Sweep": ("SweepMode", "Length1", "Length2", "Guide3", "Radius", "NSamples", "TwistAngle", "Frenet", "Solid",
-              "ScaleProfile", "Transition", "ProfileType"),
+    "Sweep": ("SweepMode", "Guide3", "Radius", "NSamples", "TwistAngle", "Frenet", "Solid",
+              "ScaleProfile", "Transition"),
     "Isoparametric": ("IsoDirection", "SwapUV", "UseParameters", "U", "V"),
     "Parallel": ("OffsetMode", "Reverse"),
     "Offset3D": ("Pull",),
@@ -527,7 +536,7 @@ SUBTYPE_LABEL = {"Sweep": "Sous-type :", "Corner": "Type de coin :", "Connect": 
                  "Projection": "Type de projection :", "Combine": "Type de combinaison :", "ReflectLine": "TYPE :"}
 
 #: listes de choix affichées en boutons radio (comme CATIA) : (feature, champ) -> nombre de colonnes
-RADIO = {("Helix", "VariationMode"): 2, ("Circle", "LimitMode"): 2, ("Intersection", "CurveResult"): 2, ("Intersection", "SolidResult"): 2, ("Parallel", "Smoothing"): 3,
+RADIO = {("Sweep", "ProfileType"): 4, ("Helix", "VariationMode"): 2, ("Circle", "LimitMode"): 2, ("Intersection", "CurveResult"): 2, ("Intersection", "SolidResult"): 2, ("Parallel", "Smoothing"): 3,
          ("ReflectLine", "SubType"): 2, ("ReflectLine", "AngleReference"): 2, ("Projection", "Smoothing"): 3,
          ("Line", "LengthType"): 2, ("Point", "CurveMode"): 1}
 
@@ -621,6 +630,18 @@ def action_label(entry_kind, action):
 
 def actions_for(entry_kind, obj):
     return ACTIONS.get((entry_kind, str(getattr(obj, "SubType", ""))), ())
+
+
+def after_profile_change(entry_kind, obj):
+    """Nouveau type de profil du balayage : la liste des sous-types change ; True si l'objet a changé."""
+    if entry_kind != "Sweep":
+        return False
+    from SweepFeature import CATIA_SUBTYPES, set_profile_type
+    ptype = str(obj.ProfileType)
+    if str(obj.SubType) in CATIA_SUBTYPES.get(ptype, {}):
+        return False
+    set_profile_type(obj, ptype)
+    return True
 
 
 def advanced_fields(entry_kind):
@@ -744,7 +765,7 @@ def row_order(entry_kind, fields):
         by_name = {f.name: f for f in fields}
         head = [by_name[n] for n in explicit if n in by_name]
         return head + [f for f in fields if f.name not in explicit]
-    order = ["SubType"]
+    order = ["ProfileType", "SubType"] if entry_kind == "Sweep" else ["SubType"]
     order.extend(FIELD_ORDER.get(entry_kind, ()))
     for names in table.values():
         order.extend(n for n in names if n not in order)
@@ -768,6 +789,14 @@ def required_links(entry_kind, obj):
     return None
 
 
+def sub_key(entry_kind, obj):
+    """Clé du sous-type dans les tables : « Ligne/… » pour le type de profil Ligne du balayage."""
+    sub = str(getattr(obj, "SubType", ""))
+    if entry_kind == "Sweep" and str(getattr(obj, "ProfileType", "")) == "Ligne":
+        return "Ligne/" + sub
+    return sub
+
+
 def _condition_met(entry_kind, obj, name):
     cond = CONDITIONAL.get((entry_kind, name))
     if cond is None:
@@ -783,9 +812,9 @@ def visible_fields(entry_kind, obj, fields):
     sinon les liens non nécessaires au sous-type sont masqués."""
     table = SUBTYPE_FIELDS.get(entry_kind)
     if table is not None:
-        names = table.get(str(getattr(obj, "SubType", "")))
+        names = table.get(sub_key(entry_kind, obj))
         if names is not None:
-            order = ["SubType"] + list(names) + list(COMMON.get(entry_kind, ()))          # ordre de la table
+            order = (["ProfileType"] if entry_kind == "Sweep" else []) + ["SubType"] + list(names) + list(COMMON.get(entry_kind, ()))
             order = [n for n in order if _condition_met(entry_kind, obj, n)]
             by_name = {f.name: f for f in fields}
             return [by_name[n] for n in order if n in by_name]

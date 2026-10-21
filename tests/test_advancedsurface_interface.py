@@ -436,7 +436,9 @@ def test_every_subtype_has_a_field_list_made_of_real_properties(doc, kind):
     fields = PS.describe(obj)
     names = {f.name for f in fields}
     choices = next(f.choices for f in fields if f.name == "SubType")
-    assert set(PS.SUBTYPE_FIELDS[kind]) == set(choices)                  # every mode is described, none invented
+    keys = {k[len("Ligne/"):] if k.startswith("Ligne/") else k for k in PS.SUBTYPE_FIELDS[kind]}
+    all_choices = set(choices) | ({n for sub in __import__("SweepFeature").CATIA_SUBTYPES.values() for n in sub} if kind == "Sweep" else set())
+    assert keys == all_choices                                           # every mode is described, none invented
     for sub, listed in PS.SUBTYPE_FIELDS[kind].items():
         assert set(listed) <= names, (kind, sub, set(listed) - names)
     assert set(PS.COMMON.get(kind, ())) <= names
@@ -947,14 +949,14 @@ def test_sweep_panel_follows_the_catia_explicit_subtypes(doc, gui):
     assert panel.form.windowTitle() == "Définition de la surface de balayage"
     assert list(obj.getEnumerationsOfProperty("SubType")) == ["Avec surface de référence", "Avec deux courbes guides",
                                                               "Avec direction d'extraction"]
-    assert obj.SubType == "Avec deux courbes guides" and shown(panel) == {"SubType", "Profile", "Guide1", "Guide2"}
+    assert obj.SubType == "Avec deux courbes guides" and shown(panel) == {"ProfileType", "SubType", "Profile", "Guide1", "Guide2"}
     assert panel._rows["Guide1"][0].text() == "Courbe guide 1 :"
     panel.editors["SubType"].write("Avec surface de référence")
     panel.editors["SubType"].changed.emit()
-    assert shown(panel) == {"SubType", "Profile", "Guide1", "RefSurface", "DraftAngle"}
+    assert shown(panel) == {"ProfileType", "SubType", "Profile", "Guide1", "RefSurface", "DraftAngle"}
     panel.editors["SubType"].write("Avec direction d'extraction")
     panel.editors["SubType"].changed.emit()
-    assert shown(panel) == {"SubType", "Profile", "Guide1", "DraftDirection", "DraftAngle"}
+    assert shown(panel) == {"ProfileType", "SubType", "Profile", "Guide1", "DraftDirection", "DraftAngle"}
     assert not obj.OperationSuccess                                                            # no profile or guide yet
 
 
@@ -968,6 +970,44 @@ def test_catia_sweep_computes_through_its_subtype(doc):
     assert resolve_mode(sw) == "Explicite — Direction d'extraction"
     assert sw.OperationSuccess, [d.message_fr for d in load_diagnostics(sw).items]
     assert abs(sw.Shape.Area - 50.0) < 1e-6
+
+
+def test_sweep_line_profile_type_lists_its_own_subtypes(doc, gui):
+    shown = lambda panel: {n for n, (_l, ed) in panel._rows.items() if not ed.isHidden()}       # noqa: E731
+    obj, panel = _panel(doc, "AdvancedSurface_SweepSurface")
+    assert sorted(panel.editors["ProfileType"].buttons) == ["Explicite", "Ligne"] and "ProfileType" in shown(panel)
+    panel.editors["ProfileType"].write("Ligne")
+    panel.editors["ProfileType"].changed.emit()
+    expected = ["Deux limites", "Limite et médiane", "Avec surface de référence", "Avec courbe de référence",
+                "Avec surface de tangence", "Avec direction de dépouille", "Avec deux surfaces de tangence"]
+    assert list(obj.getEnumerationsOfProperty("SubType")) == expected and obj.SubType == "Deux limites"
+    box = panel.editors["SubType"].box
+    assert [box.itemText(i) for i in range(box.count())] == expected
+    assert shown(panel) == {"ProfileType", "SubType", "Guide1", "Guide2", "Length1", "Length2"}
+    panel.editors["SubType"].write("Avec direction de dépouille")
+    panel.editors["SubType"].changed.emit()
+    assert shown(panel) == {"ProfileType", "SubType", "Guide1", "DraftDirection", "DraftAngle", "Length1", "Length2"}
+    panel.editors["ProfileType"].write("Explicite")
+    panel.editors["ProfileType"].changed.emit()
+    assert obj.SubType == "Avec deux courbes guides" and "Profile" in shown(panel)
+
+
+def test_sweep_line_computes_and_refuses_uncomputed_subtypes(doc):
+    from SweepFeature import make_catia_sweep_object, set_profile_type
+    from advanced_surface_core.persist import load_diagnostics
+    guide = _feat(doc, "G", Part.makeLine(V(0, 0, 0), V(10, 0, 0)))
+    sw = make_catia_sweep_object(doc)
+    set_profile_type(sw, "Ligne")
+    sw.ProfileType = "Ligne"
+    sw.Guide1, sw.Length1, sw.Length2 = (guide, ["Edge1"]), 5.0, 0.0
+    sw.SubType = "Avec direction de dépouille"
+    sw.DraftDirection = V(0, 1, 0)
+    doc.recompute()
+    assert sw.OperationSuccess, [d.message_fr for d in load_diagnostics(sw).items]
+    assert abs(sw.Shape.Area - 50.0) < 1e-6
+    sw.SubType = "Limite et médiane"
+    doc.recompute()
+    assert not sw.OperationSuccess and "AS_INPUT_INVALID" in [d.code for d in load_diagnostics(sw).items]
 
 
 def test_features_without_modes_still_show_everything(doc, gui):

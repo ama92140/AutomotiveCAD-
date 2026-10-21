@@ -140,6 +140,12 @@ class _EnumEditor(_Editor):
     def read(self):
         return str(self.box.currentText())
 
+    def set_choices(self, choices):
+        self.box.blockSignals(True)
+        self.box.clear()
+        self.box.addItems([str(c) for c in choices])
+        self.box.blockSignals(False)
+
     def write(self, value):
         self.box.blockSignals(True)
         index = self.box.findText(str(value))
@@ -881,6 +887,12 @@ class FeaturePanel:
     def _on_changed(self):
         self._write_all()
         sub = str(getattr(self.obj, "SubType", ""))
+        if PS.after_profile_change(self.entry.kind, self.obj):     # the sub-type list depends on the profile type
+            ed = self.editors.get("SubType")
+            if ed is not None and hasattr(ed, "set_choices"):
+                ed.set_choices(list(self.obj.getEnumerationsOfProperty("SubType")))
+            self._sync_editors()
+            sub = str(getattr(self.obj, "SubType", ""))
         if sub != self._last_sub:                                  # new type : its own default values
             self._last_sub = sub
             if PS.after_subtype_change(self.entry.kind, self.obj):
