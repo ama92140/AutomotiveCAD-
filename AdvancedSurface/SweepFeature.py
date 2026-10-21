@@ -1067,16 +1067,27 @@ CATIA_SUBTYPES = {
         "Avec direction de dépouille": "Réglé — Direction de dépouille",
         "Avec deux surfaces de tangence": "Réglé — Deux surfaces de tangence",
     },
+    "Cercle": {
+        "Trois guides": "Circulaire — Trois courbes guides",
+        "Deux guides et rayon": "Circulaire — Deux courbes guides",
+        "Centre et deux angles": "Circulaire — Centre et deux angles",
+        "Centre et rayon": "Circulaire — Rayon",
+        "Deux guides et surface de tangence": "Circulaire — Deux guides et surface de tangence",
+        "Une guide et surface de tangence": "Circulaire — Une guide et surface de tangence",
+        "Courbe limite et surface de tangence": "Circulaire — Courbe limite et surface de tangence",
+    },
 }
 #: sous-types de la boîte CATIA dont le calcul n'existe pas encore (l'interface est là, le calcul refuse avec un message)
-NOT_COMPUTED = ("Réglé — Limite et médiane", "Réglé — Courbe de référence", "Réglé — Deux surfaces de tangence")
+NOT_COMPUTED = ("Réglé — Limite et médiane", "Réglé — Courbe de référence", "Réglé — Deux surfaces de tangence",
+                "Circulaire — Centre et deux angles", "Circulaire — Deux guides et surface de tangence",
+                "Circulaire — Une guide et surface de tangence", "Circulaire — Courbe limite et surface de tangence")
 
 
 def set_profile_type(obj, profile_type):
     """Change le type de profil et la liste des sous-types qui en dépend ; le premier sous-type devient le courant."""
     subs = list(CATIA_SUBTYPES[profile_type])
     obj.SubType = subs
-    obj.SubType = subs[0] if profile_type == "Ligne" else subs[1]
+    obj.SubType = subs[1] if profile_type == "Explicite" else subs[0]
 PROFILE_TYPES = list(CATIA_SUBTYPES)
 
 
@@ -1259,6 +1270,8 @@ def make_catia_sweep_object(doc, name="AdvancedSweepSurface"):
     obj.SubType = subs
     obj.SubType = subs[1]                                    # CATIA : « Avec deux courbes guides » est le défaut
     obj.addProperty("App::PropertyLinkSub", "RefSurface2", "AdvancedSurface", "Seconde surface de tangence")
+    obj.addProperty("App::PropertyFloat", "Angle2", "AdvancedSurface", "Angle 2 (degrés)")
+    obj.Angle2 = 45.0
     obj.DraftAngle = 0.0
     doc.recompute()
     return obj

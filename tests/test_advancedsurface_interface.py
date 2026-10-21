@@ -436,7 +436,7 @@ def test_every_subtype_has_a_field_list_made_of_real_properties(doc, kind):
     fields = PS.describe(obj)
     names = {f.name for f in fields}
     choices = next(f.choices for f in fields if f.name == "SubType")
-    keys = {k[len("Ligne/"):] if k.startswith("Ligne/") else k for k in PS.SUBTYPE_FIELDS[kind]}
+    keys = {k.split("/", 1)[1] if k.split("/", 1)[0] in ("Ligne", "Cercle") else k for k in PS.SUBTYPE_FIELDS[kind]}
     all_choices = set(choices) | ({n for sub in __import__("SweepFeature").CATIA_SUBTYPES.values() for n in sub} if kind == "Sweep" else set())
     assert keys == all_choices                                           # every mode is described, none invented
     for sub, listed in PS.SUBTYPE_FIELDS[kind].items():
@@ -975,7 +975,7 @@ def test_catia_sweep_computes_through_its_subtype(doc):
 def test_sweep_line_profile_type_lists_its_own_subtypes(doc, gui):
     shown = lambda panel: {n for n, (_l, ed) in panel._rows.items() if not ed.isHidden()}       # noqa: E731
     obj, panel = _panel(doc, "AdvancedSurface_SweepSurface")
-    assert sorted(panel.editors["ProfileType"].buttons) == ["Explicite", "Ligne"] and "ProfileType" in shown(panel)
+    assert sorted(panel.editors["ProfileType"].buttons) == ["Cercle", "Explicite", "Ligne"] and "ProfileType" in shown(panel)
     panel.editors["ProfileType"].write("Ligne")
     panel.editors["ProfileType"].changed.emit()
     expected = ["Deux limites", "Limite et médiane", "Avec surface de référence", "Avec courbe de référence",
@@ -1008,6 +1008,25 @@ def test_sweep_line_computes_and_refuses_uncomputed_subtypes(doc):
     sw.SubType = "Limite et médiane"
     doc.recompute()
     assert not sw.OperationSuccess and "AS_INPUT_INVALID" in [d.code for d in load_diagnostics(sw).items]
+
+
+def test_sweep_circle_profile_type(doc, gui):
+    from advanced_surface_core.persist import load_diagnostics
+    shown = lambda panel: {n for n, (_l, ed) in panel._rows.items() if not ed.isHidden()}       # noqa: E731
+    obj, panel = _panel(doc, "AdvancedSurface_SweepSurface")
+    panel.editors["ProfileType"].write("Cercle")
+    panel.editors["ProfileType"].changed.emit()
+    assert list(obj.getEnumerationsOfProperty("SubType")) == [
+        "Trois guides", "Deux guides et rayon", "Centre et deux angles", "Centre et rayon", "Deux guides et surface de tangence",
+        "Une guide et surface de tangence", "Courbe limite et surface de tangence"]
+    assert shown(panel) == {"ProfileType", "SubType", "Guide1", "Guide2", "Guide3"}
+    panel.editors["SubType"].write("Deux guides et rayon")
+    panel.editors["SubType"].changed.emit()
+    assert shown(panel) == {"ProfileType", "SubType", "Guide1", "Guide2", "Radius"}
+    panel.editors["SubType"].write("Courbe limite et surface de tangence")
+    panel.editors["SubType"].changed.emit()
+    assert shown(panel) == {"ProfileType", "SubType", "Guide1", "RefSurface", "Radius", "DraftAngle", "Angle2"}
+    assert not obj.OperationSuccess and "AS_INPUT_INVALID" in [d.code for d in load_diagnostics(obj).items]
 
 
 def test_features_without_modes_still_show_everything(doc, gui):

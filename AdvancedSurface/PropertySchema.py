@@ -131,6 +131,13 @@ SUBTYPE_FIELDS = {
         "Ligne/Avec surface de tangence": ("Guide1", "RefSurface", "Length1"),
         "Ligne/Avec direction de dépouille": ("Guide1", "DraftDirection", "DraftAngle", "Length1", "Length2"),
         "Ligne/Avec deux surfaces de tangence": ("Guide1", "RefSurface", "RefSurface2"),
+        "Cercle/Trois guides": ("Guide1", "Guide2", "Guide3"),
+        "Cercle/Deux guides et rayon": ("Guide1", "Guide2", "Radius"),
+        "Cercle/Centre et deux angles": ("Guide1", "Guide2", "DraftAngle", "Angle2"),
+        "Cercle/Centre et rayon": ("Guide1", "Radius"),
+        "Cercle/Deux guides et surface de tangence": ("Guide1", "RefSurface", "Guide2"),
+        "Cercle/Une guide et surface de tangence": ("Guide1", "RefSurface", "Radius"),
+        "Cercle/Courbe limite et surface de tangence": ("Guide1", "RefSurface", "Radius", "DraftAngle", "Angle2"),
     },
     "Projection": {
         "Normale": ("Line1", "Line2", "NearestSolution", "Smoothing"),
@@ -168,7 +175,8 @@ SUBTYPE_FIELDS = {
 #: ordre des lignes du panneau quand il diffère de l'ordre de première apparition dans ``SUBTYPE_FIELDS`` (le type d'abord ;
 #: les sections « Référence » et « Projection » en dernier, comme dans la boîte de CATIA)
 FIELD_ORDER = {
-    "Sweep": ("Profile", "Guide1", "Guide2", "RefSurface", "RefSurface2", "DraftDirection", "DraftAngle", "Length1", "Length2"),
+    "Sweep": ("Profile", "Guide1", "Guide2", "Guide3", "RefSurface", "RefSurface2", "DraftDirection", "Radius", "DraftAngle", "Angle2",
+              "Length1", "Length2"),
     "Helix": ("Point1", "AxisRef", "HelixType", "Pitch", "Revolutions", "Height", "Orientation", "StartAngle", "VariationMode",
               "Taper", "TaperSense", "ProfileRef"),
     "Spiral": ("Support", "Point1", "RefDirection", "Radius", "Orientation", "SpiralType", "EndAngle", "Turns", "EndRadius",
@@ -263,6 +271,7 @@ LABELS = {
     ("Sweep", "Profile"): {"*": "Profil :"},
     ("Sweep", "Guide1"): {"Avec deux courbes guides": "Courbe guide 1 :", "*": "Courbe guide :"},
     ("Sweep", "Length1"): {"*": "Longueur 1 :"}, ("Sweep", "Length2"): {"*": "Longueur 2 :"},
+    ("Sweep", "Radius"): {"*": "Rayon :"}, ("Sweep", "Angle2"): {"*": "Angle 2 :"},
     ("Sweep", "RefSurface2"): {"*": "Seconde surface de tangence :"},
     ("Sweep", "Guide2"): {"*": "Courbe guide 2 :"},
     ("Sweep", "RefSurface"): {"*": "Surface :"},
@@ -476,7 +485,7 @@ HIDDEN = {
     "Spine": ("Reverse",),
     "Helix": ("Direction", "Point2", "Radius", "Reverse"),
     "Spiral": ("Direction", "Point2"),
-    "Sweep": ("SweepMode", "Guide3", "Radius", "NSamples", "TwistAngle", "Frenet", "Solid",
+    "Sweep": ("SweepMode", "NSamples", "TwistAngle", "Frenet", "Solid",
               "ScaleProfile", "Transition"),
     "Isoparametric": ("IsoDirection", "SwapUV", "UseParameters", "U", "V"),
     "Parallel": ("OffsetMode", "Reverse"),
@@ -792,8 +801,8 @@ def required_links(entry_kind, obj):
 def sub_key(entry_kind, obj):
     """Clé du sous-type dans les tables : « Ligne/… » pour le type de profil Ligne du balayage."""
     sub = str(getattr(obj, "SubType", ""))
-    if entry_kind == "Sweep" and str(getattr(obj, "ProfileType", "")) == "Ligne":
-        return "Ligne/" + sub
+    if entry_kind == "Sweep" and str(getattr(obj, "ProfileType", "")) in ("Ligne", "Cercle"):
+        return str(obj.ProfileType) + "/" + sub
     return sub
 
 
