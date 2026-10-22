@@ -1502,3 +1502,21 @@ def test_labels_use_the_french_names_of_the_catia_command_headers():
               "AdvancedSurface_Unfold": "Dépliage", "AdvancedSurface_Develop": "Développé"}
     for command, label in wanted.items():
         assert FC.BY_COMMAND[command].label == label
+
+
+def test_bitangent_variable_and_chord_fillet_panels(doc, gui):
+    shown = lambda panel: {n for n, (_l, ed) in panel._rows.items() if not ed.isHidden()}       # noqa: E731
+    o, p = _panel(doc, "AdvancedSurface_ShapeFillet")
+    assert p.form.windowTitle() == "Définition du congé de raccordement"
+    assert shown(p) == {"Face1", "Face2", "RadiusMode", "Radius", "Chord", "Ends", "UseConic", "ConicRatio", "TrimSupports",
+                        "Assemble"}
+    assert p.editors["Radius"].isEnabled() and not p.editors["Chord"].isEnabled()
+    p.editors["RadiusMode"].write("Corde")
+    p.editors["RadiusMode"].changed.emit()
+    assert p.editors["Chord"].isEnabled() and not p.editors["Radius"].isEnabled()
+    o2, p2 = _panel(doc, "AdvancedSurface_VariableFillet")
+    assert p2.form.windowTitle() == "Congé de rayon variable"
+    assert {"Line1", "Points", "Values", "Radius", "Variation"} <= shown(p2)
+    o3, p3 = _panel(doc, "AdvancedSurface_ChordFillet")
+    assert p3.form.windowTitle() == "Congé à longueur de corde"
+    assert "Line1" in shown(p3) and "Radius" in shown(p3)

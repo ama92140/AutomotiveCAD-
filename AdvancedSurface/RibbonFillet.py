@@ -12,6 +12,8 @@ AdvancedSurface — Filets (P4) : filet ruban face-face (bille roulante) et file
 Le ruban est livré seul (comme le ruban CATIA avant relimitation) ; les supports ne sont pas découpés.
 """
 
+import math
+
 import numpy as np
 
 import FreeCAD as App
@@ -80,18 +82,24 @@ def _guesses(f1, f2, radius, sign1):
 
 def _read_face_fillet(obj):
     radius = float(obj.Radius)
+    chord = None
+    if str(getattr(obj, "RadiusMode", "Rayon")) == "Corde":
+        chord, radius = float(obj.Chord), float(obj.Chord)
     if radius <= default_tolerance().resolution_length:
-        raise AsInputError("AS_INPUT_INVALID", "Rayon de filet invalide (%g)." % radius, location="Fillet", data={"field": "Radius"})
+        raise AsInputError("AS_INPUT_INVALID", "Rayon de filet invalide (%g)." % radius, location="Fillet",
+                           data={"field": "Chord" if chord else "Radius"})
     count = int(obj.Sections)
     if count < 3:
         raise AsInputError("AS_INPUT_INVALID", "Au moins 3 sections sont nécessaires.", location="Fillet", data={"field": "Sections"})
     return {"f1": _FaceSurface(_face(obj, "Face1")), "f2": _FaceSurface(_face(obj, "Face2")), "radius": radius,
             "sign1": -1.0 if bool(obj.Flip1) else 1.0, "sign2": -1.0 if bool(obj.Flip2) else 1.0,
-            "help": _v(obj.HelpPoint) if bool(obj.UseHelpPoint) else None, "count": count, "unapplied": _unapplied(obj)}
+            "help": _v(obj.HelpPoint) if bool(obj.UseHelpPoint) else None, "count": count, "chord": chord,
+            "unapplied": _unapplied(obj)}
 
 
-def _compute_face_fillet(spec, topdata):
-    f1, f2, r = spec["f1"], spec["f2"], spec["radius"]
+def _build_ribbon(spec, r):
+    """Spine and sections of the rolling-ball ribbon of radius ``r``."""
+    f1, f2 = spec["f1"], spec["f2"]
     F = R.rolling_ball_system(f1.point, f1.normal, f2.point, f2.normal, r, spec["sign1"], spec["sign2"])
     lo = np.array([f1.range[0], f1.range[2], f2.range[0], f2.range[2]])
     hi = np.array([f1.range[1], f1.range[3], f2.range[1], f2.range[3]])
@@ -109,6 +117,38 @@ def _compute_face_fillet(spec, topdata):
         secs = R.sections(branch.points, f1.point, f2.point, f1.normal, f2.normal, r, spec["sign1"], spec["count"])
     except ValueError as exc:
         raise AsInputError("AS_RIBBON_DEGENERATE", "Section de filet dégénérée (%s)." % exc, location="Fillet") from exc
+    return branch, secs
+
+
+def _mean_arc_angle(secs):
+    """Mean opening angle of the ribbon arcs (angle between the centre-to-contact vectors)."""
+    angles = []
+    for p1, _m, p2, c in secs:
+        a, b = np.asarray(p1) - np.asarray(c), np.asarray(p2) - np.asarray(c)
+        cos = float(a @ b) / ((np.linalg.norm(a) * np.linalg.norm(b)) or 1.0)
+        angles.append(math.acos(max(-1.0, min(1.0, cos))))
+    return sum(angles) / len(angles)
+
+
+def _chord_radius(spec):
+    """Constant-radius ribbon whose mean chord equals ``spec['chord']`` (fixed point on r = c / (2 sin(theta / 2)))."""
+    chord, r = spec["chord"], spec["chord"]
+    for _ in range(6):
+        _branch, secs = _build_ribbon(spec, r)
+        s = math.sin(0.5 * _mean_arc_angle(secs))
+        if s < 1e-6:
+            raise AsInputError("AS_RIBBON_DEGENERATE", "Corde impossible : les deux faces sont tangentes.", location="Fillet")
+        nxt = chord / (2.0 * s)
+        if abs(nxt - r) < 1e-7 * max(1.0, r):
+            return nxt
+        r = nxt
+    return r
+
+
+def _compute_face_fillet(spec, topdata):
+    f1, f2 = spec["f1"], spec["f2"]
+    r = _chord_radius(spec) if spec.get("chord") else spec["radius"]
+    branch, secs = _build_ribbon(spec, r)
     wires = [Part.Wire([Part.Arc(_fc(p1), _fc(m), _fc(p2)).toShape()]) for p1, m, p2, _c in secs]
     result = Part.makeLoft(wires, False, False, bool(branch.closed))
     if result.isNull():
@@ -148,6 +188,10 @@ def _unapplied(obj):
         out.append("Paramètre de ratio conique")
     if bool(getattr(obj, "TrimRibbons", False)):
         out.append("Découpe des rubans")
+    if bool(getattr(obj, "TrimSupports", False)):
+        out.append("Découpe des supports")
+    if str(getattr(obj, "Variation", "Linéaire")) == "Cubique":
+        out.append("Variation cubique (le rayon varie linéairement)")
     return out
 
 
@@ -163,7 +207,7 @@ def _read_edge_fillet(obj):
     if not edges:
         raise AsInputError("AS_INPUT_MISSING", "Aucune arête à arrondir.", location="Fillet", data={"field": "Line1"})
     r1 = float(obj.Radius)
-    r2 = float(obj.EndRadius) if float(obj.EndRadius) > 0 else r1
+    r2 = float(obj.EndRadius) if float(getattr(obj, "EndRadius", 0.0)) > 0 else r1
     for name, value in (("Radius", r1), ("EndRadius", r2)):
         if value <= default_tolerance().resolution_length:
             raise AsInputError("AS_INPUT_INVALID", "%s invalide (%g)." % (name, value), location="Fillet", data={"field": name})
@@ -176,23 +220,92 @@ def _read_edge_fillet(obj):
                     seen.append(p)
                     picked.append(p)
         edges = picked
-    return {"solid": solid, "edges": edges, "r1": r1, "r2": r2, "unapplied": _unapplied(obj)}
+    if str(getattr(obj, "RadiusMode", "Rayon")) == "Corde":                  # constant chord: radius from the dihedral turn
+        items = [(e, _chord_to_radius(r1, solid, e), _chord_to_radius(r1, solid, e)) for e in edges]
+    elif hasattr(obj, "Points"):                                           # variable radius: values imposed at vertices
+        anchors = _anchors(obj)
+        items = [(e, _radius_at(anchors, e.valueAt(e.FirstParameter), r1), _radius_at(anchors, e.valueAt(e.LastParameter), r1))
+                 for e in edges]
+    else:
+        items = [(e, r1, r2) for e in edges]
+    return {"solid": solid, "items": items, "unapplied": _unapplied(obj)}
+
+
+def _chord_to_radius(chord, solid, edge):
+    """Radius of the rolling ball whose arc chord is ``chord`` along ``edge`` (turn angle taken at the edge middle)."""
+    mid = edge.valueAt(0.5 * (edge.FirstParameter + edge.LastParameter))
+    faces = solid.ancestorsOfType(edge, Part.Face)
+    if len(faces) < 2:
+        raise AsInputError("AS_INPUT_INVALID", "Congé à corde : l'arête doit séparer deux faces.", location="Fillet")
+    normals = [f.normalAt(*f.Surface.parameter(mid)) for f in faces[:2]]
+    turn = math.acos(max(-1.0, min(1.0, normals[0].dot(normals[1]))))
+    if math.sin(0.5 * turn) < 1e-6:
+        raise AsInputError("AS_INPUT_INVALID", "Congé à corde : les deux faces sont tangentes le long de l'arête.", location="Fillet")
+    return chord / (2.0 * math.sin(0.5 * turn))
+
+
+def _anchors(obj):
+    """(point, radius) pairs of the variable-radius fillet."""
+    refs, values = list(obj.Points or []), [float(v) for v in obj.Values]
+    out = []
+    for (target, subs), value in zip(refs, values):
+        names = [s for s in (subs if isinstance(subs, (list, tuple)) else [subs]) if s]
+        v = target.Shape.getElement(names[0]) if names else target.Shape
+        if not v.Vertexes:
+            raise AsInputError("AS_INPUT_INVALID", "Congé de rayon variable : un sommet est attendu pour chaque valeur.",
+                               location="Fillet", data={"field": "Points"})
+        if value <= default_tolerance().resolution_length:
+            raise AsInputError("AS_INPUT_INVALID", "Rayon invalide (%g)." % value, location="Fillet", data={"field": "Values"})
+        out.append((v.Vertexes[0].Point, value))
+    return out
+
+
+def _radius_at(anchors, point, default):
+    """Inverse-distance-squared weighting of the imposed radii at ``point``; ``default`` without any."""
+    if not anchors:
+        return default
+    num = den = 0.0
+    for p, value in anchors:
+        d2 = (p - point).Length ** 2
+        if d2 < 1e-12:
+            return value
+        num, den = num + value / d2, den + 1.0 / d2
+    return num / den
+
+
+def _relocate(shape, edge):
+    """Edge of ``shape`` carrying the middle of ``edge`` (the shape changed after a previous fillet group)."""
+    mid = Part.Vertex(edge.valueAt(0.5 * (edge.FirstParameter + edge.LastParameter)))
+    best = min(shape.Edges, key=lambda e: mid.distToShape(e)[0])
+    if mid.distToShape(best)[0] > 1e-4:
+        raise AsInputError("AS_RESULT_INVALID", "Congé : une arête a disparu après un premier congé.", location="Fillet")
+    return best
+
+
+def _apply_fillets(solid, items):
+    """Fillets with one radius pair per edge: edges sharing a pair are filleted together, groups one after the other."""
+    groups = {}
+    for edge, a, b in items:
+        groups.setdefault((round(a, 9), round(b, 9)), []).append(edge)
+    shape = solid
+    for n, ((a, b), edges) in enumerate(groups.items()):
+        if n:
+            edges = [_relocate(shape, e) for e in edges]
+        shape = shape.makeFillet(a, edges) if abs(a - b) < 1e-12 else shape.makeFillet(a, b, edges)
+    return shape
 
 
 def _compute_edge_fillet(spec, topdata):
     try:
-        if abs(spec["r1"] - spec["r2"]) < 1e-12:
-            result = spec["solid"].makeFillet(spec["r1"], spec["edges"])
-        else:
-            result = spec["solid"].makeFillet(spec["r1"], spec["r2"], spec["edges"])
+        result = _apply_fillets(spec["solid"], spec["items"])
     except Part.OCCError as exc:
         raise AsInputError("AS_RESULT_INVALID",
                            "Filet impossible (%s) : rayon trop grand pour la géométrie ?" % exc, location="Fillet",
-                           data={"radius": spec["r1"]}) from exc
+                           data={"radius": spec["items"][0][1]}) from exc
     if not result.isValid() or not result.Solids or result.Volume <= 0.0:
         raise AsInputError("AS_RESULT_INVALID",
-                           "Filet d'arêtes : résultat invalide (rayon %.4g mm trop grand pour la géométrie ?)." % spec["r1"],
-                           location="Fillet", data={"radius": spec["r1"]})
+                           "Filet d'arêtes : résultat invalide (rayon %.4g mm trop grand pour la géométrie ?)." % spec["items"][0][1],
+                           location="Fillet", data={"radius": spec["items"][0][1]})
     for label in spec.get("unapplied", ()):
         topdata.diagnostics.warning("AS_OPTION_NOT_APPLIED", location="Fillet",
                                     message_fr="Congé : « %s » n'est pas appliqué par ce calcul." % label)
@@ -200,6 +313,7 @@ def _compute_edge_fillet(spec, topdata):
     return result
 
 
+ShapeFilletProxy = _proxy("AdvancedShapeFillet", "ShapeFillet", ("Face", "Shell", "Compound"), _read_face_fillet, _compute_face_fillet)
 FaceFilletProxy = _proxy("AdvancedFaceFillet", "FaceFillet", ("Face", "Shell", "Compound"), _read_face_fillet, _compute_face_fillet)
 EdgeFilletProxy = _proxy("AdvancedEdgeFillet", "EdgeFillet", ("Solid", "Compound", "CompSolid"), _read_edge_fillet, _compute_edge_fillet)
 
@@ -236,6 +350,76 @@ def make_edge_fillet_object(doc, name="AdvancedEdgeFillet"):
     _prop(obj, "App::PropertyEnumeration", "SelectionMode", "Mode de sélection")
     obj.SelectionMode = SELECTION_MODES
     obj.SelectionMode = SELECTION_MODES[0]
+    ensure_result_properties(obj)
+    EdgeFilletProxy(obj)
+    obj.Document.recompute()
+    return obj
+
+
+def make_shape_fillet_object(doc, name="AdvancedShapeFillet"):
+    """Congé de raccordement bitangent : rayon ou corde, supports 1 et 2, découpe et assemblage."""
+    if doc is None:
+        return None
+    obj = doc.addObject("Part::FeaturePython", name)
+    _prop(obj, "App::PropertyLinkSub", "Face1", "Support 1")
+    _prop(obj, "App::PropertyLinkSub", "Face2", "Support 2")
+    _prop(obj, "App::PropertyEnumeration", "RadiusMode", "Rayon ou longueur de corde")
+    obj.RadiusMode = ["Rayon", "Corde"]
+    obj.RadiusMode = "Rayon"
+    _prop(obj, "App::PropertyFloat", "Radius", "Rayon du congé (mm)")
+    _prop(obj, "App::PropertyFloat", "Chord", "Longueur de corde (mm)")
+    _prop(obj, "App::PropertyBool", "Flip1", "Bille du côté opposé à la normale du support 1")
+    _prop(obj, "App::PropertyBool", "Flip2", "Bille du côté opposé à la normale du support 2")
+    _prop(obj, "App::PropertyBool", "UseHelpPoint", "Choisir la solution la plus proche du point d'aide")
+    _prop(obj, "App::PropertyVector", "HelpPoint", "Point d'aide (départage les solutions)")
+    _prop(obj, "App::PropertyInteger", "Sections", "Nombre de sections du ruban")
+    _prop(obj, "App::PropertyBool", "TrimSupports", "Découpe des supports")
+    obj.Radius, obj.Chord, obj.Flip1, obj.Flip2, obj.UseHelpPoint, obj.Sections = 5.0, 5.0, False, False, False, 40
+    obj.TrimSupports = False
+    _common_options(obj)
+    ensure_result_properties(obj)
+    ShapeFilletProxy(obj)
+    obj.Document.recompute()
+    return obj
+
+
+def _edge_fillet_base(doc, name):
+    obj = doc.addObject("Part::FeaturePython", name)
+    _prop(obj, "App::PropertyLinkSub", "Line1", "Volume et arêtes (sans arête : toutes)")
+    _prop(obj, "App::PropertyFloat", "Radius", "Rayon (mm)")
+    obj.Radius = 2.0
+    _common_options(obj)
+    _prop(obj, "App::PropertyEnumeration", "SelectionMode", "Mode de sélection")
+    obj.SelectionMode = SELECTION_MODES
+    obj.SelectionMode = SELECTION_MODES[0]
+    return obj
+
+
+def make_variable_fillet_object(doc, name="AdvancedVariableFillet"):
+    """Congé de rayon variable : rayons imposés en des sommets, répartis par pondération inverse des distances."""
+    if doc is None:
+        return None
+    obj = _edge_fillet_base(doc, name)
+    _prop(obj, "App::PropertyLinkSubList", "Points", "Sommets où le rayon est imposé")
+    _prop(obj, "App::PropertyFloatList", "Values", "Rayon à chaque sommet (mm)")
+    _prop(obj, "App::PropertyEnumeration", "Variation", "Variation du rayon")
+    obj.Variation = ["Cubique", "Linéaire"]
+    obj.Variation = "Cubique"
+    obj.Points, obj.Values = [], []
+    ensure_result_properties(obj)
+    EdgeFilletProxy(obj)
+    obj.Document.recompute()
+    return obj
+
+
+def make_chord_fillet_object(doc, name="AdvancedChordFillet"):
+    """Congé à longueur de corde constante : le rayon suit l'angle dièdre de chaque arête."""
+    if doc is None:
+        return None
+    obj = _edge_fillet_base(doc, name)
+    _prop(obj, "App::PropertyEnumeration", "RadiusMode", "Rayon ou longueur de corde")
+    obj.RadiusMode = ["Rayon", "Corde"]
+    obj.RadiusMode = "Corde"
     ensure_result_properties(obj)
     EdgeFilletProxy(obj)
     obj.Document.recompute()

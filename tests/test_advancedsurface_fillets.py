@@ -164,3 +164,52 @@ def test_edge_fillet_needs_a_solid(doc):
     fl.Line1 = (face, [])
     doc.recompute()
     assert not fl.OperationSuccess and "AS_INPUT_INVALID" in _codes(fl)
+
+
+def test_shape_fillet_by_chord_gives_the_matching_radius(doc):
+    floor, wall = _wedge(doc)
+    f = RF.make_shape_fillet_object(doc)
+    f.Face1, f.Face2 = (floor, ["Face1"]), (wall, ["Face1"])
+    f.RadiusMode, f.Chord = "Corde", 2.0 * 3.0 * math.sin(math.pi / 4.0)                     # right angle: chord of a radius-3 ball
+    doc.recompute()
+    assert f.OperationSuccess, [d.message_fr for d in load_diagnostics(f).items]
+    expect = math.pi / 2.0 * 3.0 * 20.0
+    assert abs(f.Shape.Faces[0].Area - expect) / expect < 0.02
+    f.RadiusMode, f.Radius = "Rayon", 3.0
+    f.TrimSupports = True
+    doc.recompute()
+    assert f.OperationSuccess and "AS_OPTION_NOT_APPLIED" in _codes(f)
+
+
+def _box(doc):
+    return _feat(doc, "Box", Part.makeBox(10, 10, 10))
+
+
+def _top_edges(box):
+    return [i + 1 for i, e in enumerate(box.Shape.Edges) if abs(e.BoundBox.ZMin - 10) < 1e-9 and abs(e.BoundBox.ZMax - 10) < 1e-9]
+
+
+def test_chord_fillet_on_a_right_angle_edge(doc):
+    box = _box(doc)
+    f = RF.make_chord_fillet_object(doc)
+    f.Line1, f.Radius, f.SelectionMode = (box, ["Edge%d" % _top_edges(box)[0]]), 2.0 * 2.0 * math.sin(math.pi / 4.0), "Arêtes"
+    doc.recompute()
+    assert f.OperationSuccess, [d.message_fr for d in load_diagnostics(f).items]
+    removed = 1000.0 - f.Shape.Volume
+    assert abs(removed - (1.0 - math.pi / 4.0) * 4.0 * 10.0) < 0.05                          # radius-2 fillet along a 10 mm edge
+
+
+def test_variable_fillet_uses_the_imposed_radii(doc):
+    box = _box(doc)
+    edge = box.Shape.Edges[_top_edges(box)[0] - 1]
+    ends = [edge.valueAt(edge.FirstParameter), edge.valueAt(edge.LastParameter)]
+    corners = [_feat(doc, "V%d" % i, Part.Vertex(p)) for i, p in enumerate(ends)]
+    f = RF.make_variable_fillet_object(doc)
+    f.Line1, f.SelectionMode = (box, ["Edge%d" % _top_edges(box)[0]]), "Arêtes"
+    f.Points, f.Values = [(c, ["Vertex1"]) for c in corners], [1.0, 3.0]
+    doc.recompute()
+    assert f.OperationSuccess, [d.message_fr for d in load_diagnostics(f).items]
+    constant_small = 1000.0 - (1.0 - math.pi / 4.0) * 1.0 * 10.0
+    constant_large = 1000.0 - (1.0 - math.pi / 4.0) * 9.0 * 10.0
+    assert constant_large < f.Shape.Volume < constant_small
+    assert "AS_OPTION_NOT_APPLIED" in _codes(f)                                              # cubic variation is rendered linear
