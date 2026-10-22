@@ -662,6 +662,25 @@ def expected_sub(name):
     return EXPECTED_SUB.get(name, "")
 
 
+#: menu contextuel d'un champ de sélection (« Créer … », comme CATIA) : commandes proposées selon l'élément attendu
+_CREATE_EXTRACT = ("AdvancedSurface_Extract", "Créer l'extraction")
+CREATE_MENUS = {
+    "": (("AdvancedSurface_WfLine", "Créer la droite"), ("AdvancedSurface_WfIntersection", "Créer l'intersection"),
+         ("AdvancedSurface_WfProjection", "Créer la projection"), ("AdvancedSurface_Join", "Créer la jonction"),
+         ("AdvancedSurface_WfBoundary", "Créer la frontière"), _CREATE_EXTRACT,
+         ("AdvancedSurface_MultipleExtract", "Créer l'extraction multiple"),
+         ("AdvancedSurface_WfParallel", "Créer une courbe parallèle")),
+    "Vertex": (("AdvancedSurface_WfPoint", "Créer le point"), _CREATE_EXTRACT),
+    "Face": (_CREATE_EXTRACT, ("AdvancedSurface_Join", "Créer la jonction"), ("AdvancedSurface_OffsetSurface", "Créer le décalage"),
+             ("AdvancedSurface_WfPlane", "Créer le plan")),
+}
+
+
+def create_menu(name):
+    """Entrées « Créer … » (commande, libellé) du menu contextuel du champ ``name``."""
+    return CREATE_MENUS.get(EXPECTED_SUB.get(name, ""), CREATE_MENUS[""])
+
+
 #: champs regroupés sous l'intitulé « Référence »
 REFERENCE_FIELDS = ("RefPoint", "RefAxes")
 

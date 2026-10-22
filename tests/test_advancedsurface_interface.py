@@ -1535,3 +1535,22 @@ def test_reference_point_accepts_a_click_on_a_curve_and_takes_the_nearest_end(do
     panel.editors["RefPoint"].activated.emit()
     _click(panel, line, "Edge1", pos=(0.0, 0.0, 7.0))
     assert panel.editors["RefPoint"].read() == (line, "Vertex2")
+
+
+def test_context_menu_creates_an_element_and_puts_it_in_the_field(doc, gui, monkeypatch):
+    import FloatingDialog
+    shown = []
+    monkeypatch.setattr(FloatingDialog, "show_panel", lambda panel, g, nested_in=None: shown.append((panel, nested_in)))
+    p1 = _feat(doc, "P1", Part.Vertex(V(0, 0, 0)))
+    p2 = _feat(doc, "P2", Part.Vertex(V(10, 0, 0)))
+    obj, panel = _panel(doc, "AdvancedSurface_WfPoint")
+    panel.editors["Line1"].activated.emit() if "Line1" in panel.editors else None
+    editor = panel.editors["Line1"]
+    assert ("AdvancedSurface_WfLine", "Créer la droite") in editor.create_entries
+    editor.create_requested.emit("AdvancedSurface_WfLine")
+    child, parent_form = shown[0]
+    assert parent_form is panel.form and panel._active is None
+    child.editors["Point1"].write((0.0, 0.0, 0.0))
+    child.editors["Point2"].write((10.0, 0.0, 0.0))
+    assert child.accept() is True
+    assert editor.read()[0] is child.obj

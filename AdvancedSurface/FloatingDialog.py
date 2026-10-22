@@ -136,9 +136,19 @@ class FloatingDialog(QtWidgets.QDialog):
             pass
 
 
-def show_panel(panel, gui):
-    """Ouvre ``panel`` : fenêtre flottante si la préférence est active, sinon panneau Tâches de FreeCAD."""
+def show_panel(panel, gui, nested_in=None):
+    """Ouvre ``panel`` : fenêtre flottante si la préférence est active, sinon panneau Tâches de FreeCAD.
+
+    ``nested_in`` (widget d'un panneau ouvert) : fenêtre fille, ouverte sans annuler la fenêtre courante."""
     global _OPEN
+    if nested_in is not None:
+        if not floating_enabled():
+            raise RuntimeError("la création imbriquée demande les dialogues flottants (préférence FloatingDialogs)")
+        dialog = FloatingDialog(panel, nested_in.window())
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
+        return dialog
     if not floating_enabled():
         gui.Control.showDialog(panel)
         return None

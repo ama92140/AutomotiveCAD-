@@ -56,6 +56,7 @@ class _Editor(QtWidgets.QWidget):
     changed = QtCore.Signal()
     activated = QtCore.Signal()               # l'utilisateur veut renseigner ce champ en cliquant dans la vue 3D
     arm = QtCore.Signal()                     # idem, mais sans désarmer un champ déjà armé (boutons de mode des tableaux)
+    create_requested = QtCore.Signal(str)     # entrée « Créer … » du menu contextuel : nom de la commande à ouvrir
 
     def set_active(self, active):
         """Surlignage du champ en attente d'une sélection dans la vue (bleu, comme CATIA)."""
@@ -489,6 +490,18 @@ class _LinkEditor(_Editor):
         self.pick_btn.clicked.connect(self._pick)
         self.clear_btn.clicked.connect(self._clear)
         self.edit.installEventFilter(self)                       # un clic dans le champ l'arme pour la sélection dans la vue
+        self.create_entries = ()                                 # (commande, libellé) du menu contextuel, posé par le panneau
+        self.edit.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)
+        self.edit.customContextMenuRequested.connect(self._context_menu)
+
+    def _context_menu(self, pos):
+        if not self.create_entries:
+            return
+        menu = QtWidgets.QMenu(self.edit)
+        for command, label in self.create_entries:
+            action = menu.addAction(label)
+            action.triggered.connect(lambda _c=False, c=command: self.create_requested.emit(c))
+        menu.exec_(self.edit.mapToGlobal(pos))
 
     def eventFilter(self, source, event):
         if source is self.edit and event.type() == QtCore.QEvent.MouseButtonPress:
@@ -618,6 +631,7 @@ class FeaturePanel:
         self.editors = {}
         self._rows = {}
         self._active = None                      # champ en attente d'un clic dans la vue 3D
+        self.on_done = None                      # rappel (objet créé) quand le panneau est une fenêtre fille validée
         self._observer = None
         self.form = QtWidgets.QWidget()
         self.form.setWindowTitle(PS.dialog_title(entry.kind, entry.label))
@@ -646,6 +660,9 @@ class FeaturePanel:
             self.editors[spec.name] = editor
             self._rows[spec.name] = (label, editor)
             editor.write(PS.get_value(obj, spec))
+            if isinstance(editor, _LinkEditor):                                # clic droit : « Créer … » (droite, projection…)
+                editor.create_entries = PS.create_menu(spec.name)
+                editor.create_requested.connect(lambda command, n=spec.name: self.create_for(n, command))
             for action in PS.anchored_actions(entry.kind, spec.name):          # button placed under its field (« Inverser… »)
                 button = QtWidgets.QPushButton(PS.action_label(entry.kind, action))
                 button.clicked.connect(lambda _c=False, n=action: self.run_action(n))
@@ -705,6 +722,35 @@ class FeaturePanel:
         self.editors[name].set_active(True)
         self._register_observer()
         self.show_status()
+
+    def create_for(self, name, command):
+        """Menu contextuel d'un champ : crée l'élément de la commande ``command`` dans une fenêtre fille et, à son OK, le place
+        dans le champ ``name``."""
+        import importlib
+        import FeatureCatalog as FC
+        entry = FC.BY_COMMAND.get(command)
+        if entry is None:
+            return None
+        factory = getattr(importlib.import_module(entry.module), entry.factory)
+        child_obj = factory(self.obj.Document)
+        if child_obj is None:
+            return None
+        child = FeaturePanel(child_obj, entry)
+        child.on_done = lambda created, n=name: self._created(n, created)
+        self.deactivate()                                        # le champ n'attend plus de clic : la fenêtre fille prend la main
+        child.recompute()
+        try:
+            from FloatingDialog import show_panel
+            show_panel(child, _gui(), nested_in=self.form)
+        except Exception as exc:
+            self.show_status("Création impossible : %s" % exc)
+        return child
+
+    def _created(self, name, created):
+        editor = self.editors[name]
+        value = (created, "")
+        editor.write(list(editor.read()) + [value] if getattr(editor, "many", False) else value)
+        editor.changed.emit()
 
     def _arm(self, name):
         """Arme le champ sans jamais le désarmer (un bouton de mode ne doit pas annuler l'attente d'un clic)."""
@@ -974,6 +1020,8 @@ class FeaturePanel:
             _gui().SendMsgToActiveView("ViewFit")
         except Exception:
             pass
+        if self.on_done is not None:                                      # fenêtre fille : le parent reçoit l'objet créé
+            self.on_done(self.obj)
         return True
 
     def reject(self):
