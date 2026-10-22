@@ -286,3 +286,18 @@ def test_parallel_nonplanar_rejected(doc):
     p.Line1 = (h, ["Edge1"])
     doc.recompute()
     assert not p.OperationSuccess and "AS_UNSUPPORTED_SUPPORT" in _codes(p)
+
+
+def test_split_by_a_curve_that_stops_inside_explains_why(doc):
+    f = _feat(doc, "F", Part.makePlane(20, 20))
+    c = _feat(doc, "C", Part.makeLine(V(5, 10, 0), V(15, 10, 0)))
+    import HybridOps as H
+    s = H.make_split_object(doc)
+    s.Line1, s.Line2 = (f, ["Face1"]), (c, ["Edge1"])
+    doc.recompute()
+    assert not s.OperationSuccess
+    from advanced_surface_core.persist import load_diagnostics
+    assert any("bord à bord" in d.message_fr for d in load_diagnostics(s).items)
+    c.Shape = Part.makeLine(V(-5, 10, 0), V(25, 10, 0))
+    doc.recompute()
+    assert s.OperationSuccess and len(s.Shape.Faces) == 1 and s.Shape.Area == pytest.approx(200.0)

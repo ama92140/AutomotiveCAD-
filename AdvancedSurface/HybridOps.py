@@ -275,8 +275,24 @@ def _read_split(obj):
             "other": bool(obj.OtherSide), "tol": default_tolerance().resolution_length}
 
 
+def _lies_on(cutter, target, tol):
+    """True when the cutter is (within ``tol``) on the target, i.e. it is a curve drawn on the surface."""
+    try:
+        return all(cutter.distToShape(target)[0] <= tol and Part.Vertex(p).distToShape(target)[0] <= tol
+                   for p in (cutter.valueAt(cutter.FirstParameter + (cutter.LastParameter - cutter.FirstParameter) * t / 4.0)
+                             for t in range(5))) if len(cutter.Edges) == 1 else False
+    except Exception:
+        return False
+
+
 def _compute_split(spec, topdata):
-    kept = _keep(_pieces(spec["target"], spec["cutter"]), spec["point"], spec["other"])
+    pieces = _pieces(spec["target"], spec["cutter"])
+    if len(pieces) < 2 and spec["target"].Faces and spec["cutter"].Edges and             _lies_on(spec["cutter"].Edges[0], spec["target"], max(spec["tol"], 1e-4)):
+        raise AsInputError("AS_NO_INTERSECTION",
+                           "La courbe repose sur la surface mais ne la traverse pas de bord à bord (elle s'arrête à l'intérieur) : "
+                           "prolongez-la (projeter une courbe plus longue, ou Extrapoler) pour qu'elle atteigne les bords.",
+                           location="Hybrid")
+    kept = _keep(pieces, spec["point"], spec["other"])
     result = _assemble(kept, spec["tol"])
     _journal(topdata, result, "face" if result.Faces else "edge")
     return result
