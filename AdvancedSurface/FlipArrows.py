@@ -157,15 +157,33 @@ class FlipArrows:
         try:
             action = coin.SoRayPickAction(self._view.getViewer().getSoRenderManager().getViewportRegion())
             action.setPoint(event.getPosition())
-            action.setRadius(6.0)
-            action.apply(self.root)
-            picked = action.getPickedPoint()
-            index = self.picked_index(picked.getPath()) if picked is not None else None
-        except Exception:
+            action.setRadius(8.0)
+            action.setPickAll(True)                                    # the arrow may sit behind the surface it marks
+            action.apply(self._view.getSceneGraph())                   # whole scene: the ray needs the camera
+            index = None
+            picked = action.getPickedPointList()
+            for i in range(picked.getLength()):
+                index = self.picked_index(picked[i].getPath())
+                if index is not None:
+                    break
+        except Exception as exc:
+            App.Console.PrintWarning("[AdvancedSurface] Flèches de sens : détection du clic impossible (%s)\n" % exc)
             return
         if index is not None and index < len(self.fields):
             event_callback.setHandled()                                  # le clic n'ouvre pas aussi une sélection
-            self.panel.toggle_flip(self.fields[index][1])
+            self._later(lambda name=self.fields[index][1]: self.panel.toggle_flip(name))
+
+    @staticmethod
+    def _later(call):
+        """Runs ``call`` after the current Coin event, which must not remove its own callback."""
+        try:
+            try:
+                from PySide import QtCore
+            except ImportError:
+                from PySide6 import QtCore
+            QtCore.QTimer.singleShot(0, call)
+        except Exception:
+            call()
 
     @staticmethod
     def picked_index(path):
