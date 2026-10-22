@@ -313,3 +313,12 @@ def test_split_by_a_curve_that_stops_a_hair_short_of_the_boundary(doc):
     from advanced_surface_core.persist import load_diagnostics
     assert s.OperationSuccess, [d.message_fr for d in load_diagnostics(s).items]
     assert s.Shape.Area == pytest.approx(200.0, rel=1e-3)
+
+
+def test_split_refuses_a_cutter_identical_to_the_target(doc):
+    f = _feat(doc, "F", Part.makePlane(20, 20))
+    import HybridOps as H
+    s = H.make_split_object(doc)
+    s.Line1, s.Line2 = (f, ["Face1"]), (f, ["Face1"])
+    doc.recompute()
+    assert not s.OperationSuccess and "AS_INPUT_INVALID" in _codes(s)

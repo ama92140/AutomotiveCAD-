@@ -248,8 +248,9 @@ def _pieces(target, cutter):
     for fuzzy in _FUZZY_LADDER:                                  # a projected curve often stops a hair short of the boundary
         try:
             _, mapping = target.generalFuse([cutter], fuzzy)
-        except Part.OCCError as exc:
-            raise AsInputError("AS_INPUT_INVALID", "Découpe impossible (%s)." % exc, location="Hybrid") from exc
+        except Exception as exc:                                 # OCCT reports a failed fuse as a plain exception
+            raise AsInputError("AS_INPUT_INVALID", "Découpe impossible (%s) : vérifiez que l'élément de coupe diffère de "
+                               "l'élément à couper et qu'il le rencontre." % exc, location="Hybrid") from exc
         pieces = list(mapping[0])
         if len(pieces) >= 2:
             break
@@ -279,7 +280,11 @@ def _assemble(pieces, tol):
 
 
 def _read_split(obj):
-    return {"target": _shape(obj, "Line1"), "cutter": _shape(obj, "Line2"), "point": _fc(_v(obj.Point1)),
+    target, cutter = _shape(obj, "Line1"), _shape(obj, "Line2")
+    if target.isSame(cutter):
+        raise AsInputError("AS_INPUT_INVALID", "L'élément de coupe est le même que l'élément à couper : choisissez une autre "
+                           "courbe ou surface de coupe.", location="Hybrid", data={"field": "Line2"})
+    return {"target": target, "cutter": cutter, "point": _fc(_v(obj.Point1)),
             "other": bool(obj.OtherSide), "tol": default_tolerance().resolution_length}
 
 
