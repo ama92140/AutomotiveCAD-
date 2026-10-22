@@ -1564,3 +1564,25 @@ def test_boundary_panel_follows_the_catia_dialog(doc, gui):
     p.editors["Propagation"].write("Pas de propagation")
     p.editors["Propagation"].changed.emit()
     assert not p.editors["Limit1"].isEnabled() and not p.editors["Limit2"].isEnabled()
+
+
+def test_fillet_support_arrows_point_to_the_ball_side_and_flip_on_click(doc, gui):
+    import FlipArrows
+    floor = _feat(doc, "Floor", Part.Face(Part.makePolygon([V(0, 0, 0), V(20, 0, 0), V(20, 20, 0), V(0, 20, 0), V(0, 0, 0)])))
+    wall = _feat(doc, "Wall", Part.Face(Part.makePolygon([V(0, 0, 0), V(0, 20, 0), V(0, 20, 20), V(0, 0, 20), V(0, 0, 0)])))
+    obj, panel = _panel(doc, "AdvancedSurface_ShapeFillet")
+    assert panel._arrows is not None and panel._arrows.fields == (("Face1", "Flip1"), ("Face2", "Flip2"))
+    obj.Face1, obj.Face2 = (floor, ["Face1"]), (wall, ["Face1"])
+    point, direction, length = FlipArrows.arrow_data(obj, "Face1", "Flip1")
+    assert abs(abs(direction.z) - 1.0) < 1e-9 and length > 0
+    obj.Flip1 = True
+    flipped = FlipArrows.arrow_data(obj, "Face1", "Flip1")[1]
+    assert abs(flipped.z + direction.z) < 1e-9                                           # flipped to the other side
+    obj.Flip1 = False
+    panel.editors["Face1"].write((floor, "Face1"))
+    panel.editors["Face2"].write((wall, "Face1"))
+    panel.editors["Flip2"].write(False)
+    panel.toggle_flip("Flip2")
+    assert panel.editors["Flip2"].read() is True and obj.Flip2 is True
+    assert FlipArrows.arrow_data(obj, "Face1", "Flip1") is not None
+    assert FlipArrows.arrow_data(doc.addObject("Part::FeaturePython", "Empty"), "Face1", "Flip1") is None

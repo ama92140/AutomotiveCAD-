@@ -23,6 +23,7 @@ except ImportError:                               # pragma: no cover - dépend d
 from advanced_surface_core.persist import load_diagnostics
 from advanced_surface_core.transactions import abort_panel_transaction, commit_panel_transaction
 import PropertySchema as PS
+import FlipArrows
 from advanced_surface_services.common import style_result_view
 
 _COLORS = {"error": "#b00020", "warning": "#856404", "info": "#2e6b2e"}
@@ -689,6 +690,10 @@ class FeaturePanel:
                 editor.activated.connect(lambda n=name: self.activate(n))
                 editor.arm.connect(lambda n=name: self._arm(n))
         self._last_sub = str(getattr(obj, "SubType", ""))
+        self._arrows = None
+        if entry.kind in FlipArrows.ARROW_FIELDS:                # flèches de sens des supports (congés), cliquables dans la vue
+            self._arrows = FlipArrows.FlipArrows(self)
+            self._arrows.refresh()
         self.activate_first_empty()               # comme CATIA : le premier champ à renseigner attend déjà un clic dans la vue
 
     # -- état --------------------------------------------------------------------------------------------------
@@ -793,6 +798,8 @@ class FeaturePanel:
             self._observer = None
 
     def _unregister_observer(self):
+        if getattr(self, "_arrows", None) is not None:
+            self._arrows.clear()
         if self._observer is None:
             return
         try:
@@ -963,6 +970,15 @@ class FeaturePanel:
         self._refresh_visibility()
         if self.live.isChecked():
             self.recompute()
+        if self._arrows is not None:
+            self._arrows.refresh()
+
+    def toggle_flip(self, name):
+        """Clic sur une flèche de sens : inverse le champ booléen ``name`` (côté de la bille)."""
+        editor = self.editors.get(name)
+        if editor is not None:
+            editor.write(not bool(editor.read()))
+            self._on_changed()
 
     def _write_all(self):
         """Copie les éditeurs vers l'objet ; renvoie le message d'erreur de saisie éventuel."""
