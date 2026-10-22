@@ -213,3 +213,15 @@ def test_variable_fillet_uses_the_imposed_radii(doc):
     constant_large = 1000.0 - (1.0 - math.pi / 4.0) * 9.0 * 10.0
     assert constant_large < f.Shape.Volume < constant_small
     assert "AS_OPTION_NOT_APPLIED" in _codes(f)                                              # cubic variation is rendered linear
+
+
+def test_tritangent_fillet_radius_comes_from_the_removed_face(doc):
+    left = _feat(doc, "L", _poly_face([(0, 0, 0), (0, 20, 0), (0, 20, 20), (0, 0, 20)]))
+    right = _feat(doc, "R", _poly_face([(6, 0, 0), (6, 20, 0), (6, 20, 20), (6, 0, 20)]))
+    floor = _feat(doc, "F", _poly_face([(0, 0, 0), (6, 0, 0), (6, 20, 0), (0, 20, 0)]))
+    f = RF.make_tritangent_fillet_object(doc)
+    f.Face1, f.Face2, f.RemoveFace = (left, ["Face1"]), (right, ["Face1"]), (floor, ["Face1"])
+    doc.recompute()
+    assert f.OperationSuccess, [d.message_fr for d in load_diagnostics(f).items]
+    expect = math.pi * 3.0 * 20.0                                                           # half cylinder of radius 3
+    assert abs(f.Shape.Faces[0].Area - expect) / expect < 0.03

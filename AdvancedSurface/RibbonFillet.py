@@ -81,7 +81,8 @@ def _guesses(f1, f2, radius, sign1):
 
 
 def _read_face_fillet(obj):
-    radius = float(obj.Radius)
+    remove = _FaceSurface(_face(obj, "RemoveFace")) if hasattr(obj, "RemoveFace") else None
+    radius = float(obj.Radius) if hasattr(obj, "Radius") else 1.0
     chord = None
     if str(getattr(obj, "RadiusMode", "Rayon")) == "Corde":
         chord, radius = float(obj.Chord), float(obj.Chord)
@@ -94,7 +95,7 @@ def _read_face_fillet(obj):
     return {"f1": _FaceSurface(_face(obj, "Face1")), "f2": _FaceSurface(_face(obj, "Face2")), "radius": radius,
             "sign1": -1.0 if bool(obj.Flip1) else 1.0, "sign2": -1.0 if bool(obj.Flip2) else 1.0,
             "help": _v(obj.HelpPoint) if bool(obj.UseHelpPoint) else None, "count": count, "chord": chord,
-            "unapplied": _unapplied(obj)}
+            "remove": remove, "unapplied": _unapplied(obj)}
 
 
 def _build_ribbon(spec, r):
@@ -145,19 +146,112 @@ def _chord_radius(spec):
     return r
 
 
+def _tritangent_radius(spec):
+    """Radius of the ball tangent to both supports and to the removed face (secant on dist(centre, removed face) - r)."""
+    f1, f2, rem = spec["f1"], spec["f2"], spec["remove"]
+    gap = f1.face.distToShape(f2.face)[0]
+    if gap <= default_tolerance().resolution_length:
+        raise AsInputError("AS_INPUT_INVALID", "Congé tritangent : les deux faces à utiliser se touchent.", location="Fillet")
+
+    def g(r):
+        _branch, secs = _build_ribbon(spec, r)
+        mid = secs[len(secs) // 2]
+        return rem.face.distToShape(Part.Vertex(_fc(mid[3])))[0] - r
+
+    r0, r1 = 0.5 * gap, 0.6 * gap
+    g0, g1 = g(r0), g(r1)
+    for _ in range(14):
+        if abs(g1) < 1e-7 * gap:
+            return r1
+        if abs(g1 - g0) < 1e-15:
+            break
+        r0, g0, r1 = r1, g1, max(1e-6, r1 - g1 * (r1 - r0) / (g1 - g0))
+        g1 = g(r1)
+    if abs(g1) > 1e-4 * gap:
+        raise AsInputError("AS_RIBBON_NO_SOLUTION", "Aucune bille ne touche à la fois les deux faces et la face à retirer.",
+                           location="Fillet")
+    return r1
+
+
+def _parallel_planes(spec):
+    """True when both supports are parallel planes (the rolling-ball system is singular there)."""
+    s1, s2 = spec["f1"].surface, spec["f2"].surface
+    if not (isinstance(s1, Part.Plane) and isinstance(s2, Part.Plane)):
+        return False
+    return abs(abs(s1.Axis.dot(s2.Axis)) - 1.0) < 1e-9
+
+
+def _tritangent_parallel(spec, count):
+    """Half-turn ribbon between two parallel planes closed by the removed face: centres on the mid-plane."""
+    f1, f2, rem = spec["f1"], spec["f2"], spec["remove"]
+    n = f1.surface.Axis
+    p1, p2 = f1.surface.Position, f2.surface.Position
+    d = (p2 - p1).dot(n)
+    if abs(d) <= default_tolerance().resolution_length:
+        raise AsInputError("AS_INPUT_INVALID", "Congé tritangent : les deux faces à utiliser sont confondues.", location="Fillet")
+    r = 0.5 * abs(d)
+    mid_point = p1 + n * (0.5 * d)
+    mid_plane = Part.Plane(mid_point, n)
+    # the removed face sets the spine: mid-plane meets the removed face offset towards the supports by r
+    pts = []
+    for e in rem.face.Edges:
+        a, b = e.valueAt(e.FirstParameter), e.valueAt(e.LastParameter)
+        if abs((a - mid_point).dot(n)) > r + 1e-6 and abs((b - mid_point).dot(n)) > r + 1e-6:
+            continue
+        pts += [a, b]
+    if not pts:
+        raise AsInputError("AS_RIBBON_NO_SOLUTION", "La face à retirer ne rejoint pas les deux faces à utiliser.", location="Fillet")
+    axis = None
+    for e in rem.face.Edges:                                                   # spine direction: removed-face edge parallel to the supports
+        a, b = e.valueAt(e.FirstParameter), e.valueAt(e.LastParameter)
+        v = b - a
+        if v.Length > 1e-9 and abs(v.dot(n)) < 1e-9 * v.Length:
+            axis = v * (1.0 / v.Length)
+            break
+    if axis is None:
+        raise AsInputError("AS_RIBBON_DEGENERATE", "Congé tritangent : direction de la spine indéterminée.", location="Fillet")
+    # centre line: on the mid-plane, at distance r from the removed face (inside the supports)
+    nr = rem.normal(*rem.closest_uv(np.array([pts[0].x, pts[0].y, pts[0].z])))
+    nr_v = App.Vector(float(nr[0]), float(nr[1]), float(nr[2]))
+    if (f1.face.CenterOfMass - pts[0]).dot(nr_v) < 0:                         # make it point towards the supports
+        nr_v = nr_v * -1.0
+    base = pts[0] + nr_v * r
+    base = base - n * ((base - mid_point).dot(n))                             # project on the mid-plane
+    ts = [(q - base).dot(axis) for q in pts]
+    lo, hi = min(ts), max(ts)
+    wires = []
+    for i in range(count):
+        c = base + axis * (lo + (hi - lo) * i / (count - 1))
+        side = n * r
+        tip = c - nr_v * r
+        wires.append(Part.Wire([Part.Arc(c - side, tip, c + side).toShape()]))
+    return r, wires
+
+
 def _compute_face_fillet(spec, topdata):
     f1, f2 = spec["f1"], spec["f2"]
-    r = _chord_radius(spec) if spec.get("chord") else spec["radius"]
-    branch, secs = _build_ribbon(spec, r)
-    wires = [Part.Wire([Part.Arc(_fc(p1), _fc(m), _fc(p2)).toShape()]) for p1, m, p2, _c in secs]
-    result = Part.makeLoft(wires, False, False, bool(branch.closed))
+    branch = secs = None
+    if spec.get("remove") is not None and _parallel_planes(spec):
+        r, wires = _tritangent_parallel(spec, spec["count"])
+        result = Part.makeLoft(wires, False, False, False)
+        closed = False
+    else:
+        if spec.get("remove") is not None:
+            r = _tritangent_radius(spec)
+        else:
+            r = _chord_radius(spec) if spec.get("chord") else spec["radius"]
+        branch, secs = _build_ribbon(spec, r)
+        wires = [Part.Wire([Part.Arc(_fc(p1), _fc(m), _fc(p2)).toShape()]) for p1, m, p2, _c in secs]
+        result = Part.makeLoft(wires, False, False, bool(branch.closed))
+        closed = bool(branch.closed)
     if result.isNull():
         raise AsInputError("AS_RESULT_INVALID", "Filet : surface vide.", location="Fillet")
     for label in spec.get("unapplied", ()):
         topdata.diagnostics.warning("AS_OPTION_NOT_APPLIED", location="Fillet",
                                     message_fr="Congé : « %s » n'est pas appliqué par ce calcul." % label)
-    topdata.diagnostics.info("AS_RIBBON_BUILT", location="Fillet", data={"points": len(branch), "closed": bool(branch.closed)},
-                             message_fr="Filet ruban : %d points de spine, %d sections." % (len(branch), len(secs)))
+    npts = len(branch) if branch is not None else len(wires)
+    topdata.diagnostics.info("AS_RIBBON_BUILT", location="Fillet", data={"points": npts, "closed": closed},
+                             message_fr="Filet ruban : %d points de spine, %d sections." % (npts, len(wires)))
     _journal(topdata, result, "face")
     return result
 
@@ -422,5 +516,26 @@ def make_chord_fillet_object(doc, name="AdvancedChordFillet"):
     obj.RadiusMode = "Corde"
     ensure_result_properties(obj)
     EdgeFilletProxy(obj)
+    obj.Document.recompute()
+    return obj
+
+
+def make_tritangent_fillet_object(doc, name="AdvancedTritangentFillet"):
+    """Congé tritangent : la bille touche les deux faces à utiliser et la face à retirer (son rayon en découle)."""
+    if doc is None:
+        return None
+    obj = doc.addObject("Part::FeaturePython", name)
+    _prop(obj, "App::PropertyLinkSub", "Face1", "Première face à utiliser")
+    _prop(obj, "App::PropertyLinkSub", "Face2", "Seconde face à utiliser")
+    _prop(obj, "App::PropertyLinkSub", "RemoveFace", "Face à retirer")
+    _prop(obj, "App::PropertyBool", "Flip1", "Bille du côté opposé à la normale de la face 1")
+    _prop(obj, "App::PropertyBool", "Flip2", "Bille du côté opposé à la normale de la face 2")
+    _prop(obj, "App::PropertyBool", "UseHelpPoint", "Choisir la solution la plus proche du point d'aide")
+    _prop(obj, "App::PropertyVector", "HelpPoint", "Point d'aide (départage les solutions)")
+    _prop(obj, "App::PropertyInteger", "Sections", "Nombre de sections du ruban")
+    obj.Flip1, obj.Flip2, obj.UseHelpPoint, obj.Sections = False, False, False, 40
+    _common_options(obj)
+    ensure_result_properties(obj)
+    ShapeFilletProxy(obj)
     obj.Document.recompute()
     return obj

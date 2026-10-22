@@ -179,6 +179,7 @@ SUBTYPE_FIELDS = {
 #: ordre des lignes du panneau quand il diffère de l'ordre de première apparition dans ``SUBTYPE_FIELDS`` (le type d'abord ;
 #: les sections « Référence » et « Projection » en dernier, comme dans la boîte de CATIA)
 FIELD_ORDER = {
+    "TritangentFillet": ("Face1", "Face2", "RemoveFace", "Ends", "UseConic", "ConicRatio", "Assemble"),
     "ShapeFillet": ("Face1", "Face2", "RadiusMode", "Radius", "Chord", "Ends", "UseConic", "ConicRatio", "TrimSupports", "Assemble"),
     "VariableFillet": ("Line1", "Points", "Values", "Radius", "Variation", "Ends", "SelectionMode", "UseConic", "ConicRatio",
                        "TrimRibbons", "Assemble"),
@@ -324,6 +325,10 @@ LABELS = {
     ("ChordFillet", "Ends"): {"*": "Extrémités :"}, ("ChordFillet", "SelectionMode"): {"*": "Mode de sélection :"},
     ("ChordFillet", "UseConic"): {"*": "Paramètre de ratio conique :"}, ("ChordFillet", "ConicRatio"): {"*": " "},
     ("ChordFillet", "TrimRibbons"): {"*": "Découpe des rubans"}, ("ChordFillet", "Assemble"): {"*": "Assemblage"},
+    ("TritangentFillet", "Face1"): {"*": "Faces à utiliser 1 :"}, ("TritangentFillet", "Face2"): {"*": "Faces à utiliser 2 :"},
+    ("TritangentFillet", "RemoveFace"): {"*": "Face à retirer :"}, ("TritangentFillet", "Ends"): {"*": "Extrémités :"},
+    ("TritangentFillet", "UseConic"): {"*": "Paramètre de ratio conique :"}, ("TritangentFillet", "ConicRatio"): {"*": " "},
+    ("TritangentFillet", "Assemble"): {"*": "Assemblage"},
     ("FaceFillet", "Face1"): {"*": "Face 1 :"}, ("FaceFillet", "Face2"): {"*": "Face 2 :"},
     ("FaceFillet", "Ends"): {"*": "Extrémités :"}, ("FaceFillet", "Radius"): {"*": "Rayon :"},
     ("FaceFillet", "UseConic"): {"*": "Paramètre conique :"}, ("FaceFillet", "ConicRatio"): {"*": " "},
@@ -541,6 +546,7 @@ def sections(entry_kind):
 
 #: champs masqués des features sans table de sous-types (propriétés techniques absentes de la boîte CATIA)
 HIDDEN = {
+    "TritangentFillet": ("Flip1", "Flip2", "UseHelpPoint", "HelpPoint", "Sections", "TrimRibbons"),
     "ShapeFillet": ("Flip1", "Flip2", "UseHelpPoint", "HelpPoint", "Sections", "TrimRibbons"),
     "FaceFillet": ("Flip1", "Flip2", "UseHelpPoint", "HelpPoint", "Sections", "TrimRibbons"),
     "Conic": ("UsePassPoint",),
@@ -556,6 +562,7 @@ HIDDEN = {
 
 #: champs grisés tant qu'une autre propriété n'a pas la bonne valeur : (feature, champ) -> (propriété, valeurs)
 ENABLED_WHEN = {
+    ("TritangentFillet", "ConicRatio"): ("UseConic", (True,)),
     ("ShapeFillet", "Radius"): ("RadiusMode", ("Rayon",)), ("ShapeFillet", "Chord"): ("RadiusMode", ("Corde",)),
     ("ShapeFillet", "ConicRatio"): ("UseConic", (True,)), ("VariableFillet", "ConicRatio"): ("UseConic", (True,)),
     ("ChordFillet", "ConicRatio"): ("UseConic", (True,)),
@@ -791,7 +798,7 @@ def apply_action(entry_kind, obj, action):
         obj.RefPoint = None
         obj.FromEnd = bool((here - b).Length < (here - a).Length)
 
-DIALOG_TITLE = {"ShapeFillet": "Définition du congé de raccordement", "VariableFillet": "Congé de rayon variable",
+DIALOG_TITLE = {"TritangentFillet": "Définition du congé tritangent", "ShapeFillet": "Définition du congé de raccordement", "VariableFillet": "Congé de rayon variable",
                 "ChordFillet": "Congé à longueur de corde", "EdgeFillet": "Définition du congé", "FaceFillet": "Congé face-face", "Offset": "Définition de la surface décalée", "VariableOffset": "Définition de la surface décalée variable",
                 "RoughOffset": "Définition de la surface décalée floue", "Sweep": "Définition de la surface de balayage", "Helix": "Définition de la courbe Hélice", "Spiral": "Définition de la courbe Spirale",
                 "Spline": "Définition de la courbe", "Spine": "Courbe de contrôle :", "Contour": "Définition du contour",

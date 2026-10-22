@@ -1520,3 +1520,10 @@ def test_bitangent_variable_and_chord_fillet_panels(doc, gui):
     o3, p3 = _panel(doc, "AdvancedSurface_ChordFillet")
     assert p3.form.windowTitle() == "Congé à longueur de corde"
     assert "Line1" in shown(p3) and "Radius" in shown(p3)
+
+
+def test_tritangent_fillet_panel(doc, gui):
+    o, p = _panel(doc, "AdvancedSurface_TritangentFillet")
+    assert p.form.windowTitle() == "Définition du congé tritangent"
+    assert {n for n, (_l, ed) in p._rows.items() if not ed.isHidden()} == {"Face1", "Face2", "RemoveFace", "Ends", "UseConic",
+                                                                          "ConicRatio", "Assemble"}
