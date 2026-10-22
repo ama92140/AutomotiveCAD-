@@ -250,3 +250,18 @@ def test_shape_fillet_trims_around_a_cylindrical_boss(doc):
     assert "AS_OPTION_NOT_APPLIED" not in _codes(f)
     shape = f.Shape
     assert shape.ShapeType == "Shell" and len(shape.Faces) == 3 and shape.isValid()          # floor ring + ribbon + cylinder above it
+
+
+def test_shape_fillet_trims_a_support_wider_than_the_other(doc):
+    """The floor is much wider than the wavy wall: the contact curve stops inside the floor, which is cut round the strip."""
+    pts = [V(x, 6 * math.sin(x / 9.0), 0) for x in range(0, 61, 6)]
+    curve = Part.BSplineCurve()
+    curve.interpolate(pts)
+    wall = _feat(doc, "Wall", curve.toShape().extrude(V(0, 0, 30)))
+    floor = _feat(doc, "Floor", Part.makePlane(80, 60, V(-10, -30, 10)))
+    f = RF.make_shape_fillet_object(doc)
+    f.Face1, f.Face2, f.Radius = (floor, ["Face1"]), (wall, ["Face1"]), 3.0
+    doc.recompute()
+    assert f.OperationSuccess, [d.message_fr for d in load_diagnostics(f).items]
+    assert "AS_OPTION_NOT_APPLIED" not in _codes(f)
+    assert f.Shape.ShapeType == "Shell" and len(f.Shape.Faces) == 3 and f.Shape.isValid()

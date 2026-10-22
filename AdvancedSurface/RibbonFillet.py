@@ -238,22 +238,71 @@ def _contact_edge(ribbon, points):
     return edge
 
 
-def _trimmed_support(support, ribbon, mine, other, tol):
+def _on_face(face, point):
+    """Point of ``face`` nearest to ``point``."""
+    return Part.Vertex(point).distToShape(face)[1][0][1]
+
+
+def _bridge(face, a, b):
+    """Edge from ``a`` to ``b`` lying on ``face`` (a straight segment when the face is flat there)."""
+    pts = [a + (b - a) * (i / 6.0) for i in range(7)]
+    on = [a] + [_on_face(face, p) for p in pts[1:-1]] + [b]
+    if max((p - q).Length for p, q in zip(pts, on)) < 1e-6:
+        return Part.makeLine(a, b)
+    curve = Part.BSplineCurve()
+    curve.interpolate(on)
+    return curve.toShape()
+
+
+def _strip_pieces(support, other_support, contact, mine):
+    """Pieces of ``support`` cut along the closed strip between the contact curve and the support intersection.
+
+    Used when the contact curve ends inside the support (the other support is narrower), where the curve alone cannot cut."""
+    from HybridOps import _pieces
+    inter = support.face.section(other_support.face)
+    if not inter.Edges:
+        return None, None
+    corner = []
+    for p in mine:
+        q = Part.Vertex(_fc(p)).distToShape(inter)[1][0][1]
+        if not corner or (q - corner[-1]).Length > 1e-6:
+            corner.append(q)
+    if len(corner) < 2:
+        return None, None
+    curve = Part.BSplineCurve()
+    curve.interpolate(corner)
+    ends = (contact.valueAt(contact.FirstParameter), contact.valueAt(contact.LastParameter))
+    first = _fc(mine[0])
+    start, finish = (ends[0], ends[1]) if (ends[0] - first).Length <= (ends[1] - first).Length else (ends[1], ends[0])
+    edges = [contact, _bridge(support.face, start, corner[0]), curve.toShape(), _bridge(support.face, finish, corner[-1])]
+    wire = Part.Wire(Part.__sortEdges__(edges))
+    if not wire.isClosed():
+        return None, None
+    mid = len(mine) // 2
+    inside = (_fc(mine[mid]) + corner[min(mid, len(corner) - 1)]) * 0.5
+    return _pieces(support.face, wire), Part.Vertex(inside)
+
+
+def _trimmed_support(support, ribbon, mine, other, tol, other_support=None):
     """Support face without the strip between its contact curve and the other support (None if it cannot be cut)."""
     from HybridOps import _pieces
-    pieces = _pieces(support.face, _contact_edge(ribbon, mine))
-    if len(pieces) < 2:
+    contact = _contact_edge(ribbon, mine)
+    pieces = _pieces(support.face, contact)
+    probe = None
+    if len(pieces) < 2 and other_support is not None:               # the curve stops inside the face: cut round the strip
+        pieces, probe = _strip_pieces(support, other_support, contact, mine)
+    if not pieces or len(pieces) < 2:
         return None
-    mid = len(mine) // 2
-    p, chord = np.asarray(mine[mid]), np.asarray(other[mid]) - np.asarray(mine[mid])
-    n = support.normal(*support.closest_uv(p))
-    toward = chord - float(chord @ n) * n                          # in the support plane, towards the other support
-    if np.linalg.norm(toward) <= tol:
-        return None
-    probe = Part.Vertex(_fc(p + 0.5 * toward))
+    if probe is None:
+        mid = len(mine) // 2
+        p, chord = np.asarray(mine[mid]), np.asarray(other[mid]) - np.asarray(mine[mid])
+        n = support.normal(*support.closest_uv(p))
+        toward = chord - float(chord @ n) * n                      # in the support plane, towards the other support
+        if np.linalg.norm(toward) <= tol:
+            return None
+        probe = Part.Vertex(_fc(p + 0.5 * toward))
     drop = min(pieces, key=lambda piece: probe.distToShape(piece)[0])
-    kept = [piece for piece in pieces if piece is not drop]
-    return kept
+    return [piece for piece in pieces if piece is not drop]
 
 
 def _trimmed_assembly(spec, ribbon, secs, topdata):
@@ -263,10 +312,11 @@ def _trimmed_assembly(spec, ribbon, secs, topdata):
     first = [np.asarray(s[0]) for s in secs]
     second = [np.asarray(s[2]) for s in secs]
     parts = [ribbon]
-    for support, flag, mine, other in ((spec["f1"], spec["trim1"], first, second), (spec["f2"], spec["trim2"], second, first)):
+    for support, flag, mine, other, counterpart in ((spec["f1"], spec["trim1"], first, second, spec["f2"]),
+                                                    (spec["f2"], spec["trim2"], second, first, spec["f1"])):
         if not flag:
             continue
-        kept = _trimmed_support(support, ribbon, mine, other, tol)
+        kept = _trimmed_support(support, ribbon, mine, other, tol, counterpart)
         if kept is None:
             raise AsInputError("AS_RESULT_INVALID", "la courbe de contact ne découpe pas le support", location="Fillet")
         parts.extend(kept)
