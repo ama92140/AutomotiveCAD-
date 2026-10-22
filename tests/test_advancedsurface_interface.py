@@ -1554,3 +1554,13 @@ def test_context_menu_creates_an_element_and_puts_it_in_the_field(doc, gui, monk
     child.editors["Point2"].write((10.0, 0.0, 0.0))
     assert child.accept() is True
     assert editor.read()[0] is child.obj
+
+
+def test_boundary_panel_follows_the_catia_dialog(doc, gui):
+    o, p = _panel(doc, "AdvancedSurface_WfBoundary")
+    assert p.form.windowTitle() == "Définition de la courbe frontière"
+    assert {n for n, (_l, ed) in p._rows.items() if not ed.isHidden()} == {"Propagation", "Line1", "Limit1", "Limit2"}
+    assert p.editors["Limit1"].isEnabled()
+    p.editors["Propagation"].write("Pas de propagation")
+    p.editors["Propagation"].changed.emit()
+    assert not p.editors["Limit1"].isEnabled() and not p.editors["Limit2"].isEnabled()

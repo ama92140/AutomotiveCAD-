@@ -106,31 +106,124 @@ def propagate_edges(start, edges, angle_deg, tol=None):
     return chosen
 
 
+PROPAGATIONS = ["Toutes les courbes frontières", "Continuité en point", "Continuité en tangence", "Pas de propagation"]
+
+
+def _free_edges(parent):
+    """Boundary edges of a surface: the edges used by one face only (every edge of a lone face)."""
+    return [e for e in parent.Edges if len(parent.ancestorsOfType(e, Part.Face)) <= 1] if parent.Faces else list(parent.Edges)
+
+
+def _same_point(a, b):
+    return (a - b).Length <= default_tolerance().resolution_length
+
+
+def _touching(edge, others):
+    ends = (edge.valueAt(edge.FirstParameter), edge.valueAt(edge.LastParameter))
+    return [o for o in others if any(_same_point(p, q) for p in ends
+                                     for q in (o.valueAt(o.FirstParameter), o.valueAt(o.LastParameter)))]
+
+
+def _connected(start, pool):
+    """Edges of ``pool`` reachable from ``start`` through shared vertices, whatever the angle."""
+    chosen, todo = [start], [start]
+    while todo:
+        cur = todo.pop()
+        for other in _touching(cur, pool):
+            if not any(other.isSame(c) for c in chosen):
+                chosen.append(other)
+                todo.append(other)
+    return chosen
+
+
+def _chain_points(edges):
+    """Edges in chain order with the start point of each one (and the end of the last)."""
+    wire = Part.Wire(Part.__sortEdges__(edges))
+    ordered = wire.OrderedEdges
+    pts = []
+    for e in ordered:
+        fwd = e.Orientation == "Forward"
+        pts.append(e.valueAt(e.FirstParameter if fwd else e.LastParameter))
+    last = ordered[-1]
+    pts.append(last.valueAt(last.LastParameter if last.Orientation == "Forward" else last.FirstParameter))
+    return ordered, pts, wire.isClosed()
+
+
+def _limit_chain(edges, picked, limits):
+    """Part of the chain ``edges`` that contains ``picked`` and is bounded by the limit points (one or two)."""
+    ordered, pts, closed = _chain_points(edges)
+    n = len(ordered)
+    mid = lambda e: e.valueAt(0.5 * (e.FirstParameter + e.LastParameter))                          # noqa: E731
+    k = next(i for i, e in enumerate(ordered) if _same_point(mid(e), mid(picked)))                  # ordered edges are copies
+    idx = []
+    for p in limits:
+        hits = [i for i in range(n + (0 if closed else 1)) if _same_point(pts[i], p)]
+        if not hits:
+            raise AsInputError("AS_INPUT_INVALID", "Limite : le point n'appartient pas à la courbe frontière.",
+                               location="Wireframe", data={"field": "Limit1"})
+        idx.append(hits[0])
+    if not closed:
+        a = max([i for i in idx if i <= k], default=0)
+        b = min([i for i in idx if i > k], default=n)
+        return ordered[a:b]
+    if len(idx) == 1:                                             # closed curve cut open at the limit
+        return ordered[idx[0]:] + ordered[:idx[0]]
+    start = min(idx, key=lambda i: (k - i) % n)
+    stop = min(idx, key=lambda i: ((i - k) % n) or n)
+    count = ((stop - start) % n) or n
+    return [ordered[(start + t) % n] for t in range(count)]
+
+
 def _read_boundary(obj):
     shape = _shape(obj, "Line1")
-    mode = str(obj.SubType)
+    ref = obj.Line1
+    target = ref[0] if isinstance(ref, (tuple, list)) else ref
+    mode = str(obj.Propagation) if hasattr(obj, "Propagation") else None
+    limits = []
+    for name in ("Limit1", "Limit2"):
+        if hasattr(obj, name) and not _is_unset(getattr(obj, name)):
+            limits.append(_shape(obj, name).Vertexes[0].Point)
+    if mode is None:                                                 # objects saved before the CATIA dialog
+        mode = PROPAGATIONS[2] if (shape.ShapeType == "Edge" and bool(getattr(obj, "Propagate", False))) else \
+            PROPAGATIONS[3] if shape.ShapeType == "Edge" else PROPAGATIONS[0]
     if shape.ShapeType == "Edge":
-        parent = None
-        if bool(obj.Propagate):
-            ref = obj.Line1
-            target = ref[0] if isinstance(ref, (tuple, list)) else ref
-            parent = target.Shape.Edges
-        return {"edge": shape, "all": parent, "angle": float(obj.PropagationAngle), "mode": "edge"}
+        parent = target.Shape
+        pool = _free_edges(parent)
+        if not any(shape.isSame(e) for e in pool):
+            pool = list(parent.Edges)
+        return {"edge": shape, "pool": pool, "mode": mode, "angle": float(getattr(obj, "PropagationAngle", 0.5)),
+                "limits": limits}
     if not shape.Faces:
         raise AsInputError("AS_INPUT_INVALID", "Boundary : une face ou une arête est attendue.", location="Wireframe",
                            data={"field": "Line1"})
     face = shape.Faces[0]
-    if mode == "Complet":
-        return {"edges": list(face.OuterWire.Edges), "mode": "full"}
-    return {"edges": list(face.Edges), "mode": "all"}
+    edges = list(face.OuterWire.Edges) if shape.ShapeType == "Face" and mode != PROPAGATIONS[0] else _free_edges(shape)
+    return {"edges": edges, "mode": "faces", "limits": limits}
 
 
 def _compute_boundary(spec, topdata):
-    if spec["mode"] == "edge":
-        edges = propagate_edges(spec["edge"], spec["all"], spec["angle"]) if spec["all"] else [spec["edge"]]
-    else:
+    if spec["mode"] == "faces":
         edges = spec["edges"]
-    shape = Part.Wire(Part.__sortEdges__(edges)) if len(edges) > 1 else edges[0]
+    else:
+        mode, edge, pool = spec["mode"], spec["edge"], spec["pool"]
+        if mode == PROPAGATIONS[3]:
+            edges = [edge]
+        elif mode == PROPAGATIONS[2]:
+            edges = propagate_edges(edge, pool, spec["angle"])
+        elif mode == PROPAGATIONS[1]:
+            edges = _connected(edge, pool)
+        else:                                                         # all the boundary curves of the surface
+            edges = pool
+        if spec["limits"] and edge is not None:
+            comp = _connected(edge, edges)
+            edges = _limit_chain(comp, edge, spec["limits"])
+    if len(edges) == 1:
+        shape = edges[0]
+    else:
+        try:
+            shape = Part.Wire(Part.__sortEdges__(edges))
+        except Part.OCCError:
+            shape = Part.Compound(edges)                              # several disjoint boundary curves
     return _result(shape, topdata, "AS_RESULT_INVALID", "Boundary : aucune arête.")
 
 
@@ -449,6 +542,11 @@ def make_boundary_object(doc, name="AdvancedBoundary"):
     _prop(obj, "App::PropertyBool", "Propagate", "Arête : propager en continuité tangente")
     _prop(obj, "App::PropertyFloat", "PropagationAngle", "Seuil de tangence (degrés)")
     obj.Propagate, obj.PropagationAngle = False, 0.5
+    _prop(obj, "App::PropertyEnumeration", "Propagation", "Type de propagation")
+    obj.Propagation = PROPAGATIONS
+    obj.Propagation = PROPAGATIONS[0]
+    _prop(obj, "App::PropertyLinkSub", "Limit1", "Limite 1 (sommet)")
+    _prop(obj, "App::PropertyLinkSub", "Limit2", "Limite 2 (sommet)")
     return _finish(obj, BoundaryProxy, doc)
 
 

@@ -179,6 +179,7 @@ SUBTYPE_FIELDS = {
 #: ordre des lignes du panneau quand il diffère de l'ordre de première apparition dans ``SUBTYPE_FIELDS`` (le type d'abord ;
 #: les sections « Référence » et « Projection » en dernier, comme dans la boîte de CATIA)
 FIELD_ORDER = {
+    "Boundary": ("Propagation", "Line1", "Limit1", "Limit2"),
     "TritangentFillet": ("Face1", "Face2", "RemoveFace", "Ends", "UseConic", "ConicRatio", "Assemble"),
     "ShapeFillet": ("Face1", "Face2", "RadiusMode", "Radius", "Chord", "Ends", "UseConic", "ConicRatio", "TrimSupports", "Assemble"),
     "VariableFillet": ("Line1", "Points", "Values", "Radius", "Variation", "Ends", "SelectionMode", "UseConic", "ConicRatio",
@@ -329,6 +330,8 @@ LABELS = {
     ("TritangentFillet", "RemoveFace"): {"*": "Face à retirer :"}, ("TritangentFillet", "Ends"): {"*": "Extrémités :"},
     ("TritangentFillet", "UseConic"): {"*": "Paramètre de ratio conique :"}, ("TritangentFillet", "ConicRatio"): {"*": " "},
     ("TritangentFillet", "Assemble"): {"*": "Assemblage"},
+    ("Boundary", "Propagation"): {"*": "Type de propagation :"}, ("Boundary", "Line1"): {"*": "Arête de la surface :"},
+    ("Boundary", "Limit1"): {"*": "Limite1 :"}, ("Boundary", "Limit2"): {"*": "Limite2 :"},
     ("FaceFillet", "Face1"): {"*": "Face 1 :"}, ("FaceFillet", "Face2"): {"*": "Face 2 :"},
     ("FaceFillet", "Ends"): {"*": "Extrémités :"}, ("FaceFillet", "Radius"): {"*": "Rayon :"},
     ("FaceFillet", "UseConic"): {"*": "Paramètre conique :"}, ("FaceFillet", "ConicRatio"): {"*": " "},
@@ -546,6 +549,7 @@ def sections(entry_kind):
 
 #: champs masqués des features sans table de sous-types (propriétés techniques absentes de la boîte CATIA)
 HIDDEN = {
+    "Boundary": ("SubType", "Propagate", "PropagationAngle"),
     "TritangentFillet": ("Flip1", "Flip2", "UseHelpPoint", "HelpPoint", "Sections", "TrimRibbons"),
     "ShapeFillet": ("Flip1", "Flip2", "UseHelpPoint", "HelpPoint", "Sections", "TrimRibbons"),
     "FaceFillet": ("Flip1", "Flip2", "UseHelpPoint", "HelpPoint", "Sections", "TrimRibbons"),
@@ -562,6 +566,8 @@ HIDDEN = {
 
 #: champs grisés tant qu'une autre propriété n'a pas la bonne valeur : (feature, champ) -> (propriété, valeurs)
 ENABLED_WHEN = {
+    ("Boundary", "Limit1"): ("Propagation", ("Toutes les courbes frontières", "Continuité en point", "Continuité en tangence")),
+    ("Boundary", "Limit2"): ("Propagation", ("Toutes les courbes frontières", "Continuité en point", "Continuité en tangence")),
     ("TritangentFillet", "ConicRatio"): ("UseConic", (True,)),
     ("ShapeFillet", "Radius"): ("RadiusMode", ("Rayon",)), ("ShapeFillet", "Chord"): ("RadiusMode", ("Corde",)),
     ("ShapeFillet", "ConicRatio"): ("UseConic", (True,)), ("VariableFillet", "ConicRatio"): ("UseConic", (True,)),
@@ -653,7 +659,7 @@ DEFAULT_PLACEHOLDERS = {"AxisRef": "Défaut (axe Z)", "RefDirection": "Aucune s�
 
 #: type d'élément attendu par les champs de sélection sans ambiguïté (les autres acceptent arête, face ou objet entier) :
 #: un clic sur un autre type d'élément est refusé avec un message (sélection depuis la vue 3D)
-EXPECTED_SUB = {"Face1": "Face", "Face2": "Face", "RefPlane": "Face", "RefSurface": "Face", "TargetSurface": "Face",
+EXPECTED_SUB = {"Limit1": "Vertex", "Limit2": "Vertex", "Face1": "Face", "Face2": "Face", "RefPlane": "Face", "RefSurface": "Face", "TargetSurface": "Face",
                 "Support1": "Face", "Support2": "Face", "RefPoint": "Vertex", "Points": "Vertex", "ProjSurface": "Face",
                 "Support": "Face", "BisectorPoint": "Vertex", "Surface": "Face", "StartPoint": "Vertex"}
 
@@ -817,7 +823,7 @@ def apply_action(entry_kind, obj, action):
         obj.RefPoint = None
         obj.FromEnd = bool((here - b).Length < (here - a).Length)
 
-DIALOG_TITLE = {"TritangentFillet": "Définition du congé tritangent", "ShapeFillet": "Définition du congé de raccordement", "VariableFillet": "Congé de rayon variable",
+DIALOG_TITLE = {"Boundary": "Définition de la courbe frontière", "TritangentFillet": "Définition du congé tritangent", "ShapeFillet": "Définition du congé de raccordement", "VariableFillet": "Congé de rayon variable",
                 "ChordFillet": "Congé à longueur de corde", "EdgeFillet": "Définition du congé", "FaceFillet": "Congé face-face", "Offset": "Définition de la surface décalée", "VariableOffset": "Définition de la surface décalée variable",
                 "RoughOffset": "Définition de la surface décalée floue", "Sweep": "Définition de la surface de balayage", "Helix": "Définition de la courbe Hélice", "Spiral": "Définition de la courbe Spirale",
                 "Spline": "Définition de la courbe", "Spine": "Courbe de contrôle :", "Contour": "Définition du contour",

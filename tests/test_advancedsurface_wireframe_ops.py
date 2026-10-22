@@ -63,13 +63,32 @@ def test_boundary_edge_propagation(doc):
     names = {i + 1: e for i, e in enumerate(f.Shape.Edges)}
     line_idx = [i for i, e in names.items() if e.Length == pytest.approx(10.0) and e.valueAt(0).y == pytest.approx(0.0)][0]
     b = W.make_boundary_object(doc)
-    b.Line1, b.Propagate = (f, ["Edge%d" % line_idx]), True
+    b.Line1, b.Propagation = (f, ["Edge%d" % line_idx]), "Continuité en tangence"
     doc.recompute()
     assert b.OperationSuccess
     assert len(b.Shape.Edges) == 3                       # bottom line + arc + top line
-    b.Propagate = False
+    b.Propagation = "Pas de propagation"
     doc.recompute()
     assert len(b.Shape.Edges) == 1
+    b.Propagation = "Continuité en point"                    # any angle: the whole connected boundary
+    doc.recompute()
+    assert len(b.Shape.Edges) == 4
+    b.Propagation = "Toutes les courbes frontières"
+    doc.recompute()
+    assert len(b.Shape.Edges) == 4 and b.Shape.isClosed()
+
+
+def test_boundary_limits_cut_the_chain(doc):
+    f = _feat(doc, "F", Part.makePlane(10, 10))
+    edge = [i + 1 for i, e in enumerate(f.Shape.Edges) if e.BoundBox.YMax < 1e-9][0]            # bottom edge y = 0
+    corner = _feat(doc, "C", Part.Vertex(V(10, 0, 0)))
+    top = _feat(doc, "T", Part.Vertex(V(10, 10, 0)))
+    b = W.make_boundary_object(doc)
+    b.Line1, b.Propagation = (f, ["Edge%d" % edge]), "Continuité en point"
+    b.Limit1, b.Limit2 = (corner, ["Vertex1"]), (top, ["Vertex1"])
+    doc.recompute()
+    assert b.OperationSuccess, _codes(b)
+    assert abs(b.Shape.Length - 30.0) < 1e-9                                  # the long way round, through the picked edge
 
 
 def test_boundary_missing(doc):
