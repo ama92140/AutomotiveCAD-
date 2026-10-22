@@ -1104,6 +1104,37 @@ def test_offset_panels(doc, gui):
     assert shown(p3) == {"SourceSurface", "Distance", "Deviation"}
 
 
+def test_fillet_panels_and_tangent_propagation(doc, gui):
+    from RibbonFillet import make_edge_fillet_object
+    from advanced_surface_core.persist import load_diagnostics
+    shown = lambda panel: {n for n, (_l, ed) in panel._rows.items() if not ed.isHidden()}       # noqa: E731
+    obj, panel = _panel(doc, "AdvancedSurface_EdgeFillet")
+    assert panel.form.windowTitle() == "Définition du congé"
+    assert shown(panel) == {"Line1", "Ends", "Radius", "EndRadius", "SelectionMode", "UseConic", "ConicRatio", "TrimRibbons",
+                            "Assemble"}
+    assert not panel.editors["ConicRatio"].isEnabled() and panel.editors["Assemble"].read() is True
+    panel.editors["UseConic"].write(True)
+    panel.editors["UseConic"].changed.emit()
+    assert panel.editors["ConicRatio"].isEnabled()
+    o2, p2 = _panel(doc, "AdvancedSurface_FaceFillet")
+    assert p2.form.windowTitle() == "Congé face-face"
+    assert shown(p2) == {"Face1", "Face2", "Ends", "Radius", "UseConic", "ConicRatio", "Assemble"}
+    # a rounded slab: selecting one edge of the top face propagates along the four tangent-continuous edges only in Tangence mode
+    box = _feat(doc, "Box", Part.makeBox(10, 10, 10))
+    top = [i + 1 for i, e in enumerate(box.Shape.Edges) if abs(e.BoundBox.ZMin - 10) < 1e-9 and abs(e.BoundBox.ZMax - 10) < 1e-9]
+    f = make_edge_fillet_object(doc)
+    f.Line1, f.Radius = (box, ["Edge%d" % top[0]]), 1.0
+    doc.recompute()
+    assert f.OperationSuccess, [d.message_fr for d in load_diagnostics(f).items]
+    vol_one = f.Shape.Volume
+    f.SelectionMode = "Arêtes"
+    doc.recompute()
+    assert f.Shape.Volume > vol_one - 1e-9                                                    # only the chosen edge is rounded
+    f.Ends = "Maximum"
+    doc.recompute()
+    assert f.OperationSuccess and "AS_OPTION_NOT_APPLIED" in [d.code for d in load_diagnostics(f).items]
+
+
 def test_features_without_modes_still_show_everything(doc, gui):
     obj, panel = _panel(doc, "AdvancedSurface_Join")
     assert all(not ed.isHidden() for _l, ed in panel._rows.values())

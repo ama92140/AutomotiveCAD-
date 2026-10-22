@@ -179,6 +179,8 @@ SUBTYPE_FIELDS = {
 #: ordre des lignes du panneau quand il diffère de l'ordre de première apparition dans ``SUBTYPE_FIELDS`` (le type d'abord ;
 #: les sections « Référence » et « Projection » en dernier, comme dans la boîte de CATIA)
 FIELD_ORDER = {
+    "EdgeFillet": ("Line1", "Ends", "Radius", "EndRadius", "SelectionMode", "UseConic", "ConicRatio", "TrimRibbons", "Assemble"),
+    "FaceFillet": ("Face1", "Face2", "Ends", "Radius", "UseConic", "ConicRatio", "Assemble"),
     "Offset": ("SourceSurface", "Distance", "Reverse", "BothSides", "Smoothing", "Deviation"),
     "VariableOffset": ("SourceSurface", "Distance", "Points", "Values", "Reverse"),
     "RoughOffset": ("SourceSurface", "Distance", "Deviation"),
@@ -297,6 +299,15 @@ LABELS = {
     ("VariableOffset", "Reverse"): {"*": "Inverser la direction"},
     ("RoughOffset", "SourceSurface"): {"*": "Surface :"}, ("RoughOffset", "Distance"): {"*": "Distance :"},
     ("RoughOffset", "Deviation"): {"*": "Déviation :"},
+    ("EdgeFillet", "Line1"): {"*": "Objet(s) :"}, ("EdgeFillet", "Ends"): {"*": "Extrémités :"},
+    ("EdgeFillet", "Radius"): {"*": "Rayon :"}, ("EdgeFillet", "EndRadius"): {"*": "Rayon d'arrivée (0 = constant) :"},
+    ("EdgeFillet", "SelectionMode"): {"*": "Mode de sélection :"},
+    ("EdgeFillet", "UseConic"): {"*": "Paramètre de ratio conique :"}, ("EdgeFillet", "ConicRatio"): {"*": " "},
+    ("EdgeFillet", "TrimRibbons"): {"*": "Découpe des rubans"}, ("EdgeFillet", "Assemble"): {"*": "Assemblage"},
+    ("FaceFillet", "Face1"): {"*": "Face 1 :"}, ("FaceFillet", "Face2"): {"*": "Face 2 :"},
+    ("FaceFillet", "Ends"): {"*": "Extrémités :"}, ("FaceFillet", "Radius"): {"*": "Rayon :"},
+    ("FaceFillet", "UseConic"): {"*": "Paramètre conique :"}, ("FaceFillet", "ConicRatio"): {"*": " "},
+    ("FaceFillet", "Assemble"): {"*": "Assemblage"},
     ("Sweep", "Radius"): {"*": "Rayon :"}, ("Sweep", "Angle2"): {"*": "Angle 2 :"},
     ("Sweep", "RefSurface2"): {"*": "Seconde surface de tangence :"},
     ("Sweep", "Guide2"): {"*": "Courbe guide 2 :"},
@@ -510,6 +521,7 @@ def sections(entry_kind):
 
 #: champs masqués des features sans table de sous-types (propriétés techniques absentes de la boîte CATIA)
 HIDDEN = {
+    "FaceFillet": ("Flip1", "Flip2", "UseHelpPoint", "HelpPoint", "Sections", "TrimRibbons"),
     "Conic": ("UsePassPoint",),
     "Spine": ("Reverse",),
     "Helix": ("Direction", "Point2", "Radius", "Reverse"),
@@ -523,6 +535,7 @@ HIDDEN = {
 
 #: champs grisés tant qu'une autre propriété n'a pas la bonne valeur : (feature, champ) -> (propriété, valeurs)
 ENABLED_WHEN = {
+    ("EdgeFillet", "ConicRatio"): ("UseConic", (True,)), ("FaceFillet", "ConicRatio"): ("UseConic", (True,)),
     ("Offset", "Deviation"): ("Smoothing", ("Local", "Global")),
     ("Sweep", "AngularCorrectionValue"): ("AngularCorrection", (True,)),
     ("Sweep", "GuideDeviationValue"): ("GuideDeviation", (True,)),
@@ -754,7 +767,7 @@ def apply_action(entry_kind, obj, action):
         obj.RefPoint = None
         obj.FromEnd = bool((here - b).Length < (here - a).Length)
 
-DIALOG_TITLE = {"Offset": "Définition de la surface décalée", "VariableOffset": "Définition de la surface décalée variable",
+DIALOG_TITLE = {"EdgeFillet": "Définition du congé", "FaceFillet": "Congé face-face", "Offset": "Définition de la surface décalée", "VariableOffset": "Définition de la surface décalée variable",
                 "RoughOffset": "Définition de la surface décalée floue", "Sweep": "Définition de la surface de balayage", "Helix": "Définition de la courbe Hélice", "Spiral": "Définition de la courbe Spirale",
                 "Spline": "Définition de la courbe", "Spine": "Courbe de contrôle :", "Contour": "Définition du contour",
                 "Isoparametric": "Isoparamètre", "Corner": "Définition du coin", "Connect": "Définition d'une courbe de raccord",

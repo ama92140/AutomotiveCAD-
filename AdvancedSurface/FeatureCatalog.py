@@ -132,9 +132,9 @@ CATALOG = [
           G_HYBRID, "HybridTopo", "make_near_object"),
     # --- filets, développements --------------------------------------------------------------------------------
     Entry("AdvancedSurface_FaceFillet", "Congé face-face", "Filet ruban à bille roulante entre deux faces",
-          G_FILLET, "RibbonFillet", "make_face_fillet_object"),
+          G_FILLET, "RibbonFillet", "make_face_fillet_object", "FaceFillet"),
     Entry("AdvancedSurface_EdgeFillet", "Congé d'arête", "Filet d'arêtes d'un volume, rayon constant ou variable",
-          G_FILLET, "RibbonFillet", "make_edge_fillet_object"),
+          G_FILLET, "RibbonFillet", "make_edge_fillet_object", "EdgeFillet"),
     Entry("AdvancedSurface_Unfold", "Dépliage", "Aplatit une face en minimisant la distorsion (rapport fourni)",
           G_FILLET, "DevelopOps", "make_unfold_object"),
     Entry("AdvancedSurface_Develop", "Développé", "Développe une surface développable (refuse sinon)",

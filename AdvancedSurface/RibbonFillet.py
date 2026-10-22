@@ -87,7 +87,7 @@ def _read_face_fillet(obj):
         raise AsInputError("AS_INPUT_INVALID", "Au moins 3 sections sont nécessaires.", location="Fillet", data={"field": "Sections"})
     return {"f1": _FaceSurface(_face(obj, "Face1")), "f2": _FaceSurface(_face(obj, "Face2")), "radius": radius,
             "sign1": -1.0 if bool(obj.Flip1) else 1.0, "sign2": -1.0 if bool(obj.Flip2) else 1.0,
-            "help": _v(obj.HelpPoint) if bool(obj.UseHelpPoint) else None, "count": count}
+            "help": _v(obj.HelpPoint) if bool(obj.UseHelpPoint) else None, "count": count, "unapplied": _unapplied(obj)}
 
 
 def _compute_face_fillet(spec, topdata):
@@ -113,10 +113,42 @@ def _compute_face_fillet(spec, topdata):
     result = Part.makeLoft(wires, False, False, bool(branch.closed))
     if result.isNull():
         raise AsInputError("AS_RESULT_INVALID", "Filet : surface vide.", location="Fillet")
+    for label in spec.get("unapplied", ()):
+        topdata.diagnostics.warning("AS_OPTION_NOT_APPLIED", location="Fillet",
+                                    message_fr="Congé : « %s » n'est pas appliqué par ce calcul." % label)
     topdata.diagnostics.info("AS_RIBBON_BUILT", location="Fillet", data={"points": len(branch), "closed": bool(branch.closed)},
                              message_fr="Filet ruban : %d points de spine, %d sections." % (len(branch), len(secs)))
     _journal(topdata, result, "face")
     return result
+
+
+END_MODES = ["Lisse", "Droite", "Maximum", "Minimum"]
+SELECTION_MODES = ["Tangence", "Minimum", "Intersection", "Arêtes"]
+
+
+def _common_options(obj):
+    """Options communes des boîtes de congé CATIA : extrémités, paramètre conique, découpe des rubans, assemblage."""
+    _prop(obj, "App::PropertyEnumeration", "Ends", "Extrémités")
+    obj.Ends = END_MODES
+    obj.Ends = END_MODES[0]
+    _prop(obj, "App::PropertyBool", "UseConic", "Paramètre de ratio conique")
+    _prop(obj, "App::PropertyFloat", "ConicRatio", "Valeur du ratio conique")
+    _prop(obj, "App::PropertyBool", "TrimRibbons", "Découpe des rubans")
+    _prop(obj, "App::PropertyBool", "Assemble", "Assemblage")
+    obj.UseConic = obj.TrimRibbons = False
+    obj.ConicRatio, obj.Assemble = 0.5, True
+
+
+def _unapplied(obj):
+    """Options affichées mais sans effet sur ce calcul, à signaler."""
+    out = []
+    if str(getattr(obj, "Ends", "Lisse")) != "Lisse":
+        out.append("Extrémités « %s »" % obj.Ends)
+    if bool(getattr(obj, "UseConic", False)):
+        out.append("Paramètre de ratio conique")
+    if bool(getattr(obj, "TrimRibbons", False)):
+        out.append("Découpe des rubans")
+    return out
 
 
 def _read_edge_fillet(obj):
@@ -135,7 +167,16 @@ def _read_edge_fillet(obj):
     for name, value in (("Radius", r1), ("EndRadius", r2)):
         if value <= default_tolerance().resolution_length:
             raise AsInputError("AS_INPUT_INVALID", "%s invalide (%g)." % (name, value), location="Fillet", data={"field": name})
-    return {"solid": solid, "edges": edges, "r1": r1, "r2": r2}
+    if str(getattr(obj, "SelectionMode", "Tangence")) == "Tangence" and names:        # propagate along tangent continuity
+        from WireframeOps import propagate_edges
+        picked, seen = [], []
+        for e in edges:
+            for p in propagate_edges(e, list(solid.Edges), 0.5):
+                if not any(p.isSame(q) for q in seen):
+                    seen.append(p)
+                    picked.append(p)
+        edges = picked
+    return {"solid": solid, "edges": edges, "r1": r1, "r2": r2, "unapplied": _unapplied(obj)}
 
 
 def _compute_edge_fillet(spec, topdata):
@@ -152,6 +193,9 @@ def _compute_edge_fillet(spec, topdata):
         raise AsInputError("AS_RESULT_INVALID",
                            "Filet d'arêtes : résultat invalide (rayon %.4g mm trop grand pour la géométrie ?)." % spec["r1"],
                            location="Fillet", data={"radius": spec["r1"]})
+    for label in spec.get("unapplied", ()):
+        topdata.diagnostics.warning("AS_OPTION_NOT_APPLIED", location="Fillet",
+                                    message_fr="Congé : « %s » n'est pas appliqué par ce calcul." % label)
     _journal(topdata, result, "face")
     return result
 
@@ -173,6 +217,7 @@ def make_face_fillet_object(doc, name="AdvancedFaceFillet"):
     _prop(obj, "App::PropertyVector", "HelpPoint", "Point d'aide (départage les solutions)")
     _prop(obj, "App::PropertyInteger", "Sections", "Nombre de sections du ruban")
     obj.Radius, obj.Flip1, obj.Flip2, obj.UseHelpPoint, obj.Sections = 5.0, False, False, False, 40
+    _common_options(obj)
     ensure_result_properties(obj)
     FaceFilletProxy(obj)
     obj.Document.recompute()
@@ -187,6 +232,10 @@ def make_edge_fillet_object(doc, name="AdvancedEdgeFillet"):
     _prop(obj, "App::PropertyFloat", "Radius", "Rayon (mm), ou rayon de départ")
     _prop(obj, "App::PropertyFloat", "EndRadius", "Rayon d'arrivée (mm, 0 = rayon constant)")
     obj.Radius, obj.EndRadius = 2.0, 0.0
+    _common_options(obj)
+    _prop(obj, "App::PropertyEnumeration", "SelectionMode", "Mode de sélection")
+    obj.SelectionMode = SELECTION_MODES
+    obj.SelectionMode = SELECTION_MODES[0]
     ensure_result_properties(obj)
     EdgeFilletProxy(obj)
     obj.Document.recompute()
