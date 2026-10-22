@@ -1527,3 +1527,11 @@ def test_tritangent_fillet_panel(doc, gui):
     assert p.form.windowTitle() == "Définition du congé tritangent"
     assert {n for n, (_l, ed) in p._rows.items() if not ed.isHidden()} == {"Face1", "Face2", "RemoveFace", "Ends", "UseConic",
                                                                           "ConicRatio", "Assemble"}
+
+
+def test_reference_point_accepts_a_click_on_a_curve_and_takes_the_nearest_end(doc, gui):
+    line = _feat(doc, "L", Part.makeLine(V(0, 0, 0), V(0, 0, 8)))
+    obj, panel = _panel(doc, "AdvancedSurface_WfPoint")
+    panel.editors["RefPoint"].activated.emit()
+    _click(panel, line, "Edge1", pos=(0.0, 0.0, 7.0))
+    assert panel.editors["RefPoint"].read() == (line, "Vertex2")

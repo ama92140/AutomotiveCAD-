@@ -755,6 +755,21 @@ class FeaturePanel:
             pass
         self._observer = None
 
+    @staticmethod
+    def _nearest_end(target, edge_name, pos):
+        """``VertexN`` of ``target`` closest to the click position among the two ends of ``edge_name`` (None if unknown)."""
+        try:
+            shape = target.Shape
+            ends = shape.getElement(edge_name).Vertexes
+            click = App.Vector(*[float(c) for c in pos])
+            end = min(ends, key=lambda v: (v.Point - click).Length)
+            for i, v in enumerate(shape.Vertexes, 1):
+                if v.isSame(end):
+                    return "Vertex%d" % i
+        except Exception:
+            pass
+        return None
+
     def on_pick(self, doc_name, obj_name, sub, pos):
         """Clic dans la vue 3D sur ``obj_name``/``sub`` : renseigne le champ armé."""
         if self._active is None:
@@ -783,6 +798,8 @@ class FeaturePanel:
             self._after_pick(name, advance=False)
             return
         expected = PS.expected_sub(name)
+        if expected == "Vertex" and sub.startswith("Edge"):          # a click on a curve picks its end nearest to the click
+            sub = self._nearest_end(target, sub, pos) or sub
         if sub and expected and not sub.startswith(expected):
             self.show_status("%s : cliquez sur une %s (« %s » n'en est pas une)." % (spec.label, expected.lower(), sub))
             return
