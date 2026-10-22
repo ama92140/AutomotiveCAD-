@@ -60,11 +60,27 @@ def _shape(obj, name):
     subs = []
     if isinstance(ref, (tuple, list)) and len(ref) > 1:
         subs = [s for s in (ref[1] if isinstance(ref[1], (list, tuple)) else [ref[1]]) if s]
+    if getattr(target, "TypeId", "") == "App::Plane":              # origin plane: no Shape, only a placement
+        placement = target.getGlobalPlacement() if hasattr(target, "getGlobalPlacement") else target.Placement
+        return Part.Face(Part.Plane(placement.Base, placement.Rotation.multVec(App.Vector(0, 0, 1))).toShape(-1.0, 1.0, -1.0, 1.0))
     try:
         return target.Shape.getElement(subs[0]) if subs else target.Shape
     except Exception as exc:
         raise AsInputError("AS_ELEMENT_LOST", "%s : élément introuvable (%s)." % (name, exc), location="Hybrid",
                            data={"field": name}) from exc
+
+
+def _unbounded_plane(shape, reference):
+    """A plane is infinite for cutting: a single planar face becomes a plane far larger than ``reference``."""
+    if len(shape.Faces) != 1 or shape.ShapeType not in ("Face", "Shell", "Compound"):
+        return shape
+    surf = shape.Faces[0].Surface
+    if type(surf).__name__ != "Plane":
+        return shape
+    reach = max(1e3, 20.0 * reference.BoundBox.DiagonalLength)
+    centre = reference.BoundBox.Center
+    u, v = surf.parameter(centre)
+    return surf.toShape(u - reach, u + reach, v - reach, v + reach)
 
 
 # ---------------------------------------------------------------------------
@@ -284,7 +300,7 @@ def _read_split(obj):
     if target.isSame(cutter):
         raise AsInputError("AS_INPUT_INVALID", "L'élément de coupe est le même que l'élément à couper : choisissez une autre "
                            "courbe ou surface de coupe.", location="Hybrid", data={"field": "Line2"})
-    return {"target": target, "cutter": cutter, "point": _fc(_v(obj.Point1)),
+    return {"target": target, "cutter": _unbounded_plane(cutter, target), "cutter_raw": cutter, "point": _fc(_v(obj.Point1)),
             "other": bool(obj.OtherSide), "tol": default_tolerance().resolution_length}
 
 
@@ -300,9 +316,9 @@ def _lies_on(cutter, target, tol):
 
 def _compute_split(spec, topdata):
     pieces = _pieces(spec["target"], spec["cutter"])
-    if len(pieces) < 2 and not spec["target"].Faces and spec["cutter"].Faces and len(spec["target"].Edges) == 1 and             _lies_on(spec["target"].Edges[0], spec["cutter"], max(spec["tol"], 1e-4)):
+    if len(pieces) < 2 and not spec["target"].Faces and spec["cutter"].Faces and len(spec["target"].Edges) == 1 and             _lies_on(spec["target"].Edges[0], spec["cutter_raw"], max(spec["tol"], 1e-4)):
         # a curve cannot be cut by the surface it lies on: the roles are inverted, so cut the surface by the curve
-        spec = dict(spec, target=spec["cutter"], cutter=spec["target"])
+        spec = dict(spec, target=spec["cutter_raw"], cutter=spec["target"])
         topdata.diagnostics.warning("AS_SPLIT_ROLES_SWAPPED", location="Hybrid",
                                     message_fr="Découpe : la courbe repose sur la surface, les rôles ont été inversés "
                                                "(la surface est découpée par la courbe).")
@@ -319,7 +335,8 @@ def _compute_split(spec, topdata):
 
 
 def _read_trim(obj):
-    return {"a": _shape(obj, "Line1"), "b": _shape(obj, "Line2"),
+    a, b = _shape(obj, "Line1"), _shape(obj, "Line2")
+    return {"a": _unbounded_plane(a, b), "b": _unbounded_plane(b, a),
             "pa": _fc(_v(obj.Point1)), "pb": _fc(_v(obj.Point2)),
             "oa": bool(obj.OtherSide), "ob": bool(obj.OtherSide2), "tol": default_tolerance().resolution_length}
 

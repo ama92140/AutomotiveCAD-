@@ -334,3 +334,15 @@ def test_split_swaps_roles_when_a_curve_is_cut_by_its_own_surface(doc):
     from advanced_surface_core.persist import load_diagnostics
     assert s.OperationSuccess, [d.message_fr for d in load_diagnostics(s).items]
     assert "AS_SPLIT_ROLES_SWAPPED" in _codes(s) and s.Shape.Area == pytest.approx(200.0, rel=1e-3)
+
+
+def test_split_by_a_plane_smaller_than_the_surface_treats_the_plane_as_infinite(doc):
+    surface = _feat(doc, "S", Part.makePlane(40, 40, V(-20, -20, 0)))
+    small = _feat(doc, "P", Part.makePlane(4, 4, V(0, 0, -2), V(1, 0, 0)))               # plane x = 0, only 4 x 4
+    import HybridOps as H
+    s = H.make_split_object(doc)
+    s.Line1, s.Line2, s.Point1 = (surface, ["Face1"]), (small, ["Face1"]), V(-10, 0, 0)
+    doc.recompute()
+    from advanced_surface_core.persist import load_diagnostics
+    assert s.OperationSuccess, [d.message_fr for d in load_diagnostics(s).items]
+    assert s.Shape.Area == pytest.approx(800.0, rel=1e-3)
