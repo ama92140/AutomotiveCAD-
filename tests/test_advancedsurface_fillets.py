@@ -171,14 +171,27 @@ def test_shape_fillet_by_chord_gives_the_matching_radius(doc):
     f = RF.make_shape_fillet_object(doc)
     f.Face1, f.Face2 = (floor, ["Face1"]), (wall, ["Face1"])
     f.RadiusMode, f.Chord = "Corde", 2.0 * 3.0 * math.sin(math.pi / 4.0)                     # right angle: chord of a radius-3 ball
+    f.TrimSupport1 = f.TrimSupport2 = False
     doc.recompute()
     assert f.OperationSuccess, [d.message_fr for d in load_diagnostics(f).items]
     expect = math.pi / 2.0 * 3.0 * 20.0
     assert abs(f.Shape.Faces[0].Area - expect) / expect < 0.02
-    f.RadiusMode, f.Radius = "Rayon", 3.0
-    f.TrimSupports = True
+
+
+def test_shape_fillet_trims_and_assembles_the_supports(doc):
+    floor, wall = _wedge(doc)
+    f = RF.make_shape_fillet_object(doc)
+    f.Face1, f.Face2, f.Radius = (floor, ["Face1"]), (wall, ["Face1"]), 3.0
     doc.recompute()
-    assert f.OperationSuccess and "AS_OPTION_NOT_APPLIED" in _codes(f)
+    assert f.OperationSuccess, [d.message_fr for d in load_diagnostics(f).items]
+    assert "AS_OPTION_NOT_APPLIED" not in _codes(f)
+    shape = f.Shape
+    assert len(shape.Faces) == 3 and shape.ShapeType == "Shell"
+    expect = 2 * 17.0 * 20.0 + math.pi / 2.0 * 3.0 * 20.0                                       # two trimmed planes + the quarter cylinder
+    assert abs(shape.Area - expect) / expect < 0.02
+    f.TrimSupport2 = False                                                                      # only the floor is trimmed
+    doc.recompute()
+    assert f.OperationSuccess and len(f.Shape.Faces) >= 2 and f.Shape.Area < 2 * 400.0
 
 
 def _box(doc):
@@ -225,3 +238,15 @@ def test_tritangent_fillet_radius_comes_from_the_removed_face(doc):
     assert f.OperationSuccess, [d.message_fr for d in load_diagnostics(f).items]
     expect = math.pi * 3.0 * 20.0                                                           # half cylinder of radius 3
     assert abs(f.Shape.Faces[0].Area - expect) / expect < 0.03
+
+
+def test_shape_fillet_trims_around_a_cylindrical_boss(doc):
+    floor = _feat(doc, "Floor", Part.makePlane(60, 60, V(-30, -30, 0)))
+    boss = _feat(doc, "Boss", Part.makeCylinder(10, 20))
+    f = RF.make_shape_fillet_object(doc)
+    f.Face1, f.Face2, f.Radius = (floor, ["Face1"]), (boss, ["Face1"]), 2.0
+    doc.recompute()
+    assert f.OperationSuccess, [d.message_fr for d in load_diagnostics(f).items]
+    assert "AS_OPTION_NOT_APPLIED" not in _codes(f)
+    shape = f.Shape
+    assert shape.ShapeType == "Shell" and len(shape.Faces) == 3 and shape.isValid()          # floor ring + ribbon + cylinder above it

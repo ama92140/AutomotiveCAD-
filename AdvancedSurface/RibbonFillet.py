@@ -95,7 +95,8 @@ def _read_face_fillet(obj):
     return {"f1": _FaceSurface(_face(obj, "Face1")), "f2": _FaceSurface(_face(obj, "Face2")), "radius": radius,
             "sign1": -1.0 if bool(obj.Flip1) else 1.0, "sign2": -1.0 if bool(obj.Flip2) else 1.0,
             "help": _v(obj.HelpPoint) if bool(obj.UseHelpPoint) else None, "count": count, "chord": chord,
-            "remove": remove, "unapplied": _unapplied(obj)}
+            "trim1": bool(getattr(obj, "TrimSupport1", False)), "trim2": bool(getattr(obj, "TrimSupport2", False)),
+            "assemble": bool(getattr(obj, "Assemble", True)), "remove": remove, "unapplied": _unapplied(obj)}
 
 
 def _build_ribbon(spec, r):
@@ -228,6 +229,52 @@ def _tritangent_parallel(spec, count):
     return r, wires
 
 
+def _contact_edge(ribbon, points):
+    """Side edge of the ribbon that runs along the contact points ``points`` (the one nearest to them)."""
+    probe = [Part.Vertex(_fc(points[i])) for i in (0, len(points) // 2, len(points) - 1)]
+    edge = min(ribbon.Edges, key=lambda e: sum(v.distToShape(e)[0] for v in probe))
+    if not edge.isClosed() and (edge.valueAt(edge.FirstParameter) - edge.valueAt(edge.LastParameter)).Length < 1e-6:
+        edge = Part.Edge(edge.Curve, edge.FirstParameter, edge.LastParameter)      # a loop must be one closed edge to cut a face
+    return edge
+
+
+def _trimmed_support(support, ribbon, mine, other, tol):
+    """Support face without the strip between its contact curve and the other support (None if it cannot be cut)."""
+    from HybridOps import _pieces
+    pieces = _pieces(support.face, _contact_edge(ribbon, mine))
+    if len(pieces) < 2:
+        return None
+    mid = len(mine) // 2
+    p, chord = np.asarray(mine[mid]), np.asarray(other[mid]) - np.asarray(mine[mid])
+    n = support.normal(*support.closest_uv(p))
+    toward = chord - float(chord @ n) * n                          # in the support plane, towards the other support
+    if np.linalg.norm(toward) <= tol:
+        return None
+    probe = Part.Vertex(_fc(p + 0.5 * toward))
+    drop = min(pieces, key=lambda piece: probe.distToShape(piece)[0])
+    kept = [piece for piece in pieces if piece is not drop]
+    return kept
+
+
+def _trimmed_assembly(spec, ribbon, secs, topdata):
+    """Ribbon plus the supports cut along its contact curves (CATIA « Découpe et assemblage »)."""
+    from HybridOps import _assemble
+    tol = default_tolerance().resolution_length
+    first = [np.asarray(s[0]) for s in secs]
+    second = [np.asarray(s[2]) for s in secs]
+    parts = [ribbon]
+    for support, flag, mine, other in ((spec["f1"], spec["trim1"], first, second), (spec["f2"], spec["trim2"], second, first)):
+        if not flag:
+            continue
+        kept = _trimmed_support(support, ribbon, mine, other, tol)
+        if kept is None:
+            raise AsInputError("AS_RESULT_INVALID", "la courbe de contact ne découpe pas le support", location="Fillet")
+        parts.extend(kept)
+    if not spec["assemble"]:
+        return Part.Compound(parts)
+    return _assemble(parts, 5e-3)
+
+
 def _compute_face_fillet(spec, topdata):
     f1, f2 = spec["f1"], spec["f2"]
     branch = secs = None
@@ -249,6 +296,17 @@ def _compute_face_fillet(spec, topdata):
     for label in spec.get("unapplied", ()):
         topdata.diagnostics.warning("AS_OPTION_NOT_APPLIED", location="Fillet",
                                     message_fr="Congé : « %s » n'est pas appliqué par ce calcul." % label)
+    if spec.get("trim1") or spec.get("trim2"):
+        try:
+            if secs is None:
+                raise AsInputError("AS_RESULT_INVALID", "non disponible pour ce type de congé", location="Fillet")
+            trimmed = _trimmed_assembly(spec, result, secs, topdata)
+            if trimmed is None or trimmed.isNull() or not trimmed.Faces:
+                raise AsInputError("AS_RESULT_INVALID", "assemblage vide", location="Fillet")
+            result = trimmed
+        except Exception as exc:                                       # the ribbon alone is still a valid fillet
+            topdata.diagnostics.warning("AS_OPTION_NOT_APPLIED", location="Fillet",
+                                        message_fr="Congé : découpe des supports impossible (%s) : ruban seul." % exc)
     npts = len(branch) if branch is not None else len(wires)
     topdata.diagnostics.info("AS_RIBBON_BUILT", location="Fillet", data={"points": npts, "closed": closed},
                              message_fr="Filet ruban : %d points de spine, %d sections." % (npts, len(wires)))
@@ -282,8 +340,6 @@ def _unapplied(obj):
         out.append("Paramètre de ratio conique")
     if bool(getattr(obj, "TrimRibbons", False)):
         out.append("Découpe des rubans")
-    if bool(getattr(obj, "TrimSupports", False)):
-        out.append("Découpe des supports")
     if str(getattr(obj, "Variation", "Linéaire")) == "Cubique":
         out.append("Variation cubique (le rayon varie linéairement)")
     return out
@@ -467,9 +523,10 @@ def make_shape_fillet_object(doc, name="AdvancedShapeFillet"):
     _prop(obj, "App::PropertyBool", "UseHelpPoint", "Choisir la solution la plus proche du point d'aide")
     _prop(obj, "App::PropertyVector", "HelpPoint", "Point d'aide (départage les solutions)")
     _prop(obj, "App::PropertyInteger", "Sections", "Nombre de sections du ruban")
-    _prop(obj, "App::PropertyBool", "TrimSupports", "Découpe des supports")
+    _prop(obj, "App::PropertyBool", "TrimSupport1", "Découpe et assemblage du support 1")
+    _prop(obj, "App::PropertyBool", "TrimSupport2", "Découpe et assemblage du support 2")
     obj.Radius, obj.Chord, obj.Flip1, obj.Flip2, obj.UseHelpPoint, obj.Sections = 5.0, 5.0, False, False, False, 40
-    obj.TrimSupports = False
+    obj.TrimSupport1 = obj.TrimSupport2 = True
     _common_options(obj)
     ensure_result_properties(obj)
     ShapeFilletProxy(obj)

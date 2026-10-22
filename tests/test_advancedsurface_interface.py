@@ -1508,8 +1508,8 @@ def test_bitangent_variable_and_chord_fillet_panels(doc, gui):
     shown = lambda panel: {n for n, (_l, ed) in panel._rows.items() if not ed.isHidden()}       # noqa: E731
     o, p = _panel(doc, "AdvancedSurface_ShapeFillet")
     assert p.form.windowTitle() == "Définition du congé de raccordement"
-    assert shown(p) == {"Face1", "Face2", "RadiusMode", "Radius", "Chord", "Ends", "UseConic", "ConicRatio", "TrimSupports",
-                        "Assemble"}
+    assert shown(p) == {"Face1", "Face2", "RadiusMode", "Radius", "Chord", "Ends", "UseConic", "ConicRatio", "TrimSupport1",
+                        "TrimSupport2", "Assemble"}
     assert p.editors["Radius"].isEnabled() and not p.editors["Chord"].isEnabled()
     p.editors["RadiusMode"].write("Corde")
     p.editors["RadiusMode"].changed.emit()

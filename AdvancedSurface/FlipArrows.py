@@ -85,19 +85,25 @@ class FlipArrows:
                 return
             view.getSceneGraph().addChild(root)
             self.root, self._view = root, view
-            self._callback = view.getViewer().addEventCallback(coin.SoMouseButtonEvent.getClassTypeId(), self._on_event)
         except Exception as exc:
             App.Console.PrintWarning("[AdvancedSurface] Flèches de sens : %s\n" % exc)
             self.clear()
+            return
+        try:                                                           # the arrows stay visible even if clicking is unavailable
+            view.addEventCallbackPivy(coin.SoMouseButtonEvent.getClassTypeId(), self._on_event)
+            self._callback = self._on_event
+        except Exception as exc:
+            App.Console.PrintWarning("[AdvancedSurface] Flèches de sens : clic indisponible (%s)\n" % exc)
 
     def clear(self):
         if self.root is None:
             return
         coin, view = _coin(), self._view
-        try:
-            view.getViewer().removeEventCallback(coin.SoMouseButtonEvent.getClassTypeId(), self._callback)
-        except Exception:
-            pass
+        if self._callback is not None:
+            try:
+                view.removeEventCallbackPivy(coin.SoMouseButtonEvent.getClassTypeId(), self._callback)
+            except Exception:
+                pass
         try:
             view.getSceneGraph().removeChild(self.root)
         except Exception:
@@ -108,6 +114,15 @@ class FlipArrows:
     def _arrow(coin, index, point, direction, length):
         sep = coin.SoSeparator()
         sep.setName("%s%d" % (_NAME, index))
+        light = coin.SoLightModel()
+        light.model = coin.SoLightModel.BASE_COLOR                      # flat red, independent of the scene lighting
+        sep.addChild(light)
+        try:                                                           # drawn over the surfaces so it is never hidden
+            depth = coin.SoDepthBuffer()
+            depth.test = False
+            sep.addChild(depth)
+        except Exception:
+            pass
         material = coin.SoMaterial()
         material.diffuseColor = (0.9, 0.05, 0.05)
         material.emissiveColor = (0.5, 0.0, 0.0)
@@ -134,7 +149,7 @@ class FlipArrows:
         sep.addChild(head)
         return sep
 
-    def _on_event(self, _user, event_callback):
+    def _on_event(self, event_callback):
         coin = _coin()
         event = event_callback.getEvent()
         if not (coin.SoMouseButtonEvent.isButtonPressEvent(event, coin.SoMouseButtonEvent.BUTTON1) and self.root is not None):
