@@ -301,3 +301,15 @@ def test_split_by_a_curve_that_stops_inside_explains_why(doc):
     c.Shape = Part.makeLine(V(-5, 10, 0), V(25, 10, 0))
     doc.recompute()
     assert s.OperationSuccess and len(s.Shape.Faces) == 1 and s.Shape.Area == pytest.approx(200.0)
+
+
+def test_split_by_a_curve_that_stops_a_hair_short_of_the_boundary(doc):
+    f = _feat(doc, "F", Part.makePlane(20, 20))
+    c = _feat(doc, "C", Part.makeLine(V(10, 0.0005, 0), V(10, 19.9995, 0)))              # 0.5 µm short of both edges
+    import HybridOps as H
+    s = H.make_split_object(doc)
+    s.Line1, s.Line2, s.Point1 = (f, ["Face1"]), (c, ["Edge1"]), V(2, 10, 0)
+    doc.recompute()
+    from advanced_surface_core.persist import load_diagnostics
+    assert s.OperationSuccess, [d.message_fr for d in load_diagnostics(s).items]
+    assert s.Shape.Area == pytest.approx(200.0, rel=1e-3)

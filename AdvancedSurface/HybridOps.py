@@ -234,6 +234,9 @@ def _compute_join(spec, topdata):
 # Split / Trim
 # ---------------------------------------------------------------------------
 
+_FUZZY_LADDER = (0.0, 1e-4, 1e-3, 1e-2, 5e-2)                  # mm: fuzzy values tried until the cut separates the target
+
+
 def _pieces(target, cutter):
     """Pieces of ``target`` after being cut by ``cutter`` (General Fuse = intersect + disconnect)."""
     if target.ShapeType in ("Shell", "Wire", "Compound"):       # the fuse map is per elementary argument
@@ -241,11 +244,16 @@ def _pieces(target, cutter):
         if len(parts) != 1 or parts[0].ShapeType == target.ShapeType:
             return [piece for part in parts for piece in _pieces(part, cutter)]
         target = parts[0]
-    try:
-        _, mapping = target.generalFuse([cutter])
-    except Part.OCCError as exc:
-        raise AsInputError("AS_INPUT_INVALID", "Découpe impossible (%s)." % exc, location="Hybrid") from exc
-    return list(mapping[0])
+    pieces = []
+    for fuzzy in _FUZZY_LADDER:                                  # a projected curve often stops a hair short of the boundary
+        try:
+            _, mapping = target.generalFuse([cutter], fuzzy)
+        except Part.OCCError as exc:
+            raise AsInputError("AS_INPUT_INVALID", "Découpe impossible (%s)." % exc, location="Hybrid") from exc
+        pieces = list(mapping[0])
+        if len(pieces) >= 2:
+            break
+    return pieces
 
 
 def _keep(pieces, point, other_side):
