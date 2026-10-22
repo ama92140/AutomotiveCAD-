@@ -322,3 +322,15 @@ def test_split_refuses_a_cutter_identical_to_the_target(doc):
     s.Line1, s.Line2 = (f, ["Face1"]), (f, ["Face1"])
     doc.recompute()
     assert not s.OperationSuccess and "AS_INPUT_INVALID" in _codes(s)
+
+
+def test_split_swaps_roles_when_a_curve_is_cut_by_its_own_surface(doc):
+    f = _feat(doc, "F", Part.makePlane(20, 20))
+    c = _feat(doc, "C", Part.makeLine(V(10, 0, 0), V(10, 20, 0)))
+    import HybridOps as H
+    s = H.make_split_object(doc)
+    s.Line1, s.Line2, s.Point1 = (c, ["Edge1"]), (f, ["Face1"]), V(2, 10, 0)
+    doc.recompute()
+    from advanced_surface_core.persist import load_diagnostics
+    assert s.OperationSuccess, [d.message_fr for d in load_diagnostics(s).items]
+    assert "AS_SPLIT_ROLES_SWAPPED" in _codes(s) and s.Shape.Area == pytest.approx(200.0, rel=1e-3)

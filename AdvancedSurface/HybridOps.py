@@ -300,6 +300,13 @@ def _lies_on(cutter, target, tol):
 
 def _compute_split(spec, topdata):
     pieces = _pieces(spec["target"], spec["cutter"])
+    if len(pieces) < 2 and not spec["target"].Faces and spec["cutter"].Faces and len(spec["target"].Edges) == 1 and             _lies_on(spec["target"].Edges[0], spec["cutter"], max(spec["tol"], 1e-4)):
+        # a curve cannot be cut by the surface it lies on: the roles are inverted, so cut the surface by the curve
+        spec = dict(spec, target=spec["cutter"], cutter=spec["target"])
+        topdata.diagnostics.warning("AS_SPLIT_ROLES_SWAPPED", location="Hybrid",
+                                    message_fr="Découpe : la courbe repose sur la surface, les rôles ont été inversés "
+                                               "(la surface est découpée par la courbe).")
+        pieces = _pieces(spec["target"], spec["cutter"])
     if len(pieces) < 2 and spec["target"].Faces and spec["cutter"].Edges and             _lies_on(spec["cutter"].Edges[0], spec["target"], max(spec["tol"], 1e-4)):
         raise AsInputError("AS_NO_INTERSECTION",
                            "La courbe repose sur la surface mais ne la traverse pas de bord à bord (elle s'arrête à l'intérieur) : "
