@@ -179,6 +179,10 @@ SUBTYPE_FIELDS = {
 #: ordre des lignes du panneau quand il diffère de l'ordre de première apparition dans ``SUBTYPE_FIELDS`` (le type d'abord ;
 #: les sections « Référence » et « Projection » en dernier, comme dans la boîte de CATIA)
 FIELD_ORDER = {
+    "Extrude": ("Profile", "DirectionRef", "Limit1Type", "Limit1", "Limit2Type", "Limit2", "Symmetric"),
+    "Revolve": ("Profile", "Axis", "Angle1", "Angle2"),
+    "Sphere": ("Centre", "RefAxes", "Radius", "LimitMode", "ParallelStart", "ParallelEnd", "MeridianStart", "MeridianEnd"),
+    "Cylinder": ("Centre", "DirectionRef", "Radius", "Limit1", "Limit2", "Symmetric"),
     "Boundary": ("Propagation", "Line1", "Limit1", "Limit2"),
     "TritangentFillet": ("Face1", "Face2", "RemoveFace", "Ends", "UseConic", "ConicRatio", "Assemble"),
     "ShapeFillet": ("Face1", "TrimSupport1", "Face2", "TrimSupport2", "RadiusMode", "Radius", "Chord", "Ends", "UseConic", "ConicRatio",
@@ -334,6 +338,19 @@ LABELS = {
     ("TritangentFillet", "Assemble"): {"*": "Assemblage"},
     ("Boundary", "Propagation"): {"*": "Type de propagation :"}, ("Boundary", "Line1"): {"*": "Arête de la surface :"},
     ("Boundary", "Limit1"): {"*": "Limite1 :"}, ("Boundary", "Limit2"): {"*": "Limite2 :"},
+    ("Extrude", "Profile"): {"*": "Profil :"}, ("Extrude", "DirectionRef"): {"*": "Direction :"},
+    ("Extrude", "Limit1Type"): {"*": "Limite 1 — type :"}, ("Extrude", "Limit1"): {"*": "Limite 1 — dimension :"},
+    ("Extrude", "Limit2Type"): {"*": "Limite 2 — type :"}, ("Extrude", "Limit2"): {"*": "Limite 2 — dimension :"},
+    ("Extrude", "Symmetric"): {"*": "Extension symétrique"},
+    ("Revolve", "Profile"): {"*": "Profil :"}, ("Revolve", "Axis"): {"*": "Axe de révolution :"},
+    ("Revolve", "Angle1"): {"*": "Angle 1 :"}, ("Revolve", "Angle2"): {"*": "Angle 2 :"},
+    ("Sphere", "Centre"): {"*": "Centre :"}, ("Sphere", "RefAxes"): {"*": "Système d'axes de la sphère :"},
+    ("Sphere", "Radius"): {"*": "Rayon de la sphère :"}, ("Sphere", "LimitMode"): {"*": "Relimitation :"},
+    ("Sphere", "ParallelStart"): {"*": "Angle parallèle de début :"}, ("Sphere", "ParallelEnd"): {"*": "Angle parallèle de fin :"},
+    ("Sphere", "MeridianStart"): {"*": "Angle méridien de début :"}, ("Sphere", "MeridianEnd"): {"*": "Angle méridien de fin :"},
+    ("Cylinder", "Centre"): {"*": "Point :"}, ("Cylinder", "DirectionRef"): {"*": "Direction :"},
+    ("Cylinder", "Radius"): {"*": "Rayon :"}, ("Cylinder", "Limit1"): {"*": "Limite 1 :"},
+    ("Cylinder", "Limit2"): {"*": "Limite 2 :"}, ("Cylinder", "Symmetric"): {"*": "Extension symétrique"},
     ("FaceFillet", "Face1"): {"*": "Face 1 :"}, ("FaceFillet", "Face2"): {"*": "Face 2 :"},
     ("FaceFillet", "Ends"): {"*": "Extrémités :"}, ("FaceFillet", "Radius"): {"*": "Rayon :"},
     ("FaceFillet", "UseConic"): {"*": "Paramètre conique :"}, ("FaceFillet", "ConicRatio"): {"*": " "},
@@ -479,6 +496,9 @@ LABELS = {
 
 #: texte affiché dans un champ de sélection facultatif vide, selon le sous-type (« Défaut (Extrémité) » pour une courbe…)
 PLACEHOLDERS_BY_SUBTYPE = {
+    ("Extrude", "DirectionRef"): {"*": "Pas de sélection (normale du profil)"},
+    ("Cylinder", "DirectionRef"): {"*": "Défaut (axe Z)"}, ("Cylinder", "Centre"): {"*": "Défaut (Origine)"},
+    ("Sphere", "Centre"): {"*": "Défaut (Origine)"}, ("Sphere", "RefAxes"): {"*": "Par défaut (Absolu)"},
     ("Point", "RefPoint"): {"Coordonnées": "Défaut (Origine)", "Sur courbe": "Défaut (Extrémité)", "Sur plan": "Défaut (Origine)",
                             "Sur surface": "Défaut (Milieu)"},
     ("Line", "RefPoint"): {"Angle/Normale à une courbe": "Défaut (Début)", "Normale à une surface": "Défaut (Milieu)"},
@@ -504,6 +524,7 @@ ACTIONS = {
     ("Connect", "Courbe de référence"): (("reverse1", "Inverser la direction"), ("reverse2", "Inverser la direction")),
     ("Spline", ""): (("toggle_params", "Voir les paramètres >>"),),
     ("Spine", ""): (("reverse", "Inverser la direction"),),
+    ("Extrude", ""): (("reverse", "Inverser la direction"),), ("Cylinder", ""): (("reverse", "Inverser la direction"),),
     ("Helix", ""): (("reverse", "Inverser la direction"),),
     ("Parallel", ""): (("reverse", "Inverser la direction"),),
     ("Offset3D", ""): (("reverse_offset", "Inverser la direction"),),
@@ -523,6 +544,10 @@ SECTIONS = {"Référence": ("RefPoint", "RefAxes"), "Projection": ("ProjSurface"
 
 #: sections des autres features (intitulé -> champs) ; les champs de la section sont regroupés sous son intitulé
 SECTIONS_BY_KIND = {
+    "Extrude": {"Limites de l'extrusion": ("Limit1Type", "Limit1", "Limit2Type", "Limit2")},
+    "Cylinder": {"Paramètres :": ("Radius", "Limit1", "Limit2")},
+    "Revolve": {"Valeurs limites d'angles": ("Angle1", "Angle2")},
+    "Sphere": {"Relimitations de la sphère": ("LimitMode", "ParallelStart", "ParallelEnd", "MeridianStart", "MeridianEnd")},
     "Point": SECTIONS,
     "Intersection": {"Intersection courbe/courbe": ("CurveResult",), "Intersection Pièce/Surface": ("SolidResult",),
                      "Options d'extrapolation": ("ExtrapolateFirst", "NonIntersecting")},
@@ -551,6 +576,7 @@ def sections(entry_kind):
 
 #: champs masqués des features sans table de sous-types (propriétés techniques absentes de la boîte CATIA)
 HIDDEN = {
+    "Extrude": ("Reverse",), "Cylinder": ("Reverse",),
     "Boundary": ("SubType", "Propagate", "PropagationAngle"),
     "TritangentFillet": ("Flip1", "Flip2", "UseHelpPoint", "HelpPoint", "Sections", "TrimRibbons"),
     "ShapeFillet": ("Flip1", "Flip2", "UseHelpPoint", "HelpPoint", "Sections", "TrimRibbons"),
@@ -568,6 +594,9 @@ HIDDEN = {
 
 #: champs grisés tant qu'une autre propriété n'a pas la bonne valeur : (feature, champ) -> (propriété, valeurs)
 ENABLED_WHEN = {
+    ("Extrude", "Limit2"): ("Symmetric", (False,)), ("Extrude", "Limit2Type"): ("Symmetric", (False,)),
+    ("Cylinder", "Limit2"): ("Symmetric", (False,)),
+    **{("Sphere", n): ("LimitMode", ("Limitée par des angles",)) for n in ("ParallelStart", "ParallelEnd", "MeridianStart", "MeridianEnd")},
     ("Boundary", "Limit1"): ("Propagation", ("Toutes les courbes frontières", "Continuité en point", "Continuité en tangence")),
     ("Boundary", "Limit2"): ("Propagation", ("Toutes les courbes frontières", "Continuité en point", "Continuité en tangence")),
     ("TritangentFillet", "ConicRatio"): ("UseConic", (True,)),
@@ -633,7 +662,7 @@ SUBTYPE_LABEL = {"Sweep": "Sous-type :", "Corner": "Type de coin :", "Connect": 
                  "Projection": "Type de projection :", "Combine": "Type de combinaison :", "ReflectLine": "TYPE :"}
 
 #: listes de choix affichées en boutons radio (comme CATIA) : (feature, champ) -> nombre de colonnes
-RADIO = {("ShapeFillet", "RadiusMode"): 2, ("VariableFillet", "Variation"): 2, ("Sweep", "ProfileType"): 4, ("Helix", "VariationMode"): 2, ("Circle", "LimitMode"): 2, ("Intersection", "CurveResult"): 2, ("Intersection", "SolidResult"): 2, ("Parallel", "Smoothing"): 3,
+RADIO = {("Sphere", "LimitMode"): 2, ("ShapeFillet", "RadiusMode"): 2, ("VariableFillet", "Variation"): 2, ("Sweep", "ProfileType"): 4, ("Helix", "VariationMode"): 2, ("Circle", "LimitMode"): 2, ("Intersection", "CurveResult"): 2, ("Intersection", "SolidResult"): 2, ("Parallel", "Smoothing"): 3,
          ("ReflectLine", "SubType"): 2, ("ReflectLine", "AngleReference"): 2, ("Projection", "Smoothing"): 3,
          ("Line", "LengthType"): 2, ("Point", "CurveMode"): 1}
 
@@ -790,7 +819,7 @@ def apply_action(entry_kind, obj, action):
     if entry_kind == "Circle" and action == "next_solution":
         obj.Solution = int(obj.Solution) + 1
         return
-    if entry_kind in ("Spine", "Helix") and action == "reverse":
+    if entry_kind in ("Spine", "Helix", "Extrude", "Cylinder") and action == "reverse":
         obj.Reverse = not bool(obj.Reverse)
         return
     if entry_kind == "Parallel" and action == "reverse":
@@ -825,7 +854,8 @@ def apply_action(entry_kind, obj, action):
         obj.RefPoint = None
         obj.FromEnd = bool((here - b).Length < (here - a).Length)
 
-DIALOG_TITLE = {"Boundary": "Définition de la courbe frontière", "TritangentFillet": "Définition du congé tritangent", "ShapeFillet": "Définition du congé de raccordement", "VariableFillet": "Congé de rayon variable",
+DIALOG_TITLE = {"Extrude": "Définition de l'extrusion", "Revolve": "Définition de la surface de révolution",
+                "Sphere": "Définition de la sphère", "Cylinder": "Définition du Cylindre", "Boundary": "Définition de la courbe frontière", "TritangentFillet": "Définition du congé tritangent", "ShapeFillet": "Définition du congé de raccordement", "VariableFillet": "Congé de rayon variable",
                 "ChordFillet": "Congé à longueur de corde", "EdgeFillet": "Définition du congé", "FaceFillet": "Congé face-face", "Offset": "Définition de la surface décalée", "VariableOffset": "Définition de la surface décalée variable",
                 "RoughOffset": "Définition de la surface décalée floue", "Sweep": "Définition de la surface de balayage", "Helix": "Définition de la courbe Hélice", "Spiral": "Définition de la courbe Spirale",
                 "Spline": "Définition de la courbe", "Spine": "Courbe de contrôle :", "Contour": "Définition du contour",

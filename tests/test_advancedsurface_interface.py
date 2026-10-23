@@ -1478,7 +1478,7 @@ def test_toolbars_follow_the_catia_help_order():
     assert labels == ["Points", "Droite-Axe", "Plan", "Projection-Combinaison", "Parallèle-Décalage 3D", "Intersection",
                       "Cercle-Conique", "Courbes"]
     surfaces = [i.label if isinstance(i, FC.Group) else i.split("_")[1] for i in toolbars["Surfaces"]]
-    assert surfaces == ["Décalage", "Sweep", "SweepSurface", "Fill", "Multi-sections", "Blend"]
+    assert surfaces == ["Extrusion", "Décalage", "Sweep", "SweepSurface", "Fill", "Multi-sections", "Blend"]
     by = {g.label: g.commands for g in FC.layout_groups()}
     assert by["Cercle-Conique"] == tuple("AdvancedSurface_" + n for n in ("WfCircle", "WfCorner", "WfConnect", "WfConic"))
     assert [FC.BY_COMMAND[c].label for c in by["Analyse"]][:2] == ["Analyse de connexion", "Analyse de courbure"]
@@ -1586,3 +1586,24 @@ def test_fillet_support_arrows_point_to_the_ball_side_and_flip_on_click(doc, gui
     assert panel.editors["Flip2"].read() is True and obj.Flip2 is True
     assert FlipArrows.arrow_data(obj, "Face1", "Flip1") is not None
     assert FlipArrows.arrow_data(doc.addObject("Part::FeaturePython", "Empty"), "Face1", "Flip1") is None
+
+
+def test_primitive_panels_follow_the_catia_dialogs(doc, gui):
+    shown = lambda panel: {n for n, (_l, ed) in panel._rows.items() if not ed.isHidden()}       # noqa: E731
+    o, p = _panel(doc, "AdvancedSurface_Extrude")
+    assert p.form.windowTitle() == "Définition de l'extrusion"
+    assert shown(p) == {"Profile", "DirectionRef", "Limit1Type", "Limit1", "Limit2Type", "Limit2", "Symmetric"}
+    assert p.editors["Limit2"].isEnabled()
+    p.editors["Symmetric"].write(True)
+    p.editors["Symmetric"].changed.emit()
+    assert not p.editors["Limit2"].isEnabled()
+    o2, p2 = _panel(doc, "AdvancedSurface_Revolve")
+    assert shown(p2) == {"Profile", "Axis", "Angle1", "Angle2"}
+    o3, p3 = _panel(doc, "AdvancedSurface_Sphere")
+    assert p3.form.windowTitle() == "Définition de la sphère"
+    assert p3.editors["ParallelStart"].isEnabled()
+    p3.editors["LimitMode"].write("Sphère complète")
+    p3.editors["LimitMode"].changed.emit()
+    assert not p3.editors["ParallelStart"].isEnabled()
+    o4, p4 = _panel(doc, "AdvancedSurface_Cylinder")
+    assert shown(p4) == {"Centre", "DirectionRef", "Radius", "Limit1", "Limit2", "Symmetric"}
