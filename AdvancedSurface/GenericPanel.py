@@ -733,6 +733,7 @@ class FeaturePanel:
         if entry.kind in FlipArrows.ARROW_FIELDS:                # flèches de sens des supports (congés), cliquables dans la vue
             self._arrows = FlipArrows.FlipArrows(self)
             self._arrows.refresh()
+            self._register_observer()                  # les clics sur une flèche arrivent par la sélection ordinaire
         self.activate_first_empty()               # comme CATIA : le premier champ à renseigner attend déjà un clic dans la vue
 
     # -- état --------------------------------------------------------------------------------------------------
@@ -902,7 +903,13 @@ class FeaturePanel:
         return None
 
     def on_pick(self, doc_name, obj_name, sub, pos):
-        """Clic dans la vue 3D sur ``obj_name``/``sub`` : renseigne le champ armé."""
+        """Clic dans la vue 3D sur ``obj_name``/``sub`` : renseigne le champ armé (ou inverse un sens si c'est une flèche)."""
+        if self._arrows is not None and self._arrows.handle_pick(obj_name):
+            try:
+                _gui().Selection.clearSelection()
+            except Exception:
+                pass
+            return
         if self._active is None:
             return
         doc = App.getDocument(doc_name) if doc_name in App.listDocuments() else None

@@ -1645,3 +1645,22 @@ def test_blend_panel_follows_the_catia_dialog(doc, gui):
     assert p._arrows is not None and p._arrows.fields == (("Curve1", "Reverse1"), ("Curve2", "Reverse2"))
     p.run_action("reverse1")
     assert o.Reverse1 is True
+
+
+def test_clicking_a_flip_arrow_object_inverts_the_side(doc, gui):
+    import FlipArrows
+    floor = _feat(doc, "Floor", Part.Face(Part.makePolygon([V(0, 0, 0), V(20, 0, 0), V(20, 20, 0), V(0, 20, 0), V(0, 0, 0)])))
+    wall = _feat(doc, "Wall", Part.Face(Part.makePolygon([V(0, 0, 0), V(0, 20, 0), V(0, 20, 20), V(0, 0, 20), V(0, 0, 0)])))
+    obj, panel = _panel(doc, "AdvancedSurface_ShapeFillet")
+    panel.editors["Face1"].write((floor, "Face1"))
+    panel.editors["Face2"].write((wall, "Face1"))
+    panel._on_changed()
+    names = list(panel._arrows.names)
+    assert names == [FlipArrows.PREFIX + "0", FlipArrows.PREFIX + "1"] and all(doc.getObject(n) is not None for n in names)
+    assert panel._arrows.active and obj.Flip1 is False
+    panel.on_pick(doc.Name, names[0], "Face1", (0, 0, 0))                                 # a click on the first arrow
+    GP.QtCore.QCoreApplication.processEvents()                                            # the flip runs after the click event
+    assert obj.Flip1 is True and obj.Flip2 is False
+    assert [doc.getObject(n) is not None for n in panel._arrows.names] == [True, True]    # arrows redrawn after the flip
+    panel._unregister_observer()
+    assert doc.getObject(names[0]) is None and doc.getObject(names[1]) is None            # removed when the panel closes
