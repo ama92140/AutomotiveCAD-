@@ -713,9 +713,26 @@ CREATE_MENUS = {
 }
 
 
+#: champs « direction ou droite » : le menu propose aussi les axes, les composantes et la direction de la boussole (CATIA)
+DIRECTION_LINK_FIELDS = ("DirectionRef", "Axis", "AxisRef", "PullRef", "DirRef", "RefDirection")
+DIRECTION_VECTOR_FIELDS = ("Direction", "Direction2")
+_DIRECTION_ITEMS = (("@axis:X", "Composant X"), ("@axis:Y", "Composant Y"), ("@axis:Z", "Composant Z"),
+                    ("@compass", "Direction de la boussole"))
+DIRECTION_LINK_MENU = (("AdvancedSurface_WfLine", "Créer la droite"), ("AdvancedSurface_WfPlane", "Créer le plan"), (None, None),
+                       ("@coords", "Éditer les coordonnées"), *_DIRECTION_ITEMS)
+DIRECTION_VECTOR_MENU = (("@coords", "Éditer les coordonnées"), *_DIRECTION_ITEMS)
+
+
 def create_menu(name):
-    """Entrées « Créer … » (commande, libellé) du menu contextuel du champ ``name``."""
+    """Entrées « Créer … » (commande, libellé) du menu contextuel du champ ``name`` ; (None, None) = séparateur."""
+    if name in DIRECTION_LINK_FIELDS:
+        return DIRECTION_LINK_MENU
     return CREATE_MENUS.get(EXPECTED_SUB.get(name, ""), CREATE_MENUS[""])
+
+
+def vector_menu(name):
+    """Entrées du menu contextuel d'un champ vecteur de direction (vide pour les autres vecteurs)."""
+    return DIRECTION_VECTOR_MENU if name in DIRECTION_VECTOR_FIELDS else ()
 
 
 #: champs regroupés sous l'intitulé « Référence »

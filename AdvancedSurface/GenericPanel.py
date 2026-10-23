@@ -47,6 +47,26 @@ def _gui():
     return FreeCADGui
 
 
+def datum_direction(doc, label, vector, axis_key=None, length=100.0):
+    """Droite repère (objet Part masqué) portant la direction ``vector`` depuis l'origine. Les axes X, Y, Z sont créés une fois
+    par document et réutilisés ; les autres directions donnent chacune un objet."""
+    import Part
+    v = App.Vector(*[float(c) for c in vector])
+    v.normalize()
+    shape = Part.makeLine(App.Vector(0, 0, 0), v * length)
+    name = "AS_Axe" + axis_key if axis_key else "AS_Direction"
+    obj = doc.getObject(name) if axis_key else None
+    if obj is None:
+        obj = doc.addObject("Part::Feature", name)
+        obj.Label = label
+        try:
+            obj.ViewObject.Visibility = False
+        except Exception:
+            pass
+    obj.Shape = shape
+    return obj
+
+
 # ---------------------------------------------------------------------------
 # éditeurs
 # ---------------------------------------------------------------------------
@@ -437,6 +457,14 @@ class _VectorEditor(_Editor):
         self.pick_btn.setToolTip("Pointer dans la vue 3D (clic sur un sommet ou une surface)")
         self.pick_btn.clicked.connect(self.activated.emit)
         lay.addWidget(self.pick_btn)
+        self.create_entries = ()
+
+    def enable_menu(self, entries):
+        """Clic droit sur un champ de direction : composantes X, Y, Z, boussole, coordonnées."""
+        self.create_entries = entries
+        for widget in [self] + self.boxes:
+            widget.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)
+            widget.customContextMenuRequested.connect(lambda pos, w=widget: _popup_menu(w, entries, self.create_requested.emit, pos))
 
     def read(self):
         return tuple(float(b.value()) for b in self.boxes)
@@ -471,6 +499,18 @@ class _TextListEditor(_Editor):
         self.edit.blockSignals(False)
 
 
+def _popup_menu(widget, entries, emit, pos):
+    """Menu contextuel « Créer … » / composantes ; (None, None) = séparateur."""
+    menu = QtWidgets.QMenu(widget)
+    for command, label in entries:
+        if command is None:
+            menu.addSeparator()
+            continue
+        action = menu.addAction(label)
+        action.triggered.connect(lambda _c=False, c=command: emit(c))
+    menu.exec_(widget.mapToGlobal(pos))
+
+
 class _LinkEditor(_Editor):
     """Lien simple (objet, sous-élément) ou liste : boutons Sélect. / Ajouter, Effacer."""
 
@@ -498,11 +538,7 @@ class _LinkEditor(_Editor):
     def _context_menu(self, pos):
         if not self.create_entries:
             return
-        menu = QtWidgets.QMenu(self.edit)
-        for command, label in self.create_entries:
-            action = menu.addAction(label)
-            action.triggered.connect(lambda _c=False, c=command: self.create_requested.emit(c))
-        menu.exec_(self.edit.mapToGlobal(pos))
+        _popup_menu(self.edit, self.create_entries, self.create_requested.emit, pos)
 
     def eventFilter(self, source, event):
         if source is self.edit and event.type() == QtCore.QEvent.MouseButtonPress:
@@ -664,6 +700,9 @@ class FeaturePanel:
             if isinstance(editor, _LinkEditor):                                # clic droit : « Créer … » (droite, projection…)
                 editor.create_entries = PS.create_menu(spec.name)
                 editor.create_requested.connect(lambda command, n=spec.name: self.create_for(n, command))
+            elif isinstance(editor, _VectorEditor) and PS.vector_menu(spec.name):
+                editor.enable_menu(PS.vector_menu(spec.name))
+                editor.create_requested.connect(lambda command, n=spec.name: self.create_for(n, command))
             for action in PS.anchored_actions(entry.kind, spec.name):          # button placed under its field (« Inverser… »)
                 button = QtWidgets.QPushButton(PS.action_label(entry.kind, action))
                 button.clicked.connect(lambda _c=False, n=action: self.run_action(n))
@@ -733,6 +772,8 @@ class FeaturePanel:
         dans le champ ``name``."""
         import importlib
         import FeatureCatalog as FC
+        if command.startswith("@"):
+            return self._set_direction(name, command)
         entry = FC.BY_COMMAND.get(command)
         if entry is None:
             return None
@@ -750,6 +791,43 @@ class FeaturePanel:
         except Exception as exc:
             self.show_status("Création impossible : %s" % exc)
         return child
+
+    def _chosen_direction(self, command):
+        """(libellé, vecteur) de l'entrée « Composant X/Y/Z », « boussole » ou « coordonnées » du menu ; None si annulé."""
+        if command.startswith("@axis:"):
+            key = command[-1]
+            return "Axe " + key, {"X": (1.0, 0.0, 0.0), "Y": (0.0, 1.0, 0.0), "Z": (0.0, 0.0, 1.0)}[key], key
+        if command == "@compass":
+            try:
+                d = _gui().ActiveDocument.ActiveView.getViewDirection()
+            except Exception:
+                self.show_status("Direction de la boussole : aucune vue 3D active.")
+                return None
+            return "Direction de la boussole", (d.x, d.y, d.z), None
+        text, ok = QtWidgets.QInputDialog.getText(self.form, "Éditer les coordonnées", "Direction X, Y, Z :", text="0, 0, 1")
+        if not ok:
+            return None
+        try:
+            x, y, z = (float(c) for c in text.replace(";", ",").split(","))
+        except ValueError:
+            self.show_status("Coordonnées : trois nombres séparés par des virgules sont attendus.")
+            return None
+        return "Direction (%g, %g, %g)" % (x, y, z), (x, y, z), None
+
+    def _set_direction(self, name, command):
+        """Direction donnée par une composante, la boussole ou des coordonnées : un vecteur, ou une droite repère créée."""
+        chosen = self._chosen_direction(command)
+        if chosen is None:
+            return None
+        label, vector, axis_key = chosen
+        editor = self.editors[name]
+        if isinstance(editor, _VectorEditor):
+            editor.write(vector)
+            editor.changed.emit()
+            return None
+        editor.write((datum_direction(self.obj.Document, label, vector, axis_key), ""))
+        editor.changed.emit()
+        return None
 
     def _created(self, name, created):
         editor = self.editors[name]

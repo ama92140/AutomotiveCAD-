@@ -1607,3 +1607,29 @@ def test_primitive_panels_follow_the_catia_dialogs(doc, gui):
     assert not p3.editors["ParallelStart"].isEnabled()
     o4, p4 = _panel(doc, "AdvancedSurface_Cylinder")
     assert shown(p4) == {"Centre", "DirectionRef", "Radius", "Limit1", "Limit2", "Symmetric"}
+
+
+def test_direction_fields_offer_axes_components_and_the_compass_in_their_menu(doc, gui, monkeypatch):
+    import types as _t
+    o, p = _panel(doc, "AdvancedSurface_Extrude")
+    editor = p.editors["DirectionRef"]
+    commands = [c for c, _l in editor.create_entries]
+    assert "@axis:X" in commands and "@axis:Z" in commands and "@compass" in commands and "@coords" in commands
+    assert ("AdvancedSurface_WfLine", "Créer la droite") in editor.create_entries
+    editor.create_requested.emit("@axis:Y")
+    ref = editor.read()
+    assert ref[0].Name == "AS_AxeY" and abs(ref[0].Shape.Edges[0].tangentAt(0).y - 1.0) < 1e-9
+    editor.create_requested.emit("@axis:Y")                                              # the same axis object is reused
+    assert editor.read()[0] is ref[0] and len([x for x in doc.Objects if x.Name == "AS_AxeY"]) == 1
+    # the compass direction : the viewing direction of the active view
+    view = _t.SimpleNamespace(getViewDirection=lambda: App.Vector(0, 0, -1))
+    monkeypatch.setattr(gui, "ActiveDocument", _t.SimpleNamespace(ActiveView=view), raising=False)
+    editor.create_requested.emit("@compass")
+    assert abs(editor.read()[0].Shape.Edges[0].tangentAt(0).z + 1.0) < 1e-9
+    # a vector field takes the component directly
+    o2, p2 = _panel(doc, "AdvancedSurface_WfProjection")
+    p2.editors["SubType"].write("Selon une direction")
+    p2.editors["SubType"].changed.emit()
+    vec = p2.editors["Direction"]
+    vec.create_requested.emit("@axis:X")
+    assert vec.read() == (1.0, 0.0, 0.0)
