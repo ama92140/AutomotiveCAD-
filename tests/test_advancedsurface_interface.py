@@ -386,7 +386,7 @@ def test_show_panel_falls_back_to_the_task_panel_when_disabled(doc, floating):
 # ------------------------------------------------------------------------- disposition CATIA
 def test_layout_places_every_command_exactly_once():
     legacy = ["AdvancedSurface_Loft", "AdvancedSurface_Sweep", "AdvancedSurface_Fill", "AdvancedSurface_ThroughCurves",
-              "AdvancedSurface_Blend", "AdvancedSurface_ConstructionPoint", "AdvancedSurface_ConstructionLine"]   # Offset: replaced by OffsetSurface
+              "AdvancedSurface_ConstructionPoint", "AdvancedSurface_ConstructionLine"]   # Offset, Blend: replaced by OffsetSurface, BlendSurface
     placed = [c for _t, items in FC.LAYOUT for c in FC.layout_flat_commands(items)]
     assert sorted(placed) == sorted(legacy + FC.command_names())            # nothing missing, nothing twice
 
@@ -1478,7 +1478,7 @@ def test_toolbars_follow_the_catia_help_order():
     assert labels == ["Points", "Droite-Axe", "Plan", "Projection-Combinaison", "Parallèle-Décalage 3D", "Intersection",
                       "Cercle-Conique", "Courbes"]
     surfaces = [i.label if isinstance(i, FC.Group) else i.split("_")[1] for i in toolbars["Surfaces"]]
-    assert surfaces == ["Extrusion", "Décalage", "Sweep", "SweepSurface", "Fill", "Multi-sections", "Blend"]
+    assert surfaces == ["Extrusion", "Décalage", "Sweep", "SweepSurface", "Fill", "Multi-sections", "BlendSurface"]
     by = {g.label: g.commands for g in FC.layout_groups()}
     assert by["Cercle-Conique"] == tuple("AdvancedSurface_" + n for n in ("WfCircle", "WfCorner", "WfConnect", "WfConic"))
     assert [FC.BY_COMMAND[c].label for c in by["Analyse"]][:2] == ["Analyse de connexion", "Analyse de courbure"]
@@ -1487,7 +1487,7 @@ def test_toolbars_follow_the_catia_help_order():
 
 def test_insertion_menu_lists_every_command_once_in_catia_submenus():
     legacy = ["AdvancedSurface_Loft", "AdvancedSurface_Sweep", "AdvancedSurface_Fill", "AdvancedSurface_ThroughCurves",
-              "AdvancedSurface_Blend", "AdvancedSurface_ConstructionPoint", "AdvancedSurface_ConstructionLine"]   # Offset: replaced by OffsetSurface
+              "AdvancedSurface_ConstructionPoint", "AdvancedSurface_ConstructionLine"]   # Offset, Blend: replaced by OffsetSurface, BlendSurface
     listed = [c for _t, commands in FC.MENU_LAYOUT for c in commands]
     assert sorted(listed) == sorted(legacy + FC.command_names())
     assert FC.MENU_TITLE == "Insertion"
@@ -1633,3 +1633,15 @@ def test_direction_fields_offer_axes_components_and_the_compass_in_their_menu(do
     vec = p2.editors["Direction"]
     vec.create_requested.emit("@axis:X")
     assert vec.read() == (1.0, 0.0, 0.0)
+
+
+def test_blend_panel_follows_the_catia_dialog(doc, gui):
+    o, p = _panel(doc, "AdvancedSurface_BlendSurface")
+    assert p.form.windowTitle() == "Définition de la surface de raccord"
+    assert {n for n, (_l, ed) in p._rows.items() if not ed.isHidden()} == {
+        "Curve1", "Support1", "Curve2", "Support2", "Continuity1", "TrimSupport1", "Continuity2", "TrimSupport2", "Tension1",
+        "Tension2", "AngularCorrection", "AngularCorrectionValue", "GuideDeviation", "GuideDeviationValue"}
+    assert not p.editors["GuideDeviationValue"].isEnabled()
+    assert p._arrows is not None and p._arrows.fields == (("Curve1", "Reverse1"), ("Curve2", "Reverse2"))
+    p.run_action("reverse1")
+    assert o.Reverse1 is True

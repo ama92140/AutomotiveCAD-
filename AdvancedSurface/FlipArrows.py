@@ -16,6 +16,7 @@ ARROW_FIELDS = {
     "ShapeFillet": (("Face1", "Flip1"), ("Face2", "Flip2")),
     "FaceFillet": (("Face1", "Flip1"), ("Face2", "Flip2")),
     "TritangentFillet": (("Face1", "Flip1"), ("Face2", "Flip2")),
+    "Blend": (("Curve1", "Reverse1"), ("Curve2", "Reverse2")),                 # départ du raccord sur chaque courbe
 }
 
 _NAME = "AsFlipArrow"
@@ -23,6 +24,10 @@ _NAME = "AsFlipArrow"
 
 def arrow_data(obj, face_prop, flip_prop):
     """(point, direction unitaire, longueur) de la flèche d'un support ; None tant que la face n'est pas choisie."""
+    if face_prop.startswith("Curve"):                                  # blend surface: arrow at the middle of the curve
+        from BlendSurfaceFeature import departure_arrow
+        found = departure_arrow(obj, int(face_prop[-1]))
+        return None if found is None else (found[0], found[1], found[2])
     from RibbonFillet import _face
     try:
         face = _face(obj, face_prop)

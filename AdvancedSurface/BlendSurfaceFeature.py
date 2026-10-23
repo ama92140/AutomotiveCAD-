@@ -90,6 +90,69 @@ def _blend_tangent_dir(point, curve_tangent, support_shape, target_point):
     return D
 
 
+def _nearest_face(support_shape, point):
+    """(face, distance) of the support face nearest to ``point`` (None when the support has no face)."""
+    best = None
+    pv = App.Vector(point)
+    for face in (support_shape.Faces if support_shape.ShapeType != "Face" else [support_shape]):
+        try:
+            dist = face.distToShape(Part.Vertex(pv))[0]
+        except Exception:
+            continue
+        if best is None or dist < best[1]:
+            best = (face, dist)
+    return best
+
+
+def _departure_dir(point, curve_tangent, support_shape, target_point, reverse=False):
+    """Direction in which the blend leaves ``support_shape`` at ``point``: tangent to the support, perpendicular to the
+    curve, going away from the support when the curve is on its boundary (CATIA extends the support), else towards the
+    other curve. ``reverse`` is the « Inverser » button."""
+    D = _blend_tangent_dir(point, curve_tangent, support_shape, target_point)
+    found = _nearest_face(support_shape, point)
+    if found is not None:
+        face, _dist = found
+        diag = max(face.BoundBox.DiagonalLength, 1e-6)
+        try:
+            edges = [e for e in face.Edges if not e.isSeam(face)]                      # a seam is not a real boundary
+            on_boundary = bool(edges) and min(Part.Vertex(App.Vector(point)).distToShape(e)[0] for e in edges) < 1e-3 * diag
+        except Exception:
+            on_boundary = False
+        if on_boundary:
+            try:
+                u, v = face.Surface.parameter(App.Vector(point) + D * (0.01 * diag))
+                u0, u1, v0, v1 = face.ParameterRange
+                eps = 1e-9 * max(1.0, abs(u1 - u0), abs(v1 - v0))
+                if u0 - eps <= u <= u1 + eps and v0 - eps <= v <= v1 + eps:          # that way is into the support: flip
+                    D = App.Vector(-D.x, -D.y, -D.z)
+            except Exception:
+                pass
+    return App.Vector(-D.x, -D.y, -D.z) if reverse else D
+
+
+def departure_arrow(obj, side):
+    """(point, direction, length) of the blend departure arrow of ``side`` (1 or 2) for the 3D view; None when unreadable."""
+    try:
+        spec = _read_blend_inputs(obj)
+        w1, w2 = spec["w1"], spec["w2"]
+        pts1, tans1 = _sample_wire_with_tangents(w1, 9)
+        pts2, tans2 = _sample_wire_with_tangents(w2, 9)
+        if (pts1[0] - pts2[0]).Length + (pts1[-1] - pts2[-1]).Length > (pts1[0] - pts2[-1]).Length + (pts1[-1] - pts2[0]).Length:
+            pts2 = list(reversed(pts2))
+            tans2 = [App.Vector(-t.x, -t.y, -t.z) for t in reversed(tans2)]
+        mid = len(pts1) // 2
+        p, t, other = (pts1[mid], tans1[mid], pts2[mid]) if side == 1 else (pts2[mid], tans2[mid], pts1[mid])
+        support = spec["supp%d" % side]
+        if support is None:
+            d = other - p
+            d.normalize()
+        else:
+            d = _departure_dir(p, t, support, other, spec["rev%d" % side])
+        return p, d, max(1e-3, 0.25 * (pts1[mid] - pts2[mid]).Length)
+    except Exception:
+        return None
+
+
 def _support_curvature_vector(support_shape, point, direction):
     """Curvature vector of the support's normal section at the face point closest to ``point`` along ``direction``.
 
@@ -141,10 +204,10 @@ def _make_blend_section(p1, bt1, p2, bt2, tension, tol=None):
     if dist < tol.resolution_length:      # coincident points => no section (CGM resolution)
         return None
 
-    h = tension * dist / 3.0
+    t1, t2 = tension if isinstance(tension, (tuple, list)) else (tension, tension)
     cp0 = App.Vector(p1)
-    cp1 = App.Vector(p1 + bt1 * h)
-    cp2 = App.Vector(p2 + bt2 * h)
+    cp1 = App.Vector(p1 + bt1 * (t1 * dist / 3.0))
+    cp2 = App.Vector(p2 + bt2 * (t2 * dist / 3.0))
     cp3 = App.Vector(p2)
 
     try:
@@ -170,6 +233,13 @@ def _read_blend_inputs(obj):
         "cont1": getattr(obj, "Continuity1", "G1"),
         "cont2": getattr(obj, "Continuity2", "G1"),
         "tension": max(0.05, float(getattr(obj, "Tension", 0.5))),
+        "tensions": (max(0.05, float(getattr(obj, "Tension1", getattr(obj, "Tension", 0.5)))),
+                     max(0.05, float(getattr(obj, "Tension2", getattr(obj, "Tension", 0.5))))),
+        "rev1": bool(getattr(obj, "Reverse1", False)), "rev2": bool(getattr(obj, "Reverse2", False)),
+        "trim1": bool(getattr(obj, "TrimSupport1", False)), "trim2": bool(getattr(obj, "TrimSupport2", False)),
+        "unapplied": [label for flag, label in ((bool(getattr(obj, "AngularCorrection", False)), "Correction angulaire"),
+                                                (bool(getattr(obj, "GuideDeviation", False)), "Déviation"))
+                      if flag],
         "n": max(3, int(getattr(obj, "NSamples", 20))),
         "tol": tol,
         "support_warnings": [],
@@ -207,7 +277,10 @@ def _compute_blend(spec, topdata):
             message_fr="%s illisible (%s) : tangence ignorée (G0)." % (name, why),
             data={"field": name})
     w1, w2, supp1, supp2 = spec["w1"], spec["w2"], spec["supp1"], spec["supp2"]
-    tension, n = spec["tension"], spec["n"]
+    tension, n = spec["tensions"], spec["n"]
+    for label in spec["unapplied"]:
+        topdata.diagnostics.warning("AS_OPTION_NOT_APPLIED", location="Blend",
+                                    message_fr="Raccord : « %s » n'est pas appliqué par ce calcul." % label)
 
     pts1, tans1 = _sample_wire_with_tangents(w1, n)
     pts2, tans2 = _sample_wire_with_tangents(w2, n)
@@ -234,14 +307,14 @@ def _compute_blend(spec, topdata):
     for p1, t1, p2, t2 in zip(pts1, tans1, pts2, tans2):
         # Direction de raccord côté Curve1
         if supp1 is not None:
-            bt1 = _blend_tangent_dir(p1, t1, supp1, p2)
+            bt1 = _departure_dir(p1, t1, supp1, p2, spec["rev1"])
         else:
             d = p2 - p1
             bt1 = d.normalize() if d.Length > 1e-9 else _perp_to(t1)
 
         # Direction de raccord côté Curve2
         if supp2 is not None:
-            bt2 = _blend_tangent_dir(p2, t2, supp2, p1)
+            bt2 = _departure_dir(p2, t2, supp2, p1, spec["rev2"])
         else:
             d = p1 - p2
             bt2 = d.normalize() if d.Length > 1e-9 else _perp_to(t2)
@@ -260,7 +333,7 @@ def _compute_blend(spec, topdata):
     profiles = []
     for i, (p1, bt1, p2, bt2) in enumerate(ends):
         if curvatures is not None:
-            sec = _make_g2_section(p1, bt1, curvatures[i][0], p2, bt2, curvatures[i][1], tension, tol)
+            sec = _make_g2_section(p1, bt1, curvatures[i][0], p2, bt2, curvatures[i][1], sum(tension) / 2.0, tol)
         else:
             sec = _make_blend_section(p1, bt1, p2, bt2, tension, tol)
         if sec is not None:
@@ -274,6 +347,24 @@ def _compute_blend(spec, topdata):
     if result is None or result.isNull():
         raise AsInternalError("GSMMODELINTERNAL_ERR_2800", "makeLoft : shape nulle.", location="Blend")
 
+    if spec["trim1"] or spec["trim2"]:                       # « Découpe et assemblage » : the supports are sewn to the blend
+        from HybridOps import _assemble
+        parts = [result]
+        for flag, support in ((spec["trim1"], supp1), (spec["trim2"], supp2)):
+            if flag and support is not None:
+                parts.extend(support.Faces)
+        try:
+            sewn = _assemble(parts, 5e-3)
+            if sewn is not None and not sewn.isNull() and sewn.Faces:
+                if len(sewn.Faces) < len(parts) - 1 + len(result.Faces):
+                    topdata.diagnostics.warning(
+                        "AS_OPTION_NOT_APPLIED", location="Blend",
+                        message_fr="Raccord : un support n'est pas assemblé (sa courbe n'est pas sur son bord : découpe "
+                                   "du support non gérée).")
+                result = sewn
+        except Exception as exc:
+            topdata.diagnostics.warning("AS_OPTION_NOT_APPLIED", location="Blend",
+                                        message_fr="Raccord : découpe et assemblage impossible (%s) : surface de raccord seule." % exc)
     # Journal: the loft creates the faces (and their edges) of this feature.
     op = topdata.journal.begin_op("BlendLoft")
     ids = topdata.journal.ids
@@ -357,6 +448,31 @@ class ViewProviderBlendSurface:
 # ---------------------------------------------------------------------------
 # Factory
 # ---------------------------------------------------------------------------
+
+def make_catia_blend_object(doc, name="BlendSurface"):
+    """Surface de raccord de la boîte CATIA : courbes, supports, continuités, tensions par côté, sens, découpe et assemblage."""
+    obj = make_blend_surface_object(doc, name)
+    if obj is None:
+        return None
+    G = "AdvancedSurface"
+    for pname, ptype, text in (("Reverse1", "App::PropertyBool", "Inverser le sens de départ côté 1"),
+                               ("Reverse2", "App::PropertyBool", "Inverser le sens de départ côté 2"),
+                               ("Tension1", "App::PropertyFloat", "Tension côté 1"),
+                               ("Tension2", "App::PropertyFloat", "Tension côté 2"),
+                               ("TrimSupport1", "App::PropertyBool", "Découpe et assemblage du premier support"),
+                               ("TrimSupport2", "App::PropertyBool", "Découpe et assemblage du deuxième support"),
+                               ("AngularCorrection", "App::PropertyBool", "Correction angulaire"),
+                               ("AngularCorrectionValue", "App::PropertyFloat", "Valeur de la correction angulaire (degrés)"),
+                               ("GuideDeviation", "App::PropertyBool", "Déviation"),
+                               ("GuideDeviationValue", "App::PropertyFloat", "Valeur de la déviation (mm)")):
+        obj.addProperty(ptype, pname, G, text)
+    obj.Reverse1 = obj.Reverse2 = obj.TrimSupport1 = obj.TrimSupport2 = False
+    obj.Tension1 = obj.Tension2 = 1.0
+    obj.AngularCorrection = obj.GuideDeviation = False
+    obj.AngularCorrectionValue, obj.GuideDeviationValue = 0.5, 0.001
+    doc.recompute()
+    return obj
+
 
 def make_blend_surface_object(doc, name="BlendSurface"):
     if doc is None:

@@ -179,6 +179,8 @@ SUBTYPE_FIELDS = {
 #: ordre des lignes du panneau quand il diffère de l'ordre de première apparition dans ``SUBTYPE_FIELDS`` (le type d'abord ;
 #: les sections « Référence » et « Projection » en dernier, comme dans la boîte de CATIA)
 FIELD_ORDER = {
+    "Blend": ("Curve1", "Support1", "Curve2", "Support2", "Continuity1", "TrimSupport1", "Continuity2", "TrimSupport2",
+              "Tension1", "Tension2", "AngularCorrection", "AngularCorrectionValue", "GuideDeviation", "GuideDeviationValue"),
     "Extrude": ("Profile", "DirectionRef", "Limit1Type", "Limit1", "Limit2Type", "Limit2", "Symmetric"),
     "Revolve": ("Profile", "Axis", "Angle1", "Angle2"),
     "Sphere": ("Centre", "RefAxes", "Radius", "LimitMode", "ParallelStart", "ParallelEnd", "MeridianStart", "MeridianEnd"),
@@ -351,6 +353,14 @@ LABELS = {
     ("Cylinder", "Centre"): {"*": "Point :"}, ("Cylinder", "DirectionRef"): {"*": "Direction :"},
     ("Cylinder", "Radius"): {"*": "Rayon :"}, ("Cylinder", "Limit1"): {"*": "Limite 1 :"},
     ("Cylinder", "Limit2"): {"*": "Limite 2 :"}, ("Cylinder", "Symmetric"): {"*": "Extension symétrique"},
+    ("Blend", "Curve1"): {"*": "Première courbe :"}, ("Blend", "Support1"): {"*": "Premier support :"},
+    ("Blend", "Curve2"): {"*": "Deuxième courbe :"}, ("Blend", "Support2"): {"*": "Deuxième support :"},
+    ("Blend", "Continuity1"): {"*": "Première continuité :"}, ("Blend", "Continuity2"): {"*": "Deuxième continuité :"},
+    ("Blend", "TrimSupport1"): {"*": "Découpe et assemblage premier support"},
+    ("Blend", "TrimSupport2"): {"*": "Découpe et assemblage deuxième support"},
+    ("Blend", "Tension1"): {"*": "Tension côté 1 :"}, ("Blend", "Tension2"): {"*": "Tension côté 2 :"},
+    ("Blend", "AngularCorrection"): {"*": "Correction angulaire :"}, ("Blend", "AngularCorrectionValue"): {"*": " "},
+    ("Blend", "GuideDeviation"): {"*": "Déviation :"}, ("Blend", "GuideDeviationValue"): {"*": " "},
     ("FaceFillet", "Face1"): {"*": "Face 1 :"}, ("FaceFillet", "Face2"): {"*": "Face 2 :"},
     ("FaceFillet", "Ends"): {"*": "Extrémités :"}, ("FaceFillet", "Radius"): {"*": "Rayon :"},
     ("FaceFillet", "UseConic"): {"*": "Paramètre conique :"}, ("FaceFillet", "ConicRatio"): {"*": " "},
@@ -524,6 +534,7 @@ ACTIONS = {
     ("Connect", "Courbe de référence"): (("reverse1", "Inverser la direction"), ("reverse2", "Inverser la direction")),
     ("Spline", ""): (("toggle_params", "Voir les paramètres >>"),),
     ("Spine", ""): (("reverse", "Inverser la direction"),),
+    ("Blend", ""): (("reverse1", "Inverser le premier sens"), ("reverse2", "Inverser le deuxième sens")),
     ("Extrude", ""): (("reverse", "Inverser la direction"),), ("Cylinder", ""): (("reverse", "Inverser la direction"),),
     ("Helix", ""): (("reverse", "Inverser la direction"),),
     ("Parallel", ""): (("reverse", "Inverser la direction"),),
@@ -576,6 +587,7 @@ def sections(entry_kind):
 
 #: champs masqués des features sans table de sous-types (propriétés techniques absentes de la boîte CATIA)
 HIDDEN = {
+    "Blend": ("Reverse1", "Reverse2", "Tension", "NSamples"),
     "Extrude": ("Reverse",), "Cylinder": ("Reverse",),
     "Boundary": ("SubType", "Propagate", "PropagationAngle"),
     "TritangentFillet": ("Flip1", "Flip2", "UseHelpPoint", "HelpPoint", "Sections", "TrimRibbons"),
@@ -594,6 +606,7 @@ HIDDEN = {
 
 #: champs grisés tant qu'une autre propriété n'a pas la bonne valeur : (feature, champ) -> (propriété, valeurs)
 ENABLED_WHEN = {
+    ("Blend", "AngularCorrectionValue"): ("AngularCorrection", (True,)), ("Blend", "GuideDeviationValue"): ("GuideDeviation", (True,)),
     ("Extrude", "Limit2"): ("Symmetric", (False,)), ("Extrude", "Limit2Type"): ("Symmetric", (False,)),
     ("Cylinder", "Limit2"): ("Symmetric", (False,)),
     **{("Sphere", n): ("LimitMode", ("Limitée par des angles",)) for n in ("ParallelStart", "ParallelEnd", "MeridianStart", "MeridianEnd")},
@@ -826,6 +839,10 @@ def apply_action(entry_kind, obj, action):
             except Exception:
                 pass
         return
+    if entry_kind == "Blend" and action in ("reverse1", "reverse2"):
+        name = "Reverse1" if action == "reverse1" else "Reverse2"
+        setattr(obj, name, not bool(getattr(obj, name)))
+        return
     if entry_kind == "Connect" and action in ("reverse1", "reverse2"):
         name = "ReverseDir1" if action == "reverse1" else "ReverseDir2"
         setattr(obj, name, not bool(getattr(obj, name)))
@@ -871,7 +888,7 @@ def apply_action(entry_kind, obj, action):
         obj.RefPoint = None
         obj.FromEnd = bool((here - b).Length < (here - a).Length)
 
-DIALOG_TITLE = {"Extrude": "Définition de l'extrusion", "Revolve": "Définition de la surface de révolution",
+DIALOG_TITLE = {"Blend": "Définition de la surface de raccord", "Extrude": "Définition de l'extrusion", "Revolve": "Définition de la surface de révolution",
                 "Sphere": "Définition de la sphère", "Cylinder": "Définition du Cylindre", "Boundary": "Définition de la courbe frontière", "TritangentFillet": "Définition du congé tritangent", "ShapeFillet": "Définition du congé de raccordement", "VariableFillet": "Congé de rayon variable",
                 "ChordFillet": "Congé à longueur de corde", "EdgeFillet": "Définition du congé", "FaceFillet": "Congé face-face", "Offset": "Définition de la surface décalée", "VariableOffset": "Définition de la surface décalée variable",
                 "RoughOffset": "Définition de la surface décalée floue", "Sweep": "Définition de la surface de balayage", "Helix": "Définition de la courbe Hélice", "Spiral": "Définition de la courbe Spirale",
