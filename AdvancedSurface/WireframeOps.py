@@ -429,12 +429,112 @@ def _law_object(obj):
     return ref[0] if isinstance(ref, (tuple, list)) else ref
 
 
+def _curved_support(obj, curve):
+    """Face of the ``Support`` field when the parallel must be drawn on it: a curved surface, or a plane the curve does not
+    lie on (the curve is then projected first). None for a plane holding the curve (exact planar offset)."""
+    if _is_unset(getattr(obj, "Support", None)):
+        return None
+    support = _shape(obj, "Support")
+    if not support.Faces:
+        return None
+    face = support.Faces[0]
+    if type(face.Surface).__name__ != "Plane":
+        return face
+    plane = face.Surface
+    for e in curve.Edges:
+        for u in np.linspace(e.FirstParameter, e.LastParameter, 5):
+            if abs((e.valueAt(u) - plane.Position).dot(plane.Axis)) > 1e-4:
+                return face
+    return None
+
+
+def _walk(surf, point, direction, distance, steps=8):
+    """Point reached from ``point`` after ``distance`` along ``direction`` while staying on the surface."""
+    h = distance / steps
+    q = point
+    for _ in range(steps):
+        u, v = surf.parameter(_fc(q + direction * h))
+        q = _v(surf.value(u, v))
+        n = _v(surf.normal(u, v))
+        direction = direction - n * float(np.dot(direction, n))
+        norm = np.linalg.norm(direction)
+        if norm < 1e-12:
+            break
+        direction = direction / norm
+    return q
+
+
+def _parallel_on_surface(spec, topdata):
+    """Parallel of a curve on a curved surface: samples are projected on the surface (when the curve does not lie on it),
+    then each one is moved by ``d`` along the surface, perpendicular to the curve (Euclidean : chord ``d`` ; geodesic :
+    length ``d`` along the surface)."""
+    face, wire, d = spec["face"], spec["wire"], spec["d"]
+    surf = face.Surface
+    count = max(60, min(400, int(wire.Length / max(abs(d), 1e-3) * 4) + 60))
+    raw = [_v(p) for p in wire.discretize(count)]
+    pts, moved = [], 0.0
+    for p in raw:
+        u, v = surf.parameter(_fc(p))
+        q = _v(surf.value(u, v))
+        moved = max(moved, float(np.linalg.norm(q - p)))
+        pts.append(q)
+    if moved > 1e-4:
+        topdata.diagnostics.info("AS_PARALLEL_PROJECTED", location="Wireframe", data={"max_shift": moved},
+                                 message_fr="Parallèle : la courbe ne repose pas sur le support, elle est d'abord projetée "
+                                            "sur la surface (écart maximal %.4g mm)." % moved)
+    closed = wire.isClosed()
+    sides = [1.0, -1.0] if spec["both"] else [-1.0 if spec["reverse"] else 1.0]
+    results = []
+    for sign in sides:
+        out = []
+        for i, p in enumerate(pts):
+            a = pts[i - 1] if (closed or i > 0) else pts[0]
+            b = pts[(i + 1) % len(pts)] if closed else pts[min(i + 1, len(pts) - 1)]
+            u, v = surf.parameter(_fc(p))
+            n = _v(surf.normal(u, v))
+            side = np.cross(n, b - a)
+            if np.linalg.norm(side) < 1e-12:
+                raise AsInputError("AS_RESULT_INVALID", "Parallel : tangente à la courbe indéterminée.", location="Wireframe")
+            side = side / np.linalg.norm(side) * sign * (1.0 if d > 0 else -1.0)
+            g = abs(d)
+            q = _walk(surf, p, side, g)
+            if spec["mode"] == "Euclidien":                                  # make the chord, not the arc, equal to |d|
+                for _ in range(4):
+                    chord = float(np.linalg.norm(q - p))
+                    if chord < 1e-12:
+                        break
+                    g *= abs(d) / chord
+                    q = _walk(surf, p, side, g)
+            out.append(q)
+        curve = Part.BSplineCurve()
+        if closed:
+            curve.interpolate([_fc(q) for q in out[:-1]], PeriodicFlag=True)
+        else:
+            curve.interpolate([_fc(q) for q in out])
+        results.append(curve.toShape())
+    return Part.Compound(results) if len(results) > 1 else results[0]
+
+
 def _read_parallel(obj):
     curve = _shape(obj, "Line1")
     edges = curve.Edges
     if not edges:
         raise AsInputError("AS_INPUT_INVALID", "Parallel : courbe attendue.", location="Wireframe", data={"field": "Line1"})
     wire = curve if curve.ShapeType == "Wire" else Part.Wire(edges)
+    face = _curved_support(obj, curve)
+    if face is not None:
+        if str(getattr(obj, "OffsetMode", "Constante")) == "Loi" or _law_object(obj) is not None:
+            raise AsInputError("AS_UNSUPPORTED_SUPPORT", "Parallel : la loi n'est gérée que sur un support plan.",
+                               location="Wireframe", data={"field": "Law"})
+        d = float(obj.Distance)
+        if abs(d) <= default_tolerance().resolution_length:
+            raise AsInputError("AS_INPUT_INVALID", "Parallel : distance nulle.", location="Wireframe", data={"field": "Distance"})
+        side_point = None
+        if not _is_unset(getattr(obj, "RefPoint", None)):
+            from WireframeFeatures import _point_of
+            side_point = _point_of(obj.RefPoint, "RefPoint")
+        return {"face": face, "wire": wire, "d": d, "reverse": bool(obj.Reverse), "both": bool(obj.BothSides),
+                "mode": str(obj.ParallelMode), "side_point": side_point, "smoothing": str(obj.Smoothing)}
     pts = []
     for e in edges:
         pts.extend(_v(e.valueAt(u)) for u in np.linspace(e.FirstParameter, e.LastParameter, 7))
@@ -485,7 +585,13 @@ def _offset_constant(wire, d, normal, rounded):
 
 def _compute_parallel(spec, topdata):
     sign = -1.0 if spec["reverse"] else 1.0
-    if "law" in spec:
+    if "face" in spec:
+        res = _parallel_on_surface(spec, topdata)
+        if spec["side_point"] is not None and not spec["both"]:           # keep the side of the chosen point
+            other = _parallel_on_surface(dict(spec, reverse=not spec["reverse"]), topdata)
+            probe = Part.Vertex(_fc(spec["side_point"]))
+            res = min((res, other), key=lambda w: w.distToShape(probe)[0])
+    elif "law" in spec:
         from LawOps import variable_offset
         res = variable_offset(spec["wire"], spec["normal"], spec["law"] * sign, spec["both"])
     else:

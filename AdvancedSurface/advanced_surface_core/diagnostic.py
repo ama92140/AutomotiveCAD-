@@ -90,6 +90,7 @@ KNOWN_CODES: dict[str, str] = {
     "AS_LAW_BUILT": "Loi construite (information).",
     "AS_LAW_AMBIGUOUS": "La courbe de définition coupe plusieurs fois le plan normal à la droite.",
     "AS_SPLIT_ROLES_SWAPPED": "Découpe : rôles de la courbe et de la surface inversés (avertissement).",
+    "AS_PARALLEL_PROJECTED": "Parallèle : courbe projetée sur le support avant le décalage (information).",
     "AS_OFFSET_VARIABLE_BUILT": "Décalage variable construit (information).",
     "AS_CONTOUR_BUILT": "Contour construit (information).",
     "AS_CONTOUR_OFF_SURFACE": "Une courbe du contour ne repose pas sur la surface.",

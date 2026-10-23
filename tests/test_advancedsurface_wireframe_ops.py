@@ -346,3 +346,36 @@ def test_split_by_a_plane_smaller_than_the_surface_treats_the_plane_as_infinite(
     from advanced_surface_core.persist import load_diagnostics
     assert s.OperationSuccess, [d.message_fr for d in load_diagnostics(s).items]
     assert s.Shape.Area == pytest.approx(800.0, rel=1e-3)
+
+
+def test_parallel_on_a_cylindrical_support_projects_the_curve_and_offsets_along_the_surface(doc):
+    cyl = _feat(doc, "Cyl", Part.makeCylinder(10, 40))
+    face_index = [i + 1 for i, f in enumerate(cyl.Shape.Faces) if type(f.Surface).__name__ == "Cylinder"][0]
+    line = _feat(doc, "L", Part.makeLine(V(13, 0, 5), V(13, 0, 30)))                      # floats 3 mm in front of the cylinder
+    p = W.make_parallel_object(doc)
+    p.Line1, p.Support, p.Distance = (line, ["Edge1"]), (cyl, ["Face%d" % face_index]), 4.0
+    doc.recompute()
+    assert p.OperationSuccess, _codes(p)
+    assert "AS_PARALLEL_PROJECTED" in _codes(p)
+    box = p.Shape.BoundBox
+    assert abs(box.ZMin - 5.0) < 0.2 and abs(box.ZMax - 30.0) < 0.2
+    e = p.Shape.Edges[0]
+    for t in (0.1, 0.5, 0.9):
+        q = e.valueAt(e.FirstParameter + t * (e.LastParameter - e.FirstParameter))
+        assert abs(math.hypot(q.x, q.y) - 10.0) < 1e-3                                       # stays on the cylinder
+    p.ParallelMode = "Géodésique"
+    doc.recompute()
+    q = p.Shape.Edges[0].valueAt(p.Shape.Edges[0].FirstParameter)
+    assert abs(math.atan2(abs(q.y), q.x) - 4.0 / 10.0) < 0.01                                # arc length 4 on a radius-10 cylinder
+
+
+def test_parallel_with_a_plane_support_projects_a_curve_that_does_not_lie_on_it(doc):
+    plane = _feat(doc, "P", Part.makePlane(40, 40, V(-20, -20, 0)))
+    line = _feat(doc, "L", Part.makeLine(V(-10, 0, 5), V(10, 0, 5)))                       # 5 mm above the plane
+    p = W.make_parallel_object(doc)
+    p.Line1, p.Support, p.Distance = (line, ["Edge1"]), (plane, ["Face1"]), 3.0
+    doc.recompute()
+    assert p.OperationSuccess, _codes(p)
+    assert "AS_PARALLEL_PROJECTED" in _codes(p)
+    bb = p.Shape.BoundBox
+    assert abs(bb.ZMin) < 1e-6 and abs(bb.ZMax) < 1e-6 and abs(abs(bb.YMin) - 3.0) < 1e-3 and abs(bb.XMin + 10.0) < 1e-3
