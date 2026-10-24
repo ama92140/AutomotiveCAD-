@@ -226,7 +226,49 @@ def access_clearance(arg=""):
     _info("Distance de dégagement", "Distance minimale entre « %s » et « %s » : %.2f mm." % (chosen[0].Label, chosen[1].Label, distance))
 
 
-HANDLERS = {"pdc_define": pdc_define, "pdc_report": pdc_report, "access_reach": access_reach, "access_clearance": access_clearance}
+def _mannequin2d(create=False):
+    doc = _doc()
+    if doc is None:
+        return None, None
+    obj = B.find_mannequin2d(doc)
+    if obj is None and create:
+        obj = B.create_mannequin2d(doc)
+    return doc, obj
+
+
+def m2d_params(arg=""):
+    doc = _doc()
+    if doc is None:
+        return
+    from ErgonomyPanels import Mannequin2DDialog
+    dialog = Mannequin2DDialog(doc, _main_window())
+    dialog.exec_() if hasattr(dialog, "exec_") else dialog.exec()
+
+
+def m2d_import(arg=""):
+    doc, obj = _mannequin2d(create=True)
+    if doc is None:
+        return
+    doc.openTransaction("Mannequin 2D (import JSON)")
+    path, errors = B.import_mannequin2d(obj)
+    if errors:
+        doc.abortTransaction()
+        _warn("Mannequin 2D", "Import refusé (%s) :\n- %s" % (path, "\n- ".join(errors)))
+        return
+    doc.commitTransaction()
+    App.Console.PrintMessage("[Automotive Ergonomy] Paramètres du mannequin 2D lus dans %s.\n" % path)
+
+
+def m2d_export(arg=""):
+    doc, obj = _mannequin2d(create=True)
+    if doc is None:
+        return
+    path = B.export_mannequin2d(obj)
+    App.Console.PrintMessage("[Automotive Ergonomy] Paramètres du mannequin 2D écrits dans %s.\n" % path)
+    _info("Mannequin 2D", "Paramètres écrits dans :\n%s" % path)
+
+
+HANDLERS = {"pdc_define": pdc_define, "m2d_params": m2d_params, "m2d_import": m2d_import, "m2d_export": m2d_export, "pdc_report": pdc_report, "access_reach": access_reach, "access_clearance": access_clearance}
 for _rank in (1, 2):
     for _action in ("import", "refs", "place"):
         HANDLERS["rg%d_%s" % (_rank, _action)] = (lambda a: (lambda arg="": rg_dispatch(a)(arg)))(_action)

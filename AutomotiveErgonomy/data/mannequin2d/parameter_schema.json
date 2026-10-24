@@ -1,0 +1,164 @@
+{
+  "format": "automotive-ergonomy/mannequin2d-schema",
+  "version": 1,
+  "model": "mannequin_2d",
+  "description": "Paramètres de pilotage du mannequin 2D F05 / H05 / H50 / H95 (modèle CATIA de positionnement ergonomique). Les valeurs courantes se lisent et s'écrivent dans parameters.json ; toute valeur hors liste est refusée.",
+  "usage": {
+    "read": "lire parameters.json",
+    "write": "écrire parameters.json (clés = noms ci-dessous) puis demander l'application dans FreeCAD",
+    "file_format": "automotive-ergonomy/mannequin2d-parameters"
+  },
+  "parameters": [
+    {
+      "name": "type_de_mannequin",
+      "label_fr": "Type de mannequin",
+      "type": "enumeration",
+      "values": [
+        "H50",
+        "H95",
+        "H05",
+        "F05",
+        "SAE"
+      ],
+      "default": "H50",
+      "group": "Parametres",
+      "role": "entree",
+      "description_fr": "Mannequin 2D à construire : H = homme, F = femme, 05 / 50 / 95 = percentile de la population, SAE = gabarit SAE. Les plus utilisés sont F05, H05, H50 et H95.",
+      "value_help_fr": {
+        "H50": "homme, percentile 50",
+        "H95": "homme, percentile 95",
+        "H05": "homme, percentile 5",
+        "F05": "femme, percentile 5",
+        "SAE": "gabarit SAE"
+      }
+    },
+    {
+      "name": "Cinematique",
+      "label_fr": "Cinématique",
+      "type": "enumeration",
+      "values": [
+        "Point_HX_fixe",
+        "Point_Talon_fixe",
+        "Xpedale_Ztalon_fixes",
+        "Libre_Talon_cheville",
+        "Libre_Talon_semelle",
+        "Libre_Pedale_cheville",
+        "Libre_Pedale_semelle",
+        "Libre_Direction_pedale"
+      ],
+      "default": "Libre_Talon_cheville",
+      "group": "Parametres",
+      "role": "entree",
+      "description_fr": "Quels points du mannequin sont imposés et lesquels restent libres (point H, talon, pédale, cheville, semelle). Le sens précis de chaque valeur est à fournir.",
+      "value_help_fr": {}
+    },
+    {
+      "name": "Controle_des_mains",
+      "label_fr": "Contrôle des mains",
+      "type": "enumeration",
+      "values": [
+        "automatique",
+        "utilisateur"
+      ],
+      "default": "automatique",
+      "group": "Parametres",
+      "role": "entree",
+      "description_fr": "automatique : les mains suivent le volant ; utilisateur : leur position est pilotée à la main.",
+      "value_help_fr": {}
+    },
+    {
+      "name": "Extrusion",
+      "label_fr": "Extrusion",
+      "type": "enumeration",
+      "values": [
+        "faux",
+        "vrai"
+      ],
+      "default": "vrai",
+      "group": "Parametres",
+      "role": "entree",
+      "description_fr": "vrai : le contour 2D du mannequin est extrudé en volume ; faux : il reste en 2D.",
+      "value_help_fr": {}
+    }
+  ],
+  "pending_parameters": [
+    {
+      "name": "Numero_piece",
+      "seen_value": "noname",
+      "kind": "texte",
+      "note": "numéro de la pièce",
+      "status": "à fournir"
+    },
+    {
+      "name": "placement_origine",
+      "seen_value": "6000mm",
+      "kind": "longueur",
+      "note": "position de l'origine du mannequin",
+      "status": "à fournir"
+    },
+    {
+      "name": "DV_Oeil_Tete",
+      "seen_value": "114mm",
+      "kind": "longueur",
+      "note": "distance verticale de l'œil au sommet de la tête (selon le percentile)",
+      "status": "à fournir"
+    },
+    {
+      "name": "DH_Oeil_Tete",
+      "seen_value": "95mm",
+      "kind": "longueur",
+      "note": "distance horizontale de l'œil à la tête (selon le percentile)",
+      "status": "à fournir"
+    },
+    {
+      "name": "param_indicateur",
+      "seen_value": "100mm",
+      "kind": "longueur",
+      "note": "formule : distance(entre Plan_du_mannequin et Reference\\plan_zx)",
+      "status": "à fournir"
+    },
+    {
+      "name": "Angle_horizontale_semelle",
+      "seen_value": "40.4deg",
+      "kind": "angle",
+      "note": "formule : 180deg - angle(axe X, Ligne_semelle du pilotage par pédale/talon)",
+      "status": "à fournir"
+    },
+    {
+      "name": "Parametres_de_controle",
+      "kind": "dossier",
+      "note": "paramètres de contrôle (contenu à fournir)",
+      "status": "à fournir"
+    },
+    {
+      "name": "Dimensions_mannequin",
+      "kind": "dossier",
+      "note": "dimensions du mannequin par percentile (à fournir)",
+      "status": "à fournir"
+    },
+    {
+      "name": "Activite_des_contraintes",
+      "kind": "dossier",
+      "note": "activation des contraintes (à fournir)",
+      "status": "à fournir"
+    },
+    {
+      "name": "Relations_de_confort",
+      "kind": "relations",
+      "note": "relations de confort (à fournir)",
+      "status": "à fournir"
+    },
+    {
+      "name": "Controle_de_la_geometrie",
+      "kind": "relations",
+      "note": "contrôle de la géométrie (à fournir)",
+      "status": "à fournir"
+    },
+    {
+      "name": "controle_des_parametres_de_sortie_variables",
+      "kind": "relations",
+      "note": "contrôle des paramètres de sortie variables (à fournir)",
+      "status": "à fournir"
+    }
+  ]
+}

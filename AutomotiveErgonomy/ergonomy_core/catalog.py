@@ -59,6 +59,12 @@ SUBSETS = (
                 "Crée le poste de conduite (point H, point talon, centre du volant) et ses repères dans le document", "pdc"),
         Command("pdc_report", "Bilan du poste de conduite",
                 "Distances et angles entre le point H, le point talon et le centre du volant", "pdc"),
+        Command("m2d_params", "Mannequin 2D : paramètres",
+                "Type de mannequin (F05, H05, H50, H95, SAE), cinématique, contrôle des mains et extrusion du mannequin 2D", "pdc"),
+        Command("m2d_import", "Mannequin 2D : importer le JSON",
+                "Applique les paramètres écrits par l'agent IA dans le fichier JSON du mannequin 2D", "pdc"),
+        Command("m2d_export", "Mannequin 2D : exporter le JSON",
+                "Écrit les paramètres courants du mannequin 2D dans le fichier JSON lu par l'agent IA", "pdc"),
     )),
     Subset("access", "Accessibilité", "Atteintes et dégagements", "ergo_access", (
         Command("access_reach", "Zone d'atteinte",

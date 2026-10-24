@@ -1,0 +1,12 @@
+{
+  "format": "automotive-ergonomy/mannequin2d-parameters",
+  "version": 1,
+  "model": "mannequin_2d",
+  "source": "exemple",
+  "parameters": {
+    "type_de_mannequin": "H50",
+    "Cinematique": "Libre_Talon_cheville",
+    "Controle_des_mains": "automatique",
+    "Extrusion": "vrai"
+  }
+}

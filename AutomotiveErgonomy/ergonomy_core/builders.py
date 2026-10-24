@@ -206,3 +206,87 @@ def clearance(doc, a, b):
         segment.Shape = Part.makeLine(pairs[0][0], pairs[0][1])
         doc.recompute()
     return float(dist), segment
+
+
+# ---------------------------------------------------------------------------
+# Mannequin 2D : objet porteur des paramètres
+# ---------------------------------------------------------------------------
+
+class Mannequin2DProxy:
+    """Objet « Mannequin 2D » : un paramètre FreeCAD par paramètre du modèle (voir ergonomy_core.mannequin2d).
+
+    Il ne porte pas encore de géométrie : la construction du contour attend les dimensions des percentiles."""
+
+    Type = "AutoErgoMannequin2D"
+
+    def __init__(self, obj):
+        from ergonomy_core import mannequin2d as M
+        obj.Proxy = self
+        for spec in M.PARAMETERS:
+            obj.addProperty("App::PropertyEnumeration", spec.name, spec.group, spec.description)
+            setattr(obj, spec.name, list(spec.values))
+            setattr(obj, spec.name, spec.default)
+
+    def execute(self, obj):
+        pass
+
+    def onChanged(self, obj, prop):
+        pass
+
+    def __getstate__(self):
+        return None
+
+    def __setstate__(self, state):
+        return None
+
+
+def find_mannequin2d(doc):
+    for obj in doc.Objects:
+        if getattr(getattr(obj, "Proxy", None), "Type", "") == Mannequin2DProxy.Type:
+            return obj
+    return None
+
+
+def create_mannequin2d(doc, values=None):
+    obj = doc.addObject("App::FeaturePython", "Mannequin2D")
+    obj.Label = "Mannequin 2D"
+    Mannequin2DProxy(obj)
+    if values:
+        apply_mannequin2d(obj, values)
+    doc.recompute()
+    return obj
+
+
+def read_mannequin2d(obj):
+    from ergonomy_core import mannequin2d as M
+    return {spec.name: str(getattr(obj, spec.name)) for spec in M.PARAMETERS}
+
+
+def apply_mannequin2d(obj, values):
+    """Applique des valeurs (validées) à l'objet ; renvoie la liste des erreurs de validation (l'objet n'est pas modifié s'il y en a)."""
+    from ergonomy_core import mannequin2d as M
+    cleaned, errors = M.validate(values)
+    if errors:
+        return errors
+    for name, value in cleaned.items():
+        setattr(obj, name, value)
+    obj.Document.recompute()
+    return []
+
+
+def export_mannequin2d(obj, path=None, source="interface"):
+    """Écrit les valeurs courantes dans le fichier JSON de l'agent ; renvoie le chemin écrit."""
+    from ergonomy_core import mannequin2d as M
+    path = path or P.mannequin2d_json_path(obj.Document)
+    M.write_json(path, M.parameters_document(read_mannequin2d(obj), source))
+    return path
+
+
+def import_mannequin2d(obj, path=None):
+    """Lit le fichier JSON de l'agent et l'applique ; renvoie (chemin, erreurs)."""
+    from ergonomy_core import mannequin2d as M
+    path = path or P.mannequin2d_json_path(obj.Document)
+    values, errors = M.read_parameters(path)
+    if errors:
+        return path, errors
+    return path, apply_mannequin2d(obj, values)

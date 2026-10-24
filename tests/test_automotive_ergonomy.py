@@ -161,3 +161,110 @@ def test_a_reach_sphere_and_a_clearance_distance(doc):
 def test_every_catalog_command_has_a_handler():
     ErgonomyCommands = pytest.importorskip("ErgonomyCommands")
     assert set(ErgonomyCommands.HANDLERS) == set(C.BY_KEY)
+
+
+# ------------------------------------------------------------------------- mannequin 2D : paramètres et JSON de l'agent
+from ergonomy_core import mannequin2d as M  # noqa: E402
+
+
+def test_the_four_parameters_of_the_capture_are_described_with_their_exact_lists():
+    assert [p.name for p in M.PARAMETERS] == ["type_de_mannequin", "Cinematique", "Controle_des_mains", "Extrusion"]
+    assert M.BY_NAME["type_de_mannequin"].values == ("H50", "H95", "H05", "F05", "SAE") and M.BY_NAME["type_de_mannequin"].default == "H50"
+    assert M.BY_NAME["Cinematique"].values == ("Point_HX_fixe", "Point_Talon_fixe", "Xpedale_Ztalon_fixes", "Libre_Talon_cheville",
+                                               "Libre_Talon_semelle", "Libre_Pedale_cheville", "Libre_Pedale_semelle", "Libre_Direction_pedale")
+    assert M.BY_NAME["Cinematique"].default == "Libre_Talon_cheville"
+    assert M.BY_NAME["Controle_des_mains"].values == ("automatique", "utilisateur") and M.BY_NAME["Extrusion"].values == ("faux", "vrai")
+    assert {"F05", "H05", "H50", "H95"} <= set(M.TYPES)
+    assert M.defaults() == {"type_de_mannequin": "H50", "Cinematique": "Libre_Talon_cheville", "Controle_des_mains": "automatique", "Extrusion": "vrai"}
+
+
+def test_validation_refuses_unknown_names_and_values_but_keeps_the_valid_ones():
+    values, errors = M.validate({"type_de_mannequin": "F05", "Extrusion": True})
+    assert errors == [] and values["type_de_mannequin"] == "F05" and values["Extrusion"] == "vrai" and values["Cinematique"] == "Libre_Talon_cheville"
+    _v, errors = M.validate({"type_de_mannequin": "H70", "Taille": 1700, "Extrusion": "peut-être"})
+    assert len(errors) == 3 and "H70" in errors[0] and "Taille" in errors[1] and "peut-être" in errors[2]
+    assert M.validate([1, 2])[1]
+    with pytest.raises(ValueError):
+        M.parameters_document({"Cinematique": "Libre"})
+
+
+def test_the_agent_schema_file_matches_the_code_and_the_example_file_is_valid():
+    import json
+    schema_file = WB / "data" / "mannequin2d" / "parameter_schema.json"
+    assert json.loads(schema_file.read_text(encoding="utf-8")) == json.loads(json.dumps(M.schema())), "régénérer parameter_schema.json"
+    schema = M.schema()
+    assert [p["name"] for p in schema["parameters"]] == [p.name for p in M.PARAMETERS]
+    assert all(p["type"] == "enumeration" and p["default"] in p["values"] for p in schema["parameters"])
+    assert {i["name"] for i in schema["pending_parameters"]} >= {"DV_Oeil_Tete", "DH_Oeil_Tete", "placement_origine", "Angle_horizontale_semelle"}
+    assert all(i["status"] == "à fournir" for i in schema["pending_parameters"])
+    values, errors = M.read_parameters(str(WB / "data" / "mannequin2d" / "parameters.json"))
+    assert errors == [] and values == M.defaults()
+
+
+def test_reading_a_parameter_file_reports_every_kind_of_problem(tmp_path):
+    missing = M.read_parameters(str(tmp_path / "absent.json"))
+    assert missing[0] == M.defaults() and "lecture impossible" in missing[1][0]
+    bad = tmp_path / "bad.json"
+    bad.write_text('{"format": "autre"}', encoding="utf-8")
+    assert "n'est pas un fichier de paramètres" in M.read_parameters(str(bad))[1][0]
+    future = tmp_path / "future.json"
+    future.write_text('{"format": "%s", "version": 99, "parameters": {}}' % M.FORMAT, encoding="utf-8")
+    assert "plus récente" in M.read_parameters(str(future))[1][0]
+    agent = tmp_path / "agent.json"
+    M.write_json(str(agent), M.parameters_document({"type_de_mannequin": "H95", "Controle_des_mains": "utilisateur"}, source="agent"))
+    values, errors = M.read_parameters(str(agent))
+    assert errors == [] and values["type_de_mannequin"] == "H95" and values["Controle_des_mains"] == "utilisateur"
+
+
+def test_the_mannequin_2d_object_round_trips_through_the_json_file(doc, tmp_path):
+    obj = B.create_mannequin2d(doc)
+    assert B.find_mannequin2d(doc) is obj and B.read_mannequin2d(obj) == M.defaults()
+    assert obj.getEnumerationsOfProperty("type_de_mannequin") == ["H50", "H95", "H05", "F05", "SAE"]
+    assert B.apply_mannequin2d(obj, {"type_de_mannequin": "F05", "Cinematique": "Point_Talon_fixe", "Extrusion": "faux"}) == []
+    assert obj.type_de_mannequin == "F05" and obj.Cinematique == "Point_Talon_fixe" and obj.Extrusion == "faux"
+    errors = B.apply_mannequin2d(obj, {"type_de_mannequin": "H70"})
+    assert errors and obj.type_de_mannequin == "F05"                                          # a refused change leaves the object alone
+    path = str(tmp_path / "m.json")
+    assert B.export_mannequin2d(obj, path) == path
+    import json
+    written = json.loads(Path(path).read_text(encoding="utf-8"))
+    assert written["format"] == M.FORMAT and written["parameters"]["type_de_mannequin"] == "F05" and written["source"] == "interface"
+    written["parameters"].update({"type_de_mannequin": "H05", "Controle_des_mains": "utilisateur"})     # what the agent would write
+    written["source"] = "agent"
+    Path(path).write_text(json.dumps(written), encoding="utf-8")
+    assert B.import_mannequin2d(obj, path) == (path, [])
+    assert obj.type_de_mannequin == "H05" and obj.Controle_des_mains == "utilisateur" and obj.Cinematique == "Point_Talon_fixe"
+    written["parameters"]["Extrusion"] = "oui"
+    Path(path).write_text(json.dumps(written), encoding="utf-8")
+    _p, errors = B.import_mannequin2d(obj, path)
+    assert errors and obj.type_de_mannequin == "H05"
+
+
+def test_the_json_file_follows_the_document_or_the_user_folder(doc, tmp_path, monkeypatch):
+    assert P.mannequin2d_json_path(doc).endswith("mannequin2d_parameters.json")              # unsaved document: user folder
+    saved = tmp_path / "poste.FCStd"
+    doc.saveAs(str(saved))
+    assert P.mannequin2d_json_path(doc) == str(tmp_path / "poste.mannequin2d.json")
+
+
+def test_the_parameter_dialog_edits_the_object_and_writes_the_file(doc, tmp_path):
+    QtWidgets = pytest.importorskip("PySide6.QtWidgets")
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    doc.saveAs(str(tmp_path / "p.FCStd"))
+    from ErgonomyPanels import Mannequin2DDialog
+    dialog = Mannequin2DDialog(doc)
+    assert dialog.values() == M.defaults() and [dialog.combos["type_de_mannequin"].itemText(i) for i in range(5)] == list(M.TYPES)
+    dialog.set_values({"type_de_mannequin": "H95", "Extrusion": "faux"})
+    assert dialog.apply() is True
+    obj = B.find_mannequin2d(doc)
+    assert obj.type_de_mannequin == "H95" and obj.Extrusion == "faux"
+    assert (tmp_path / "p.mannequin2d.json").is_file()
+    import json
+    data = json.loads((tmp_path / "p.mannequin2d.json").read_text(encoding="utf-8"))
+    data["parameters"]["type_de_mannequin"] = "F05"
+    (tmp_path / "p.mannequin2d.json").write_text(json.dumps(data), encoding="utf-8")
+    assert dialog.import_json() is True and dialog.values()["type_de_mannequin"] == "F05" and obj.type_de_mannequin == "F05"
+    data["parameters"]["Cinematique"] = "inconnue"
+    (tmp_path / "p.mannequin2d.json").write_text(json.dumps(data), encoding="utf-8")
+    assert dialog.import_json() is False and "refusé" in dialog.message.text()
+    del app

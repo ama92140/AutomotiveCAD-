@@ -83,3 +83,19 @@ def available_profiles(rank, root=None):
         if bodies or refs:
             out[profile] = {"bodies": bodies, "refs": refs}
     return out
+
+
+def mannequin2d_json_path(doc=None):
+    """Fichier des paramètres du mannequin 2D lu et écrit par l'agent IA : paramètre FreeCAD ``Mannequin2DJsonPath`` s'il est renseigné,
+    sinon à côté du document enregistré (``<document>.mannequin2d.json``), sinon dans le dossier utilisateur de FreeCAD."""
+    try:
+        import FreeCAD
+        explicit = FreeCAD.ParamGet(PARAM_PATH).GetString("Mannequin2DJsonPath", "")
+        if explicit:
+            return explicit
+        name = getattr(doc, "FileName", "") if doc is not None else ""
+        if name:
+            return os.path.splitext(name)[0] + ".mannequin2d.json"
+        return os.path.join(FreeCAD.getUserAppDataDir(), "AutomotiveErgonomy", "mannequin2d_parameters.json")
+    except ImportError:
+        return os.path.join(package_dir(), "data", "mannequin2d", "parameters.json")
