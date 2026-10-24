@@ -45,6 +45,14 @@ CATALOG = [
           G_WIRE, "WireframeCurves", "make_point_object", "Point"),
     Entry("AdvancedSurface_WfConic", "Conique", "Conique par tangentes aux extrémités et paramètre, ou par point de passage",
           G_WIRE, "WireframeCurves", "make_conic_object", "Conic"),
+    Entry("AdvancedSurface_MeanCurve", "Courbe moyenne", "Courbe à mi-chemin entre deux courbes (ou à un rapport donné)",
+          G_WIRE, "CurveTools", "make_mean_curve_object", "MeanCurve"),
+    Entry("AdvancedSurface_PolesCurve", "Courbe par pôles de surface", "Rangée de pôles d'une surface en courbe interpolée ou de contrôle",
+          G_WIRE, "CurveTools", "make_poles_curve_object", "PolesCurve"),
+    Entry("AdvancedSurface_ChamferCurve", "Chanfrein de courbes", "Segment de chanfrein entre deux courbes, à deux distances de leur intersection",
+          G_WIRE, "CurveTools", "make_chamfer_curve_object", "ChamferCurve"),
+    Entry("AdvancedSurface_VertexRound", "Congé de sommets", "Arrondit ou chanfreine les sommets d'une polyligne",
+          G_WIRE, "CurveTools", "make_vertex_round_object", "VertexRound"),
     Entry("AdvancedSurface_Spline", "Spline", "Courbe par des points, avec contraintes de tangente et de courbure (Wilson-Fowler, fermeture, support)",
           G_WIRE, "CurveOps", "make_spline_object", "Spline"),
     Entry("AdvancedSurface_Offset3D", "Décalage de courbe 3D", "Décalage d'une courbe normalement à elle-même et à une direction de tirage",
@@ -257,7 +265,7 @@ ICONS = {
     "AdvancedSurface_ShapeFillet": "I_Fillet", "AdvancedSurface_VariableFillet": "I_FilletVariable",
     "AdvancedSurface_ChordFillet": "I_SurChordalFillet", "AdvancedSurface_TritangentFillet": "I_FilletRemoveFace", "AdvancedSurface_FaceFillet": "I_FilletFaceFace", "AdvancedSurface_EdgeFillet": "I_FilletEdge",
     "AdvancedSurface_Unfold": "I_Unfold", "AdvancedSurface_Develop": "I_Develop", "AdvancedSurface_Simplify": "I_Simplification",
-    "AdvancedSurface_Thicken": "", "AdvancedSurface_PatchOpenings": "", "AdvancedSurface_Ruled": "", "AdvancedSurface_BoundedPlane": "", "AdvancedSurface_Tube": "", "AdvancedSurface_HighlightLines": "", "AdvancedSurface_Zebra": "", "AdvancedSurface_Patch": "", "AdvancedSurface_FaceChamfer": "", "AdvancedSurface_EdgeChamfer": "", "AdvancedSurface_EdgeSurface": "", "AdvancedSurface_MergeSurfaces": "", "AdvancedSurface_PointDeviation": "", "AdvancedSurface_Flow": "", "AdvancedSurface_SoftMove": "", "AdvancedSurface_GlobalDeform": "", "AdvancedSurface_Rebuild": "", "AdvancedSurface_Fit": "", "AdvancedSurface_ChangeDegree": "", "AdvancedSurface_Knots": "", "AdvancedSurface_Fair": "", "AdvancedSurface_Poles": "", "AdvancedSurface_Comb": "I_PorcupineCurvature", "AdvancedSurface_ConnectChecker": "I_ConnectChecker",
+    "AdvancedSurface_Thicken": "", "AdvancedSurface_PatchOpenings": "", "AdvancedSurface_Ruled": "", "AdvancedSurface_BoundedPlane": "", "AdvancedSurface_Tube": "", "AdvancedSurface_HighlightLines": "", "AdvancedSurface_Zebra": "", "AdvancedSurface_Patch": "", "AdvancedSurface_FaceChamfer": "", "AdvancedSurface_EdgeChamfer": "", "AdvancedSurface_EdgeSurface": "", "AdvancedSurface_MergeSurfaces": "", "AdvancedSurface_PointDeviation": "", "AdvancedSurface_MeanCurve": "", "AdvancedSurface_PolesCurve": "", "AdvancedSurface_ChamferCurve": "", "AdvancedSurface_VertexRound": "", "AdvancedSurface_Flow": "", "AdvancedSurface_SoftMove": "", "AdvancedSurface_GlobalDeform": "", "AdvancedSurface_Rebuild": "", "AdvancedSurface_Fit": "", "AdvancedSurface_ChangeDegree": "", "AdvancedSurface_Knots": "", "AdvancedSurface_Fair": "", "AdvancedSurface_Poles": "", "AdvancedSurface_Comb": "I_PorcupineCurvature", "AdvancedSurface_ConnectChecker": "I_ConnectChecker",
     "AdvancedSurface_DraftAnalysis": "I_AutoDraft", "AdvancedSurface_DistanceAnalysis": "I_ArrMinimumDistance",
     "AdvancedSurface_CurvatureAnalysis": "I_GaussianCurvature",
     "AdvancedSurface_Junction": "I_Junction", "AdvancedSurface_MatchEdge": "", "AdvancedSurface_Bump": "I_Bump", "AdvancedSurface_Wrap": "I_Wrap",
@@ -301,7 +309,7 @@ NX_ICONS = {
 
 #: icônes de Rhino 4 (aide de Rhino, dossier icons/rhino) pour les fonctions venues de Rhino
 RHINO_ICONS = {
-    "AdvancedSurface_Zebra": "zebra", "AdvancedSurface_Flow": "flow", "AdvancedSurface_SoftMove": "SoftEditSrf", "AdvancedSurface_GlobalDeform": "bend", "AdvancedSurface_Patch": "patch", "AdvancedSurface_FaceChamfer": "chamfersrf", "AdvancedSurface_EdgeChamfer": "chamfer", "AdvancedSurface_EdgeSurface": "edgesrf", "AdvancedSurface_MergeSurfaces": "mergesrf", "AdvancedSurface_PointDeviation": "PointDeviation", "AdvancedSurface_Rebuild": "rebuild", "AdvancedSurface_Fit": "fitsrf",
+    "AdvancedSurface_Zebra": "zebra", "AdvancedSurface_MeanCurve": "MeanCurve", "AdvancedSurface_PolesCurve": "extractcontrolpolygon", "AdvancedSurface_ChamferCurve": "chamfer", "AdvancedSurface_VertexRound": "FilletCorners", "AdvancedSurface_GrpCurveTools": "MeanCurve", "AdvancedSurface_Flow": "flow", "AdvancedSurface_SoftMove": "SoftEditSrf", "AdvancedSurface_GlobalDeform": "bend", "AdvancedSurface_Patch": "patch", "AdvancedSurface_FaceChamfer": "chamfersrf", "AdvancedSurface_EdgeChamfer": "chamfer", "AdvancedSurface_EdgeSurface": "edgesrf", "AdvancedSurface_MergeSurfaces": "mergesrf", "AdvancedSurface_PointDeviation": "PointDeviation", "AdvancedSurface_Rebuild": "rebuild", "AdvancedSurface_Fit": "fitsrf",
     "AdvancedSurface_ChangeDegree": "changedegree", "AdvancedSurface_Knots": "insertknot", "AdvancedSurface_Fair": "fair", "AdvancedSurface_GrpNurbs": "rebuild",
 }
 
@@ -371,6 +379,8 @@ LAYOUT = [
                _A + "ReflectLine", _A + "Isoparametric")),
         Group(_A + "GrpExtract", "Extraction", "Limite, extraction et extraction multiple",
               (_A + "WfBoundary", _A + "Extract", _A + "MultipleExtract")),
+        Group(_A + "GrpCurveTools", "Outils de courbes", "Courbe moyenne, courbe par pôles de surface, chanfrein de courbes et congé de sommets",
+              (_A + "MeanCurve", _A + "PolesCurve", _A + "ChamferCurve", _A + "VertexRound")),
     ]),
     ("Surfaces", [
         Group(_A + "GrpExtrudes", "Extrusion", "Extrusion, révolution, sphère et cylindre",
@@ -426,7 +436,7 @@ MENU_LAYOUT = [
                     _A + "ConstructionLine", _A + "WfPlane", _A + "PlanesBetween", _A + "WfProjection", _A + "WfCombine", _A + "ReflectLine",
                     _A + "WfIntersection", _A + "WfParallel", _A + "Offset3D", _A + "WfCircle", _A + "WfCorner", _A + "WfConnect",
                     _A + "WfConic", _A + "Spline", _A + "WfHelix", _A + "WfSpiral", _A + "WfSpine",
-                    _A + "Contour", _A + "Isoparametric"]),
+                    _A + "Contour", _A + "Isoparametric", _A + "MeanCurve", _A + "PolesCurve", _A + "ChamferCurve", _A + "VertexRound"]),
     ("Surfaces", [_A + "Extrude", _A + "Revolve", _A + "Sphere", _A + "Cylinder", _A + "OffsetSurface", _A + "VariableOffset", _A + "RoughOffset", _A + "Sweep", _A + "SweepSurface", _A + "Fill", _A + "Ruled", _A + "BoundedPlane", _A + "Tube", _A + "Thicken", _A + "PatchOpenings", _A + "Patch", _A + "EdgeSurface", _A + "Loft", _A + "SectionsSurface", _A + "CurveMesh", _A + "BlendSurface"]),
     ("Opérations", [_A + "Join", _A + "Healing", _A + "Untrim", _A + "Disassemble", _A + "MergeSurfaces", _A + "Split", _A + "Trim",
                     _A + "WfBoundary", _A + "Extract", _A + "MultipleExtract", _A + "ShapeFillet", _A + "EdgeFillet", _A + "VariableFillet", _A + "ChordFillet", _A + "FaceFillet",

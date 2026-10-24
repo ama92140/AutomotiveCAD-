@@ -1479,7 +1479,7 @@ def test_toolbars_follow_the_construction_curves_surfaces_organisation():
                                               "Édition de surface", "Analyse", "Formes développées", "Gabarits BiW"]
     label = lambda i: i.label if isinstance(i, FC.Group) else (FC.BY_COMMAND[i].label if i in FC.BY_COMMAND else i.split("_")[1])   # noqa: E731
     assert [label(i) for i in toolbars["Éléments de construction"]] == ["Éléments de construction", "Autres éléments", "Courbes spéciales"]
-    assert [label(i) for i in toolbars["Opérations filaires"]] == ["Opérations filaires", "Extraction"]
+    assert [label(i) for i in toolbars["Opérations filaires"]] == ["Opérations filaires", "Extraction", "Outils de courbes"]
     assert [label(i) for i in toolbars["Surfaces"]] == ["Extrusion", "Balayage", "Multi-sections", "Fill",
                                                        "Surface de raccord", "Décalage", "Plus"]
     by = {g.label: g.commands for g in FC.layout_groups()}
