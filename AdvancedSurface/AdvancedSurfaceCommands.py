@@ -294,6 +294,38 @@ class CmdConstructionLine(_BaseCommand):
             _report_command_failure("CmdConstructionLine", exc)
 
 
+def _pinned_groups_of(command):
+    """Menus déroulants contenant ``command`` et dont l'icône est fixée par le catalogue (elle ne suit pas la dernière commande)."""
+    return [g.command for g in layout_groups() if command in g.commands and icon_for_command(g.command)]
+
+
+def _restore_group_icon(group_command):
+    """FreeCAD remplace l'icône d'un menu déroulant par celle de la dernière commande choisie : on remet celle du catalogue."""
+    try:
+        from PySide import QtGui
+    except ImportError:                                  # pragma: no cover
+        from PySide6 import QtGui
+    icon = QtGui.QIcon(_command_icon(group_command, "AdvancedSurface_Workbench.svg"))
+    for action in Gui.getMainWindow().findChildren(QtGui.QAction, group_command):
+        action.setIcon(icon)
+
+
+def _pin_group_icons(command):
+    groups = _pinned_groups_of(command)
+    if not groups:
+        return
+    try:
+        try:
+            from PySide import QtCore
+        except ImportError:                              # pragma: no cover
+            from PySide6 import QtCore
+        for delay in (0, 150):                           # après la mise à jour de l'icône faite par FreeCAD
+            for group in groups:
+                QtCore.QTimer.singleShot(delay, lambda g=group: _restore_group_icon(g))
+    except Exception:
+        pass
+
+
 class _FeatureCommand(_BaseCommand):
     """Commande d'une feature du catalogue : crée l'objet, préremplit depuis la sélection, ouvre le panneau générique."""
 
@@ -306,6 +338,8 @@ class _FeatureCommand(_BaseCommand):
 
     def Activated(self):
         import importlib
+
+        _pin_group_icons(self.NAME)
 
         doc = App.ActiveDocument
         if doc is None:
