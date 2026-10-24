@@ -36,6 +36,21 @@ class Mannequin2DDialog(QtWidgets.QDialog):
             combo.setToolTip(spec.description + "".join("\n%s : %s" % item for item in spec.value_help))
             self.combos[spec.name] = combo
             form.addRow(spec.label + " :", combo)
+        self.posture = {}
+        for key, label, unit, low, high in (("talon_x", "Talon, x (avant)", " mm", -3000.0, 3000.0), ("talon_z", "Talon, z (haut)", " mm", -3000.0, 3000.0),
+                                            ("hand_x", "Main, x (avant)", " mm", -3000.0, 3000.0), ("hand_z", "Main, z (haut)", " mm", -3000.0, 3000.0),
+                                            ("torso", "Inclinaison du buste", " °", -90.0, 90.0), ("shoe_tibia", "Angle semelle - tibia", " °", 30.0, 170.0)):
+            box = QtWidgets.QDoubleSpinBox()
+            box.setRange(low, high)
+            box.setDecimals(3)
+            box.setSuffix(unit)
+            box.setToolTip("Position relative au point H (x vers l'avant du véhicule, z vers le haut)" if unit == " mm" else "Angle du squelette")
+            self.posture[key] = box
+            form.addRow(label + " :", box)
+        self.catia_button = QtWidgets.QPushButton("Posture du modèle CATIA (H50)")
+        self.catia_button.setToolTip("Talon à 710 mm devant et 299 mm sous le point H, main à (330 ; 360), buste à 25°, angle semelle-tibia 93,944°")
+        self.catia_button.clicked.connect(lambda: self.set_posture(B.CATIA_POSTURE))
+        form.addRow("", self.catia_button)
         layout.addLayout(form)
         self.path_label = QtWidgets.QLabel()
         self.path_label.setWordWrap(True)
@@ -66,7 +81,23 @@ class Mannequin2DDialog(QtWidgets.QDialog):
             if index >= 0:
                 self.combos[name].setCurrentIndex(index)
 
+    def posture_values(self):
+        p = self.posture
+        return {"talon": (p["talon_x"].value(), p["talon_z"].value()), "hand": (p["hand_x"].value(), p["hand_z"].value()),
+                "torso": p["torso"].value(), "shoe_tibia": p["shoe_tibia"].value()}
+
+    def set_posture(self, posture):
+        p = self.posture
+        p["talon_x"].setValue(posture["talon"][0])
+        p["talon_z"].setValue(posture["talon"][1])
+        p["hand_x"].setValue(posture["hand"][0])
+        p["hand_z"].setValue(posture["hand"][1])
+        p["torso"].setValue(posture["torso"])
+        p["shoe_tibia"].setValue(posture["shoe_tibia"])
+
     def refresh(self):
+        skeleton = B.find_skeleton(self.doc)
+        self.set_posture(B.skeleton_posture(skeleton) if skeleton is not None else B.CATIA_POSTURE)
         self.set_values(B.read_mannequin2d(self.obj) if self.obj is not None else M.defaults())
         self.path_label.setText("Fichier JSON de l'agent : %s" % P.mannequin2d_json_path(self.doc))
 
@@ -85,6 +116,7 @@ class Mannequin2DDialog(QtWidgets.QDialog):
                 raise ValueError("; ".join(errors))
             path = B.export_mannequin2d(self.obj, source="interface")
             skeleton = B.sync_skeleton(self.doc)
+            B.set_skeleton_posture(skeleton, self.posture_values())
             self.doc.commitTransaction()
         except Exception as exc:
             self.doc.abortTransaction()

@@ -433,3 +433,26 @@ class SkeletonViewProvider:
 
     def __setstate__(self, state):
         return None
+
+
+#: posture du modèle CATIA ERGOMAN2D (H50, Libre_Talon_cheville) : talon, main (x vers l'avant, z vers le haut, relatifs au point H), angles
+CATIA_POSTURE = {"talon": (710.016449, -298.866), "hand": (330.0, 360.0), "torso": 25.0, "shoe_tibia": 93.944}
+
+
+def skeleton_posture(sk):
+    """Posture courante du squelette (mêmes clés que CATIA_POSTURE), relative au point H."""
+    h = App.Vector(sk.HPoint)
+    return {"talon": (sk.HeelPoint.x - h.x, sk.HeelPoint.z - h.z), "hand": (sk.HandPoint.x - h.x, sk.HandPoint.z - h.z),
+            "torso": float(sk.TorsoAngle.Value if hasattr(sk.TorsoAngle, "Value") else sk.TorsoAngle),
+            "shoe_tibia": float(sk.ShoeTibiaAngle.Value if hasattr(sk.ShoeTibiaAngle, "Value") else sk.ShoeTibiaAngle)}
+
+
+def set_skeleton_posture(sk, posture):
+    """Applique une posture (clés de CATIA_POSTURE, relative au point H) au squelette et le recalcule."""
+    h = App.Vector(sk.HPoint)
+    sk.HeelPoint = App.Vector(h.x + posture["talon"][0], h.y, h.z + posture["talon"][1])
+    sk.HandPoint = App.Vector(h.x + posture["hand"][0], h.y, h.z + posture["hand"][1])
+    sk.TorsoAngle = float(posture["torso"])
+    sk.ShoeTibiaAngle = float(posture["shoe_tibia"])
+    sk.Document.recompute()
+    show_skeleton(sk)

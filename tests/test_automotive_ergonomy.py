@@ -468,3 +468,20 @@ def test_the_skeleton_reports_why_it_cannot_be_built(doc):
     assert "impossible" in sk.Erreur and sk.Shape.isNull()
     sk2 = B.create_skeleton(doc, "SAE")
     assert "Squelette impossible" in sk2.Erreur
+
+
+def test_the_dialog_applies_the_posture_to_the_skeleton(doc):
+    from ErgonomyPanels import Mannequin2DDialog
+    dialog = Mannequin2DDialog(doc)
+    assert dialog.posture["talon_x"].value() == pytest.approx(710.016449, abs=1e-3)                  # posture CATIA par défaut
+    assert dialog.apply() is True
+    sk = B.find_skeleton(doc)
+    assert sk.Erreur == "" and abs(sk.SoleAngle.Value - 40.4) < 0.01
+    dialog.posture["talon_x"].setValue(500.0)
+    dialog.posture["talon_z"].setValue(-250.0)
+    assert dialog.apply() is True
+    assert abs(sk.SoleAngle.Value - 21.9) < 0.1 and abs(sk.HeelPoint.x - (sk.HPoint.x + 500.0)) < 1e-6
+    reopened = Mannequin2DDialog(doc)
+    assert reopened.posture["talon_x"].value() == pytest.approx(500.0)
+    reopened.catia_button.click()
+    assert reopened.posture["talon_z"].value() == pytest.approx(-298.866)
