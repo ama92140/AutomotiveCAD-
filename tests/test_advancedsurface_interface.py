@@ -1478,7 +1478,7 @@ def test_toolbars_follow_the_catia_help_order():
     assert labels == ["Points", "Droite-Axe", "Plan", "Projection-Combinaison", "Parallèle-Décalage 3D", "Intersection",
                       "Cercle-Conique", "Courbes"]
     surfaces = [i.label if isinstance(i, FC.Group) else i.split("_")[1] for i in toolbars["Surfaces"]]
-    assert surfaces == ["Extrusion", "Décalage", "Sweep", "SweepSurface", "Fill", "Multi-sections", "BlendSurface"]
+    assert surfaces == ["Extrusion", "Décalage", "Sweep", "SweepSurface", "Fill", "Multi-sections", "CurveMesh", "BlendSurface"]
     by = {g.label: g.commands for g in FC.layout_groups()}
     assert by["Cercle-Conique"] == tuple("AdvancedSurface_" + n for n in ("WfCircle", "WfCorner", "WfConnect", "WfConic"))
     assert [FC.BY_COMMAND[c].label for c in by["Analyse"]][:2] == ["Analyse de connexion", "Analyse de courbure"]
@@ -1673,3 +1673,10 @@ def test_match_edge_and_poles_panels(doc, gui):
     assert shown(p) == {"EditEdge", "TargetType", "Target", "Level", "Exact", "EndToEnd", "FlowStart", "FlowEnd", "OppositeLock"}
     o2, p2 = _panel(doc, "AdvancedSurface_Poles")
     assert p2.form.windowTitle() == "Pôles et nœuds" and shown(p2) == {"Line1", "ShowPoles", "ShowNet", "ShowKnots"}
+
+
+def test_curve_mesh_panel(doc, gui):
+    o, p = _panel(doc, "AdvancedSurface_CurveMesh")
+    assert p.form.windowTitle() == "Surface par maillage de courbes"
+    assert {n for n, (_l, ed) in p._rows.items() if not ed.isHidden()} == {
+        "Primary", "Cross", "ApplyAll", "FirstPrimary", "LastPrimary", "FirstCross", "LastCross", "IntersectionTolerance"}

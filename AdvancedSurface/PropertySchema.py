@@ -179,6 +179,7 @@ SUBTYPE_FIELDS = {
 #: ordre des lignes du panneau quand il diffère de l'ordre de première apparition dans ``SUBTYPE_FIELDS`` (le type d'abord ;
 #: les sections « Référence » et « Projection » en dernier, comme dans la boîte de CATIA)
 FIELD_ORDER = {
+    "CurveMesh": ("Primary", "Cross", "ApplyAll", "FirstPrimary", "LastPrimary", "FirstCross", "LastCross", "IntersectionTolerance"),
     "MatchEdge": ("EditEdge", "TargetType", "Target", "Level", "Exact", "EndToEnd", "FlowStart", "FlowEnd", "OppositeLock"),
     "Poles": ("Line1", "ShowPoles", "ShowNet", "ShowKnots"),
     "Blend": ("Curve1", "Support1", "Curve2", "Support2", "Continuity1", "TrimSupport1", "Continuity2", "TrimSupport2",
@@ -370,6 +371,11 @@ LABELS = {
     ("MatchEdge", "Exact"): {"*": "Correspondance exacte"}, ("MatchEdge", "EndToEnd"): {"*": "Bout à bout"},
     ("MatchEdge", "FlowStart"): {"*": "Contrôle du flux (début) :"}, ("MatchEdge", "FlowEnd"): {"*": "Contrôle du flux (fin) :"},
     ("MatchEdge", "OppositeLock"): {"*": "Verrouillage du côté opposé :"},
+    ("CurveMesh", "Primary"): {"*": "Sélectionner les courbes primaires :"}, ("CurveMesh", "Cross"): {"*": "Sélectionner les courbes transversales :"},
+    ("CurveMesh", "ApplyAll"): {"*": "Appliquer à tous"}, ("CurveMesh", "FirstPrimary"): {"*": "Première primaire :"},
+    ("CurveMesh", "LastPrimary"): {"*": "Dernière primaire :"}, ("CurveMesh", "FirstCross"): {"*": "Première transversale :"},
+    ("CurveMesh", "LastCross"): {"*": "Dernière transversale :"},
+    ("CurveMesh", "IntersectionTolerance"): {"*": "Tolérance d'intersection :"},
     ("FaceFillet", "Face1"): {"*": "Face 1 :"}, ("FaceFillet", "Face2"): {"*": "Face 2 :"},
     ("FaceFillet", "Ends"): {"*": "Extrémités :"}, ("FaceFillet", "Radius"): {"*": "Rayon :"},
     ("FaceFillet", "UseConic"): {"*": "Paramètre conique :"}, ("FaceFillet", "ConicRatio"): {"*": " "},
@@ -564,6 +570,9 @@ SECTIONS = {"Référence": ("RefPoint", "RefAxes"), "Projection": ("ProjSurface"
 
 #: sections des autres features (intitulé -> champs) ; les champs de la section sont regroupés sous son intitulé
 SECTIONS_BY_KIND = {
+    "CurveMesh": {"Courbes primaires": ("Primary",), "Courbes transversales": ("Cross",),
+                  "Continuité": ("ApplyAll", "FirstPrimary", "LastPrimary", "FirstCross", "LastCross"),
+                  "Paramètres": ("IntersectionTolerance",)},
     "Extrude": {"Limites de l'extrusion": ("Limit1Type", "Limit1", "Limit2Type", "Limit2")},
     "Cylinder": {"Paramètres :": ("Radius", "Limit1", "Limit2")},
     "Revolve": {"Valeurs limites d'angles": ("Angle1", "Angle2")},
@@ -897,7 +906,7 @@ def apply_action(entry_kind, obj, action):
         obj.RefPoint = None
         obj.FromEnd = bool((here - b).Length < (here - a).Length)
 
-DIALOG_TITLE = {"MatchEdge": "Raccord d'arête", "Poles": "Pôles et nœuds", "Blend": "Définition de la surface de raccord", "Extrude": "Définition de l'extrusion", "Revolve": "Définition de la surface de révolution",
+DIALOG_TITLE = {"CurveMesh": "Surface par maillage de courbes", "MatchEdge": "Raccord d'arête", "Poles": "Pôles et nœuds", "Blend": "Définition de la surface de raccord", "Extrude": "Définition de l'extrusion", "Revolve": "Définition de la surface de révolution",
                 "Sphere": "Définition de la sphère", "Cylinder": "Définition du Cylindre", "Boundary": "Définition de la courbe frontière", "TritangentFillet": "Définition du congé tritangent", "ShapeFillet": "Définition du congé de raccordement", "VariableFillet": "Congé de rayon variable",
                 "ChordFillet": "Congé à longueur de corde", "EdgeFillet": "Définition du congé", "FaceFillet": "Congé face-face", "Offset": "Définition de la surface décalée", "VariableOffset": "Définition de la surface décalée variable",
                 "RoughOffset": "Définition de la surface décalée floue", "Sweep": "Définition de la surface de balayage", "Helix": "Définition de la courbe Hélice", "Spiral": "Définition de la courbe Spirale",
