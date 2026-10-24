@@ -13,6 +13,7 @@ Le calcul numérique est dans advanced_surface_core.colormap ; le maillage et le
 face (tessellate, puis Surface.parameter, normalAt, curvature). Rien n'est dessiné hors interface graphique.
 """
 
+import math
 import os
 
 import numpy as np
@@ -24,6 +25,8 @@ from advanced_surface_core import colormap as CM
 _ICON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Gui", "Resources", "icons", "AdvancedSurface_Workbench.svg")
 PRECISIONS = {"Rapide": 150.0, "Normale": 300.0, "Fine": 700.0}            # diagonale de la boîte englobante / déflexion
 EXACT_VERTEX_CAP = 15000                                                    # au-delà, normales estimées sur le maillage
+#: diagonale / arête maximale, angle maximal entre les normales d'une arête (degrés), nombre maximal de sommets par face
+REFINEMENT = {"Rapide": (40.0, 2.0, 6000), "Normale": (80.0, 1.0, 20000), "Fine": (160.0, 0.5, 60000)}
 _CACHE = {}
 
 
@@ -48,54 +51,141 @@ def _mesh_normals(points, tris):
     return n / length[:, None]
 
 
-def _sample_face(face, deflection, with_curvature):
+def refinement_for(faces, precision):
+    """(longest edge, largest angle between the normals of an edge in degrees, vertex cap) of the display mesh."""
+    box = App.BoundBox()
+    for f in faces:
+        box.add(f.BoundBox)
+    divisor, theta, cap = REFINEMENT.get(precision, REFINEMENT["Normale"])
+    return max(box.DiagonalLength, 1e-6) / divisor, theta, cap
+
+
+def _eval_uv(face, surf, u, w, with_curvature):
+    """(position, normal or None, kmax, kmin) of the face at the parameters (u, w)."""
+    p = surf.value(u, w)
+    try:
+        n = face.normalAt(u, w)
+        n = (n.x, n.y, n.z)
+    except Exception:
+        n = None
+    k1 = k2 = np.nan
+    if with_curvature:
+        try:
+            k1, k2 = surf.curvature(u, w, "Max"), surf.curvature(u, w, "Min")
+        except Exception:
+            pass
+    return (p.x, p.y, p.z), n, k1, k2
+
+
+def _refine(face, surf, data, with_curvature, hmax, theta, cap):
+    """Splits the edges that are longer than ``hmax`` or whose end normals differ by more than ``theta`` degrees (conforming
+    refinement: a triangle with one, two or three split edges is cut into two, three or four) ; the new vertices are evaluated on
+    the surface at the mean of the parameters of the edge ends."""
+    uv, pts, nrm, kmax, kmin, tris = data
+    cos_theta = math.cos(math.radians(theta))
+    for _round in range(12):
+        P, N, T = np.array(pts), np.array(nrm), np.array(tris)
+        ends = np.stack([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]], axis=1)                  # (m, 3, 2)
+        a, b = ends[..., 0], ends[..., 1]
+        bad = (np.linalg.norm(P[a] - P[b], axis=2) > hmax) | (np.sum(N[a] * N[b], axis=2) < cos_theta)
+        flagged = {tuple(sorted(map(int, e))) for e in ends[bad]}
+        if not flagged or len(pts) + len(flagged) > cap:
+            break
+        mid = {}
+        for i, j in sorted(flagged):
+            u, w = 0.5 * (uv[i][0] + uv[j][0]), 0.5 * (uv[i][1] + uv[j][1])
+            pos, n, k1, k2 = _eval_uv(face, surf, u, w, with_curvature)
+            if n is None:                                                                      # pole: average of the end normals
+                n = np.asarray(nrm[i]) + np.asarray(nrm[j])
+                n = tuple(n / (np.linalg.norm(n) or 1.0))
+            mid[(i, j)] = len(pts)
+            uv.append((u, w))
+            pts.append(pos)
+            nrm.append(n)
+            kmax.append(k1)
+            kmin.append(k2)
+        out = []
+        for t in tris:
+            m = [mid.get((min(t[k], t[(k + 1) % 3]), max(t[k], t[(k + 1) % 3]))) for k in range(3)]
+            count = sum(x is not None for x in m)
+            if count == 0:
+                out.append(tuple(t))
+                continue
+            if count == 1:
+                k = [x is not None for x in m].index(True)
+            elif count == 2:
+                k = [x is None for x in m].index(True)
+                k = (k + 1) % 3                                                                  # the first split edge of the pair
+            else:
+                k = 0
+            v = [t[k], t[(k + 1) % 3], t[(k + 2) % 3]]
+            m0, m1, m2 = m[k], m[(k + 1) % 3], m[(k + 2) % 3]
+            if count == 1:
+                out += [(v[0], m0, v[2]), (m0, v[1], v[2])]
+            elif count == 2:                                                                     # edges v0v1 and v1v2 are split
+                out += [(m0, v[1], m1), (v[0], m0, m1), (v[0], m1, v[2])]
+            else:
+                out += [(v[0], m0, m2), (m0, v[1], m1), (m2, m1, v[2]), (m0, m1, m2)]
+        tris[:] = out
+    return data
+
+
+def _sample_face(face, deflection, with_curvature, refine):
     verts, facets = face.tessellate(deflection)
     if not verts or not facets:
         return None
+    hmax, theta, cap = refine
     points = np.array([[v.x, v.y, v.z] for v in verts], float)
     tris = np.array(facets, dtype=np.int64)
     normals = _mesh_normals(points, tris)
-    kmax = np.full(len(points), np.nan)                   # NaN = curvature undefined (pole, failure) : grey, excluded from statistics
-    kmin = np.full(len(points), np.nan)
-    exact = np.zeros(len(points), bool)
-    if len(points) <= EXACT_VERTEX_CAP:
-        surf = face.Surface
+    n0 = len(points)
+    kmax = np.full(n0, np.nan)                            # NaN = curvature undefined (pole, failure) : grey, excluded from statistics
+    kmin = np.full(n0, np.nan)
+    exact = np.zeros(n0, bool)
+    uv = [None] * n0
+    surf = face.Surface
+    if n0 <= cap:
         for i, v in enumerate(verts):
             try:
                 u, w = surf.parameter(v)
             except Exception:
                 continue
-            try:
-                n = face.normalAt(u, w)
-                normals[i] = (n.x, n.y, n.z)
+            uv[i] = (u, w)
+            _pos, n, k1, k2 = _eval_uv(face, surf, u, w, with_curvature)
+            if n is not None:
+                normals[i] = n
                 exact[i] = True
-            except Exception:
-                pass
-            if with_curvature:
-                try:
-                    kmax[i] = surf.curvature(u, w, "Max")
-                    kmin[i] = surf.curvature(u, w, "Min")
-                except Exception:
-                    pass
+            kmax[i], kmin[i] = k1, k2
     if not exact.all():                                   # estimated normals must point like the exact ones
         ref = np.where(exact)[0]
         if len(ref):
             est = _mesh_normals(points, tris)
-            sign = np.sign(np.sum(est[ref] * normals[ref]))
-            if sign < 0:
+            if np.sum(est[ref] * normals[ref]) < 0:
                 normals[~exact] = -normals[~exact]
+    if n0 <= cap and all(x is not None for x in uv):      # every vertex has parameters: the mesh can be refined
+        data = (uv, points.tolist(), normals.tolist(), kmax.tolist(), kmin.tolist(), [tuple(int(i) for i in t) for t in tris])
+        try:
+            _uv, pts, nrm, kmax_l, kmin_l, tri_l = _refine(face, surf, data, with_curvature, hmax, theta, cap)
+            return (np.array(pts, float), np.array(nrm, float), np.array(kmax_l, float), np.array(kmin_l, float),
+                    np.array(tri_l, dtype=np.int64))
+        except Exception:
+            pass
     return points, normals, kmax, kmin, tris
 
 
-def sample_faces(faces, deflection, with_curvature):
-    """dict(points (n,3), normals (n,3), kmax (n,), kmin (n,), tris (m,3), faces (face index of each vertex))."""
-    key = (tuple(f.hashCode() for f in faces), round(deflection, 9), bool(with_curvature))
+def sample_faces(faces, deflection, with_curvature, refine=None):
+    """dict(points (n,3), normals (n,3), kmax (n,), kmin (n,), tris (m,3), faces (face index of each vertex)).
+
+    ``refine`` = (longest edge, normal angle in degrees, vertex cap) as given by ``refinement_for`` (default: no refinement beyond
+    the tessellation of the given deflection)."""
+    refine = refine or (float("inf"), 180.0, EXACT_VERTEX_CAP)
+    key = (tuple(f.hashCode() for f in faces), round(deflection, 9), bool(with_curvature), tuple(round(x, 6) for x in refine))
     if key in _CACHE:
         return _CACHE[key]
     pts, nrm, kmax, kmin, tris, owner, offset = [], [], [], [], [], [], 0
     for index, face in enumerate(faces):
         try:
-            part = _sample_face(face, deflection, with_curvature)
+            part = _sample_face(face, deflection, with_curvature, refine)
         except Exception:
             part = None
         if part is None:
@@ -229,7 +319,8 @@ def _build_overlay(obj):
     if kind is None or obj.Shape.isNull() or not obj.Shape.Faces:
         return None
     faces = obj.Shape.Faces
-    sample = sample_faces(faces, deflection_for(faces, str(obj.Precision)), with_curvature=(kind == "curvature"))
+    sample = sample_faces(faces, deflection_for(faces, str(obj.Precision)), kind == "curvature",
+                         refinement_for(faces, str(obj.Precision)))
     if sample is None:
         return None
     if kind == "curvature":

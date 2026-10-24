@@ -362,9 +362,9 @@ def _read_curvature(obj):
 
 
 def _compute_curvature(spec, topdata):
-    from ColorMapView import curvature_field, deflection_for, sample_faces
+    from ColorMapView import curvature_field, deflection_for, refinement_for, sample_faces
     faces = spec["faces"]
-    sample = sample_faces(faces, deflection_for(faces, spec["precision"]), True)
+    sample = sample_faces(faces, deflection_for(faces, spec["precision"]), True, refinement_for(faces, spec["precision"]))
     ok = None if sample is None else np.isfinite(sample["kmax"]) & np.isfinite(sample["kmin"])
     if sample is None or not ok.any():
         raise AsInputError("AS_INPUT_INVALID", "Courbure : aucun point exploitable.", location="Analysis")

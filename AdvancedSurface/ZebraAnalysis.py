@@ -43,10 +43,10 @@ def _read(obj):
 
 
 def _compute(spec, topdata):
-    from ColorMapView import deflection_for, sample_faces
+    from ColorMapView import deflection_for, refinement_for, sample_faces
     faces = spec["faces"]
     deflection = deflection_for(faces, spec["precision"])
-    sample = sample_faces(faces, deflection, False)
+    sample = sample_faces(faces, deflection, False, refinement_for(faces, spec["precision"]))
     if sample is None:
         raise AsInputError("AS_INPUT_INVALID", "Zébra : aucune face n'a pu être maillée pour l'affichage.", location="Analysis")
     nodes = int(len(sample["points"]))

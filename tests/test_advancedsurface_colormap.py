@@ -208,3 +208,23 @@ def test_zebra_has_a_rhino_icon_declared():
     import FeatureCatalog as FC
     assert FC.rhino_icon_for_command("AdvancedSurface_Zebra") == "zebra"
     assert FC.rhino_icon_for_command("AdvancedSurface_Loft") == ""
+
+
+def test_refined_mesh_is_conforming_and_respects_the_normal_angle():
+    pts = [[V(x * 30, y * 30, math.sin(x / 2.5) * 15) for y in range(5)] for x in range(10)]
+    bs = Part.BSplineSurface()
+    bs.interpolate(pts)
+    face = bs.toShape().Faces[0]
+    coarse = CMV.sample_faces([face], CMV.deflection_for([face], "Rapide"), False)
+    fine = CMV.sample_faces([face], CMV.deflection_for([face], "Rapide"), False, CMV.refinement_for([face], "Rapide"))
+    assert len(fine["points"]) > 10 * len(coarse["points"])
+    tris = fine["tris"]
+    edges = {}
+    for t in tris:
+        for k in range(3):
+            e = tuple(sorted((int(t[k]), int(t[(k + 1) % 3]))))
+            edges[e] = edges.get(e, 0) + 1
+    assert max(edges.values()) <= 2                                                 # no hanging node, no overlapping triangles
+    n = fine["normals"]
+    angles = np.degrees(np.arccos(np.clip(np.sum(n[tris[:, 0]] * n[tris[:, 1]], 1), -1, 1)))
+    assert angles.max() <= 2.0 + 1e-6
