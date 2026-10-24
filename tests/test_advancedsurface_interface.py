@@ -393,14 +393,14 @@ def test_layout_places_every_command_exactly_once():
 
 def test_layout_structure_follows_catia():
     titles = [t for t, _ in FC.LAYOUT]
-    assert titles == ["Éléments de construction", "Courbes", "Surfaces", "Opérations de surface", "Édition de surface", "Analyse",
+    assert titles == ["Éléments de construction", "Opérations filaires", "Surfaces", "Opérations de surface", "Édition de surface", "Analyse",
                       "Formes développées", "Gabarits BiW"]
     groups = FC.layout_groups()
     ids = [g.command for g in groups]
     assert len(ids) == len(set(ids)) and not set(ids) & set(FC.command_names())
     assert all(len(g.commands) >= 2 for g in groups)                        # a drop-down with a single entry would be pointless
     labels = {g.label for g in groups}
-    assert {"Points", "Droite-Axe", "Projection-Combinaison", "Cercle-Conique", "Courbes", "Joindre-Ajuster",
+    assert {"Éléments de construction", "Autres éléments", "Opérations filaires", "Joindre-Ajuster",
             "Découpages", "Congés", "Analyse"} <= labels                    # the flyouts of the CATIA help
     slots = sum(len(FC.layout_toolbar_items(items)) for _t, items in FC.LAYOUT)
     assert slots < 0.7 * (len(FC.CATALOG) + 8)                              # far fewer buttons than commands
@@ -408,14 +408,14 @@ def test_layout_structure_follows_catia():
 
 def test_reflect_line_sits_with_projection_and_untrim_with_join():
     by = {g.label: g.commands for g in FC.layout_groups()}
-    assert "AdvancedSurface_ReflectLine" in by["Projection-Combinaison"]
+    assert "AdvancedSurface_ReflectLine" in by["Opérations filaires"]
     assert "AdvancedSurface_Untrim" in by["Joindre-Ajuster"]
-    assert by["Courbes"][:2] == ("AdvancedSurface_Spline", "AdvancedSurface_WfHelix")
+    assert by["Éléments de construction"] == tuple("AdvancedSurface_" + n for n in ("WfPoint", "WfLine", "WfPlane", "WfCircle", "Spline"))
 
 
 def test_extremum_is_in_the_points_dropdown():
     by = {g.label: g.commands for g in FC.layout_groups()}
-    assert by["Points"][:3] == ("AdvancedSurface_WfPoint", "AdvancedSurface_PointsPlanes", "AdvancedSurface_WfExtremum")
+    assert by["Autres éléments"][:2] == ("AdvancedSurface_PointsPlanes", "AdvancedSurface_WfExtremum")
     assert "AdvancedSurface_WfExtremum" not in FC.layout_toolbar_items(dict(FC.LAYOUT)["Éléments de construction"])
 
 
@@ -1471,19 +1471,18 @@ def test_button_without_selection_arms_the_field(doc, gui):
 
 
 def test_toolbars_follow_the_construction_curves_surfaces_organisation():
-    """Barres : Éléments de construction (Points, Droite-Axe, Plan) ; Courbes ; Surfaces (avec « Plus ») ; Opérations de surface ;
+    """Barres : Éléments de construction (un seul menu : point, droite, plan, cercle, spline) ; Opérations filaires ; Surfaces (avec « Plus ») ; Opérations de surface ;
     Édition de surface ; Analyse (organisation proposée d'après CATIA et NX)."""
     toolbars = dict(FC.LAYOUT)
-    assert [t for t, _items in FC.LAYOUT] == ["Éléments de construction", "Courbes", "Surfaces", "Opérations de surface",
+    assert [t for t, _items in FC.LAYOUT] == ["Éléments de construction", "Opérations filaires", "Surfaces", "Opérations de surface",
                                               "Édition de surface", "Analyse", "Formes développées", "Gabarits BiW"]
     label = lambda i: i.label if isinstance(i, FC.Group) else (FC.BY_COMMAND[i].label if i in FC.BY_COMMAND else i.split("_")[1])   # noqa: E731
-    assert [label(i) for i in toolbars["Éléments de construction"]] == ["Points", "Droite-Axe", "Plan"]
-    assert [label(i) for i in toolbars["Courbes"]] == ["Cercle-Conique", "Courbes", "Intersection", "Projection-Combinaison",
-                                                      "Parallèle-Décalage 3D", "Extraction"]
+    assert [label(i) for i in toolbars["Éléments de construction"]] == ["Éléments de construction", "Autres éléments", "Courbes spéciales"]
+    assert [label(i) for i in toolbars["Opérations filaires"]] == ["Opérations filaires", "Décalage de courbe 3D", "Extraction"]
     assert [label(i) for i in toolbars["Surfaces"]] == ["Extrusion", "Balayage", "Multi-sections", "Fill",
                                                        "Surface de raccord", "Décalage", "Plus"]
     by = {g.label: g.commands for g in FC.layout_groups()}
-    assert by["Cercle-Conique"] == tuple("AdvancedSurface_" + n for n in ("WfCircle", "WfCorner", "WfConnect", "WfConic"))
+    assert by["Opérations filaires"][:2] == ("AdvancedSurface_WfIntersection", "AdvancedSurface_WfProjection")
     assert [FC.BY_COMMAND[c].label for c in by["Plus"]] == ["Surface réglée", "Plan limité", "Tube", "Boucher les ouvertures", "Épaissir"]
     assert by["Multi-sections"][-1] == "AdvancedSurface_CurveMesh"
     assert [FC.BY_COMMAND[c].label for c in by["Analyse"]][:2] == ["Analyse de connexion", "Analyse de courbure"]
