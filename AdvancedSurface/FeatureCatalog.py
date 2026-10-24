@@ -168,6 +168,8 @@ CATALOG = [
           G_ANALYSIS, "AnalysisOps", "make_comb_object"),
     Entry("AdvancedSurface_Poles", "Pôles et nœuds", "Affiche les pôles, le polygone de contrôle et les nœuds d'une surface ou d'une courbe",
           G_ANALYSIS, "AnalysisOps", "make_poles_object", "Poles"),
+    Entry("AdvancedSurface_HighlightLines", "Lignes de brillance", "Reflet de lignes lumineuses parallèles sur des faces (défauts de tangence et de courbure)",
+          G_ANALYSIS, "HighlightLines", "make_highlight_lines_object", "HighlightLines"),
     Entry("AdvancedSurface_ConnectChecker", "Analyse de connexion", "Contrôle de continuité G0-G3 entre deux faces",
           G_ANALYSIS, "AnalysisOps", "make_connect_checker_object"),
     Entry("AdvancedSurface_DraftAnalysis", "Analyse de dépouille", "Dépouille des faces selon une direction de démoulage",
@@ -215,7 +217,7 @@ ICONS = {
     "AdvancedSurface_ShapeFillet": "I_Fillet", "AdvancedSurface_VariableFillet": "I_FilletVariable",
     "AdvancedSurface_ChordFillet": "I_SurChordalFillet", "AdvancedSurface_TritangentFillet": "I_FilletRemoveFace", "AdvancedSurface_FaceFillet": "I_FilletFaceFace", "AdvancedSurface_EdgeFillet": "I_FilletEdge",
     "AdvancedSurface_Unfold": "I_Unfold", "AdvancedSurface_Develop": "I_Develop", "AdvancedSurface_Simplify": "I_Simplification",
-    "AdvancedSurface_Poles": "", "AdvancedSurface_Comb": "I_PorcupineCurvature", "AdvancedSurface_ConnectChecker": "I_ConnectChecker",
+    "AdvancedSurface_HighlightLines": "", "AdvancedSurface_Poles": "", "AdvancedSurface_Comb": "I_PorcupineCurvature", "AdvancedSurface_ConnectChecker": "I_ConnectChecker",
     "AdvancedSurface_DraftAnalysis": "I_AutoDraft", "AdvancedSurface_DistanceAnalysis": "I_ArrMinimumDistance",
     "AdvancedSurface_CurvatureAnalysis": "I_GaussianCurvature",
     "AdvancedSurface_Junction": "I_Junction", "AdvancedSurface_MatchEdge": "", "AdvancedSurface_Bump": "I_Bump", "AdvancedSurface_Wrap": "I_Wrap",
@@ -238,6 +240,7 @@ def icon_name(entry):
 
 #: icônes NX (``ugres.dll``, voir ``tools/import_nx_icons.py``) pour les commandes sans icône CATIA : commande -> nom NX
 NX_ICONS = {
+    "AdvancedSurface_HighlightLines": "highlight_lines",
     "AdvancedSurface_SectionsSurface": "thrucurves",
     "AdvancedSurface_CurveMesh": "thrucurvemesh",
     "AdvancedSurface_MatchEdge": "match_edge",
@@ -337,7 +340,7 @@ LAYOUT = [
     ("Analyses", [
         Group(_A + "GrpAnalysis", "Analyse", "Contrôle de raccord, peigne de courbure, courbure, dépouille, distance",
               (_A + "ConnectChecker", _A + "Comb", _A + "CurvatureAnalysis", _A + "DraftAnalysis", _A + "DistanceAnalysis",
-               _A + "Poles")),
+               _A + "Poles", _A + "HighlightLines")),
     ]),
     ("Surfaces optimisées", [
         _A + "Bump", _A + "Wrap", _A + "Morph", _A + "MatchEdge",
@@ -364,7 +367,7 @@ MENU_LAYOUT = [
                     _A + "TritangentFillet", _A + "Translate", _A + "Rotate",
                     _A + "Symmetry", _A + "Scaling", _A + "Affinity", _A + "AxisToAxis", _A + "Extrapolate", _A + "Invert",
                     _A + "Near", _A + "Simplify", _A + "ObjectRepetition", _A + "Law"]),
-    ("Analyse", [_A + "ConnectChecker", _A + "CurvatureAnalysis", _A + "DraftAnalysis", _A + "Comb", _A + "Poles",
+    ("Analyse", [_A + "ConnectChecker", _A + "CurvatureAnalysis", _A + "DraftAnalysis", _A + "Comb", _A + "Poles", _A + "HighlightLines",
                  _A + "DistanceAnalysis"]),
     ("Surfaces optimisées", [_A + "Bump", _A + "Wrap", _A + "Morph", _A + "MatchEdge"]),
     ("Formes développées", [_A + "Unfold", _A + "Develop"]),

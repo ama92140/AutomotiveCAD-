@@ -1693,3 +1693,9 @@ def test_sections_surface_panel(doc, gui):
     p.editors["FirstContinuity"].write("G1 (Tangence)")
     p.editors["FirstContinuity"].changed.emit()
     assert p.editors["FirstFace"].isEnabled()
+
+
+def test_highlight_lines_panel(doc, gui):
+    o, p = _panel(doc, "AdvancedSurface_HighlightLines")
+    assert p.form.windowTitle() == "Lignes de brillance"
+    assert {n for n, (_l, ed) in p._rows.items() if not ed.isHidden()} == {"Elements", "Direction", "Count", "Spacing", "Offset", "Direction2", "Grid"}

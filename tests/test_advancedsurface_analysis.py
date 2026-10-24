@@ -272,3 +272,37 @@ def test_poles_and_knots_of_a_bspline_surface_and_a_curve(doc):
     q.Line1, q.ShowKnots = (curve, ["Edge1"]), True
     doc.recompute()
     assert q.OperationSuccess and len(q.Shape.Vertexes) > 4                              # poles of the NURBS circle + knots
+
+
+def test_highlight_lines_on_a_sphere_satisfy_the_reflection_condition(doc):
+    import HighlightLines as HL
+    sph = _feat(doc, "S", Part.makeSphere(10.0))
+    h = HL.make_highlight_lines_object(doc)
+    h.Elements = [(sph, ["Face1"])]
+    h.Direction, h.Direction2 = V(1, 0, 0), V(0, 1, 0)
+    h.Count, h.Spacing, h.Offset, h.Grid = 7, 8.0, 0.0, 70
+    doc.recompute()
+    assert h.OperationSuccess, [d.message_fr for d in load_diagnostics(h).items]
+    report = next(d.data for d in load_diagnostics(h).items if d.code == "AS_HIGHLIGHT_REPORT")
+    assert report["lines"] >= 7
+    m = V(0, 0, 1)                                                                     # light x view = X x Y
+    levels = [math.sin(math.radians((k - 3) * 8.0)) for k in range(7)]
+    for w in h.Shape.Wires[:20]:
+        for p in w.discretize(5):
+            n = App.Vector(p.x, p.y, p.z)
+            n.normalize()
+            r = V(0, 1, 0) - n * (2.0 * n.y)                                           # R = D - 2 (D.n) n
+            assert min(abs(r.dot(m) - lv) for lv in levels) < 0.02
+    h.Direction2 = V(1, 0, 0)                                                          # view parallel to the lights
+    doc.recompute()
+    assert not h.OperationSuccess and "AS_INPUT_INVALID" in [d.code for d in load_diagnostics(h).items]
+
+
+def test_highlight_lines_need_visible_lines(doc):
+    import HighlightLines as HL
+    plane = _feat(doc, "P", Part.makePlane(10, 10))
+    h = HL.make_highlight_lines_object(doc)
+    h.Elements = [(plane, ["Face1"])]
+    h.Direction2 = V(0, 0, -1)                                                         # a flat face reflects one single direction
+    doc.recompute()
+    assert not h.OperationSuccess and "AS_NO_INTERSECTION" in [d.code for d in load_diagnostics(h).items]

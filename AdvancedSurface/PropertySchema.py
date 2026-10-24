@@ -179,6 +179,7 @@ SUBTYPE_FIELDS = {
 #: ordre des lignes du panneau quand il diffère de l'ordre de première apparition dans ``SUBTYPE_FIELDS`` (le type d'abord ;
 #: les sections « Référence » et « Projection » en dernier, comme dans la boîte de CATIA)
 FIELD_ORDER = {
+    "HighlightLines": ("Elements", "Direction", "Count", "Spacing", "Offset", "Direction2", "Grid"),
     "Sections": ("Sections", "ApplyAll", "FirstContinuity", "FirstFace", "LastContinuity", "LastFace", "PreserveShape", "Alignment",
                  "Direction", "Point1", "SpineCurve", "AlignPoints", "PatchType", "ClosedV", "NormalToEnds", "Construction", "BodyType", "Rebuild",
                  "Degree", "TolG0", "TolG1", "TolG2"),
@@ -390,6 +391,10 @@ LABELS = {
     ("Sections", "Rebuild"): {"*": "Reconstruction :"}, ("Sections", "Degree"): {"*": "Degré :"},
     ("Sections", "TolG0"): {"*": "G0 (Position) :"}, ("Sections", "TolG1"): {"*": "G1 (Tangence) :"},
     ("Sections", "TolG2"): {"*": "G2 (Courbure) :"},
+    ("HighlightLines", "Elements"): {"*": "Faces :"}, ("HighlightLines", "Direction"): {"*": "Direction des lignes :"},
+    ("HighlightLines", "Count"): {"*": "Nombre de lignes :"}, ("HighlightLines", "Spacing"): {"*": "Espacement (°) :"},
+    ("HighlightLines", "Offset"): {"*": "Décalage (°) :"}, ("HighlightLines", "Direction2"): {"*": "Direction de vue :"},
+    ("HighlightLines", "Grid"): {"*": "Précision (points par direction) :"},
     ("FaceFillet", "Face1"): {"*": "Face 1 :"}, ("FaceFillet", "Face2"): {"*": "Face 2 :"},
     ("FaceFillet", "Ends"): {"*": "Extrémités :"}, ("FaceFillet", "Radius"): {"*": "Rayon :"},
     ("FaceFillet", "UseConic"): {"*": "Paramètre conique :"}, ("FaceFillet", "ConicRatio"): {"*": " "},
@@ -584,6 +589,8 @@ SECTIONS = {"Référence": ("RefPoint", "RefAxes"), "Projection": ("ProjSurface"
 
 #: sections des autres features (intitulé -> champs) ; les champs de la section sont regroupés sous son intitulé
 SECTIONS_BY_KIND = {
+    "HighlightLines": {"Faces à analyser": ("Elements",), "Lignes lumineuses": ("Direction", "Count", "Spacing", "Offset"),
+                       "Vue": ("Direction2",), "Précision": ("Grid",)},
     "Sections": {"Sections": ("Sections",), "Continuité": ("ApplyAll", "FirstContinuity", "FirstFace", "LastContinuity", "LastFace"),
                  "Alignement": ("PreserveShape", "Alignment", "Direction", "Point1", "SpineCurve", "AlignPoints"),
                  "Options de surface de sortie": ("PatchType", "ClosedV", "NormalToEnds", "Construction"),
@@ -934,7 +941,7 @@ def apply_action(entry_kind, obj, action):
         obj.RefPoint = None
         obj.FromEnd = bool((here - b).Length < (here - a).Length)
 
-DIALOG_TITLE = {"Sections": "Surface par courbes", "CurveMesh": "Surface par maillage de courbes", "MatchEdge": "Raccord d'arête", "Poles": "Pôles et nœuds", "Blend": "Définition de la surface de raccord", "Extrude": "Définition de l'extrusion", "Revolve": "Définition de la surface de révolution",
+DIALOG_TITLE = {"HighlightLines": "Lignes de brillance", "Sections": "Surface par courbes", "CurveMesh": "Surface par maillage de courbes", "MatchEdge": "Raccord d'arête", "Poles": "Pôles et nœuds", "Blend": "Définition de la surface de raccord", "Extrude": "Définition de l'extrusion", "Revolve": "Définition de la surface de révolution",
                 "Sphere": "Définition de la sphère", "Cylinder": "Définition du Cylindre", "Boundary": "Définition de la courbe frontière", "TritangentFillet": "Définition du congé tritangent", "ShapeFillet": "Définition du congé de raccordement", "VariableFillet": "Congé de rayon variable",
                 "ChordFillet": "Congé à longueur de corde", "EdgeFillet": "Définition du congé", "FaceFillet": "Congé face-face", "Offset": "Définition de la surface décalée", "VariableOffset": "Définition de la surface décalée variable",
                 "RoughOffset": "Définition de la surface décalée floue", "Sweep": "Définition de la surface de balayage", "Helix": "Définition de la courbe Hélice", "Spiral": "Définition de la courbe Spirale",
