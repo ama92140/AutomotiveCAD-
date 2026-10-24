@@ -313,9 +313,52 @@ def load_environment_image(path, size=512):
 # View provider
 # ---------------------------------------------------------------------------------------------------------------------
 
+def scene_with_points(points, rgb, size=6.0):
+    """Overlay root with coloured points (``rgb`` is (n, 3) in [0, 1])."""
+    coin = _coin()
+    group = coin.SoSeparator()
+    pick = coin.SoPickStyle()
+    pick.style = coin.SoPickStyle.UNPICKABLE
+    group.addChild(pick)
+    light = coin.SoLightModel()
+    light.model = coin.SoLightModel.BASE_COLOR
+    group.addChild(light)
+    style = coin.SoDrawStyle()
+    style.pointSize = size
+    group.addChild(style)
+    coords = coin.SoCoordinate3()
+    pts = np.asarray(points, np.float32)
+    coords.point.setValues(0, len(pts), pts.tolist())
+    group.addChild(coords)
+    material = coin.SoMaterial()
+    cols = np.asarray(rgb, np.float32)
+    material.diffuseColor.setValues(0, len(cols), cols.tolist())
+    group.addChild(material)
+    binding = coin.SoMaterialBinding()
+    binding.value = coin.SoMaterialBinding.PER_VERTEX
+    group.addChild(binding)
+    cloud = coin.SoPointSet()
+    cloud.numPoints = len(pts)
+    group.addChild(cloud)
+    return group
+
+
+def _deviation_overlay(obj):
+    """Points of the result coloured by their deviation (blue = good, red = bad ; signed deviations: blue = below, red = above)."""
+    points = [(c.Point.x, c.Point.y, c.Point.z) for c in obj.Shape.childShapes() if c.ShapeType == "Vertex"]       # indicator segments follow
+    values = np.array(list(obj.DeviationValues), float)
+    if not points or len(values) != len(points):
+        return None
+    good, bad = float(obj.Good), float(obj.Bad)
+    rgb = CM.ramp(values, -bad, bad) if bool(obj.Signed) else CM.ramp(values, good, bad)
+    return scene_with_points(points, rgb)
+
+
 def _build_overlay(obj):
     """Overlay root for ``obj`` according to the kind of colour map of its proxy ('curvature' or 'zebra'), None if nothing to draw."""
     kind = getattr(getattr(obj, "Proxy", None), "colormap", None)
+    if kind == "deviation":
+        return None if obj.Shape.isNull() else _deviation_overlay(obj)
     if kind is None or obj.Shape.isNull() or not obj.Shape.Faces:
         return None
     faces = obj.Shape.Faces
@@ -372,7 +415,8 @@ class ColorMapViewProvider:
         return "Wireframe"
 
     def updateData(self, obj, prop):
-        if prop == "Shape":
+        kind = getattr(getattr(obj, "Proxy", None), "colormap", None)
+        if prop == ("DeviationValues" if kind == "deviation" else "Shape"):
             self._rebuild()
 
     def onChanged(self, vobj, prop):

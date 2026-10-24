@@ -97,6 +97,7 @@ KNOWN_CODES: dict[str, str] = {
     "AS_SECTIONS_REPORT": "Surface par courbes : écarts aux faces de contrainte (information).",
     "AS_TOLERANCE_EXCEEDED": "Tolérance dépassée (avertissement).",
     "AS_HIGHLIGHT_REPORT": "Lignes de brillance calculées (information).",
+    "AS_DEVIATION_REPORT": "Écarts de points à des surfaces calculés (information).",
     "AS_FAIRING_REPORT": "Lissage calculé : énergie, déplacement et écart (information).",
     "AS_NURBS_REPORT": "Structure NURBS modifiée : pôles avant et après, écart (information).",
     "AS_ZEBRA_REPORT": "Analyse zébra / environnement préparée (information).",
