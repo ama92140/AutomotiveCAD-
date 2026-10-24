@@ -1478,7 +1478,7 @@ def test_toolbars_follow_the_catia_help_order():
     assert labels == ["Points", "Droite-Axe", "Plan", "Projection-Combinaison", "Parallèle-Décalage 3D", "Intersection",
                       "Cercle-Conique", "Courbes"]
     surfaces = [i.label if isinstance(i, FC.Group) else i.split("_")[1] for i in toolbars["Surfaces"]]
-    assert surfaces == ["Extrusion", "Décalage", "Sweep", "SweepSurface", "Fill", "Multi-sections", "CurveMesh", "BlendSurface"]
+    assert surfaces == ["Extrusion", "Décalage", "Sweep", "SweepSurface", "Fill", "Ruled", "BoundedPlane", "Tube", "Multi-sections", "CurveMesh", "BlendSurface"]
     by = {g.label: g.commands for g in FC.layout_groups()}
     assert by["Cercle-Conique"] == tuple("AdvancedSurface_" + n for n in ("WfCircle", "WfCorner", "WfConnect", "WfConic"))
     assert [FC.BY_COMMAND[c].label for c in by["Analyse"]][:2] == ["Analyse de connexion", "Analyse de courbure"]
@@ -1699,3 +1699,10 @@ def test_highlight_lines_panel(doc, gui):
     o, p = _panel(doc, "AdvancedSurface_HighlightLines")
     assert p.form.windowTitle() == "Lignes de brillance"
     assert {n for n, (_l, ed) in p._rows.items() if not ed.isHidden()} == {"Elements", "Direction", "Count", "Spacing", "Offset", "Direction2", "Grid"}
+
+
+def test_basic_surface_panels(doc, gui):
+    shown = lambda panel: {n for n, (_l, ed) in panel._rows.items() if not ed.isHidden()}       # noqa: E731
+    assert shown(_panel(doc, "AdvancedSurface_Ruled")[1]) == {"Curve1", "Curve2", "Alignment"}
+    assert shown(_panel(doc, "AdvancedSurface_BoundedPlane")[1]) == {"Boundary"}
+    assert shown(_panel(doc, "AdvancedSurface_Tube")[1]) == {"Path", "OuterDiameter", "InnerDiameter", "Output"}
