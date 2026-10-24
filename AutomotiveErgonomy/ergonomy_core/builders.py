@@ -370,6 +370,11 @@ def create_skeleton(doc, profile=None, hand_offset=(330.0, 0.0, 360.0)):
     obj = doc.addObject("Part::FeaturePython", "SqueletteMannequin2D")
     obj.Label = "Squelette du mannequin 2D"
     SkeletonProxy(obj)
+    try:
+        if obj.ViewObject is not None:                  # sans interface graphique : pas de fournisseur de vue
+            SkeletonViewProvider(obj.ViewObject)
+    except Exception:
+        pass
     obj.Profil = profile or (str(mannequin.type_de_mannequin) if mannequin is not None else "H50")
     obj.HPoint, obj.HeelPoint = App.Vector(pdc.HPoint), App.Vector(pdc.HeelPoint)
     obj.HandPoint = App.Vector(pdc.HPoint) + App.Vector(*hand_offset)
@@ -398,7 +403,33 @@ def show_skeleton(obj):
         if view is None:
             return
         view.Visibility = True
+        try:
+            view.DisplayMode = "Wireframe"
+        except Exception:
+            pass
         view.LineWidth = 3.0
         view.LineColor = (0.1, 0.35, 0.9)
     except Exception:
         pass
+
+
+class SkeletonViewProvider:
+    """Fournisseur de vue Python : sans lui, un Part::FeaturePython créé par script n'a aucun mode d'affichage et n'est jamais dessiné."""
+
+    def __init__(self, vobj):
+        vobj.Proxy = self
+
+    def attach(self, vobj):
+        self.Object = vobj.Object
+
+    def updateData(self, obj, prop):
+        return
+
+    def onChanged(self, vobj, prop):
+        return
+
+    def __getstate__(self):
+        return None
+
+    def __setstate__(self, state):
+        return None
