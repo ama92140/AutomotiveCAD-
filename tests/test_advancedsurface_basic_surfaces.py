@@ -97,3 +97,57 @@ def test_tube_along_a_curved_path(doc):
     t2.Path, t2.OuterDiameter = (arc, ["Edge1"]), 4.0
     doc.recompute()
     assert t2.OperationSuccess and t2.Shape.Volume > 0
+
+
+def test_thicken_a_plane_on_one_and_both_sides(doc):
+    f = _feat(doc, "F", Part.makePlane(10, 10))
+    t = BSF.make_thicken_object(doc)
+    t.Elements = [(f, ["Face1"])]
+    t.Offset1, t.Offset2 = 2.0, 0.0
+    doc.recompute()
+    assert t.OperationSuccess, [d.message_fr for d in load_diagnostics(t).items]
+    bb = t.Shape.optimalBoundingBox()
+    assert abs(t.Shape.Volume - 200.0) < 1e-6 and abs(bb.ZMax - bb.ZMin - 2.0) < 1e-6
+    side = bb.ZMax
+    t.Reverse = True
+    doc.recompute()
+    assert t.Shape.optimalBoundingBox().ZMax != side                                       # the other side
+    t.Reverse, t.Offset2 = False, 1.0
+    doc.recompute()
+    bb = t.Shape.optimalBoundingBox()
+    assert abs(t.Shape.Volume - 300.0) < 1e-6 and abs(bb.ZMax - bb.ZMin - 3.0) < 1e-6
+    t.Offset1 = t.Offset2 = 0.0
+    doc.recompute()
+    assert not t.OperationSuccess and "AS_INPUT_INVALID" in _codes(t)
+
+
+def test_patch_openings_closes_a_box_missing_one_face(doc):
+    box = Part.makeBox(10, 10, 10)
+    faces = [f for f in box.Faces if abs(f.CenterOfMass.z - 10.0) > 1e-6]                  # the top face removed
+    comp = _feat(doc, "Open", Part.Compound(faces))
+    p = BSF.make_patch_openings_object(doc)
+    p.Elements = [(comp, [""])]
+    p.MakeSolid = True
+    doc.recompute()
+    assert p.OperationSuccess, [d.message_fr for d in load_diagnostics(p).items]
+    assert p.Shape.ShapeType == "Solid" and abs(p.Shape.Volume - 1000.0) < 1e-6
+    p.Assemble, p.MakeSolid = False, False
+    doc.recompute()
+    assert p.OperationSuccess and len(p.Shape.Faces) == 1 and abs(p.Shape.Area - 100.0) < 1e-6          # the patch alone
+    closed = _feat(doc, "Closed", box)
+    q = BSF.make_patch_openings_object(doc)
+    q.Elements = [(closed, [""])]
+    doc.recompute()
+    assert not q.OperationSuccess and "AS_NO_INTERSECTION" in _codes(q)
+
+
+def test_patch_openings_fills_a_curved_opening(doc):
+    cyl = Part.makeCylinder(5.0, 10.0).Faces
+    side = [f for f in cyl if type(f.Surface).__name__ == "Cylinder"]
+    o = _feat(doc, "Side", Part.Compound(side))
+    p = BSF.make_patch_openings_object(doc)
+    p.Elements = [(o, [""])]
+    doc.recompute()
+    assert p.OperationSuccess, [d.message_fr for d in load_diagnostics(p).items]
+    report = next(d.data for d in load_diagnostics(p).items if d.code == "AS_PATCH_REPORT")
+    assert report["patches"] == 2                                                         # two circular openings, both patched

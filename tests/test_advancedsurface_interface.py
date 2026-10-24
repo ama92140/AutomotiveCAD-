@@ -1478,7 +1478,7 @@ def test_toolbars_follow_the_catia_help_order():
     assert labels == ["Points", "Droite-Axe", "Plan", "Projection-Combinaison", "Parallèle-Décalage 3D", "Intersection",
                       "Cercle-Conique", "Courbes"]
     surfaces = [i.label if isinstance(i, FC.Group) else i.split("_")[1] for i in toolbars["Surfaces"]]
-    assert surfaces == ["Extrusion", "Décalage", "Sweep", "SweepSurface", "Fill", "Ruled", "BoundedPlane", "Tube", "Multi-sections", "CurveMesh", "BlendSurface"]
+    assert surfaces == ["Extrusion", "Décalage", "Sweep", "SweepSurface", "Fill", "Ruled", "BoundedPlane", "Tube", "Thicken", "PatchOpenings", "Multi-sections", "CurveMesh", "BlendSurface"]
     by = {g.label: g.commands for g in FC.layout_groups()}
     assert by["Cercle-Conique"] == tuple("AdvancedSurface_" + n for n in ("WfCircle", "WfCorner", "WfConnect", "WfConic"))
     assert [FC.BY_COMMAND[c].label for c in by["Analyse"]][:2] == ["Analyse de connexion", "Analyse de courbure"]
@@ -1706,3 +1706,9 @@ def test_basic_surface_panels(doc, gui):
     assert shown(_panel(doc, "AdvancedSurface_Ruled")[1]) == {"Curve1", "Curve2", "Alignment"}
     assert shown(_panel(doc, "AdvancedSurface_BoundedPlane")[1]) == {"Boundary"}
     assert shown(_panel(doc, "AdvancedSurface_Tube")[1]) == {"Path", "OuterDiameter", "InnerDiameter", "Output"}
+
+
+def test_thicken_and_patch_panels(doc, gui):
+    shown = lambda panel: {n for n, (_l, ed) in panel._rows.items() if not ed.isHidden()}       # noqa: E731
+    assert shown(_panel(doc, "AdvancedSurface_Thicken")[1]) == {"Elements", "Offset1", "Offset2", "Reverse"}
+    assert shown(_panel(doc, "AdvancedSurface_PatchOpenings")[1]) == {"Elements", "Edges", "Tolerance", "Assemble", "MakeSolid"}

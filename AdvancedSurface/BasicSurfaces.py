@@ -197,3 +197,146 @@ def make_tube_object(doc, name="AdvancedTube"):
     TubeProxy(obj)
     obj.Document.recompute()
     return obj
+
+
+# ---------------------------------------------------------------------------
+# Thicken
+# ---------------------------------------------------------------------------
+
+def _read_thicken(obj):
+    faces = [f for s in _shapes(obj, "Elements") for f in s.Faces]
+    if not faces:
+        raise AsInputError("AS_INPUT_MISSING", "Épaissir : choisissez au moins une face ou une surface.", location="BasicSurfaces",
+                           data={"field": "Elements"})
+    d1, d2 = float(obj.Offset1), float(obj.Offset2)
+    if d1 < 0.0 or d2 < 0.0 or d1 + d2 <= default_tolerance().resolution_length:
+        raise AsInputError("AS_INPUT_INVALID", "Épaissir : les décalages doivent être positifs, de somme non nulle.", location="BasicSurfaces",
+                           data={"field": "Offset1"})
+    return {"faces": faces, "d1": d1, "d2": d2, "reverse": bool(obj.Reverse)}
+
+
+def _compute_thicken(spec, topdata):
+    if len(spec["faces"]) > 1:
+        comp = Part.Compound(spec["faces"])
+        comp.sewShape(1e-3)
+        shell = comp.Shells[0] if len(comp.Shells) == 1 else comp
+    else:
+        shell = spec["faces"][0]
+    sign = -1.0 if spec["reverse"] else 1.0
+    d1, d2 = spec["d1"], spec["d2"]
+    try:
+        base = shell.makeOffsetShape(-sign * d2, 1e-4) if d2 > 0.0 else shell              # the second side first
+        result = base.makeOffsetShape(sign * (d1 + d2), 1e-4, False, False, 0, 0, True)    # then fill up to the first side
+    except Part.OCCError as exc:
+        raise AsInputError("AS_RESULT_INVALID", "Épaissir : construction impossible (%s)." % exc, location="BasicSurfaces") from exc
+    if result.isNull() or not result.Solids:
+        raise AsInputError("AS_RESULT_INVALID", "Épaissir : aucun volume obtenu.", location="BasicSurfaces")
+    _journal(topdata, result, "face")
+    return result
+
+
+ThickenProxy = _proxy("AdvancedThicken", "Thicken", ("Solid", "Compound", "CompSolid"), _read_thicken, _compute_thicken)
+
+
+def make_thicken_object(doc, name="AdvancedThicken"):
+    if doc is None:
+        return None
+    obj = doc.addObject("Part::FeaturePython", name)
+    _prop(obj, "App::PropertyLinkSubList", "Elements", "Faces ou surfaces à épaissir")
+    _prop(obj, "App::PropertyFloat", "Offset1", "Épaisseur du côté de la normale (mm)")
+    _prop(obj, "App::PropertyFloat", "Offset2", "Épaisseur du côté opposé (mm)")
+    _prop(obj, "App::PropertyBool", "Reverse", "Inverser la direction")
+    obj.Offset1, obj.Offset2, obj.Reverse = 2.0, 0.0, False
+    ensure_result_properties(obj)
+    ThickenProxy(obj)
+    obj.Document.recompute()
+    return obj
+
+
+# ---------------------------------------------------------------------------
+# Patch openings
+# ---------------------------------------------------------------------------
+
+def _read_patch(obj):
+    faces = [f for s in _shapes(obj, "Elements") for f in s.Faces]
+    if not faces:
+        raise AsInputError("AS_INPUT_MISSING", "Boucher les ouvertures : choisissez les faces.", location="BasicSurfaces",
+                           data={"field": "Elements"})
+    picked = []
+    if obj.Edges:
+        picked = [e for s in _shapes(obj, "Edges") for e in s.Edges]
+    tol = float(obj.Tolerance)
+    if tol <= 0.0:
+        raise AsInputError("AS_INPUT_INVALID", "Tolérance invalide.", location="BasicSurfaces", data={"field": "Tolerance"})
+    return {"faces": faces, "picked": picked, "tol": tol, "assemble": bool(obj.Assemble), "solid": bool(obj.MakeSolid)}
+
+
+def _compute_patch(spec, topdata):
+    comp = Part.Compound(spec["faces"])
+    comp.sewShape(spec["tol"])
+    free = []
+    for e in comp.Edges:
+        owners = comp.ancestorsOfType(e, Part.Face)
+        if len(owners) == 1 and not e.isSeam(owners[0]):                  # a seam is used twice by its face : not an opening
+            free.append(e)
+    if not free:
+        raise AsInputError("AS_NO_INTERSECTION", "Boucher les ouvertures : aucune arête libre, la surface est déjà fermée.", location="BasicSurfaces")
+    patches, skipped = [], 0
+    for chain in Part.sortEdges(free):
+        wire = Part.Wire(chain)
+        if not wire.isClosed():
+            skipped += 1
+            continue
+        if spec["picked"] and not any(c.distToShape(p)[0] <= spec["tol"] for c in chain for p in spec["picked"]):
+            continue                                                  # an opening that carries none of the chosen edges
+        try:
+            patch = Part.Face(wire)
+            if patch.Area <= default_tolerance().resolution_length or not patch.isValid():
+                raise ValueError("face plane invalide")
+        except Exception:
+            try:
+                patch = Part.makeFilledFace(list(wire.Edges))
+            except Exception:
+                skipped += 1
+                continue
+        patches.append(patch)
+    if not patches:
+        raise AsInputError("AS_RESULT_INVALID", "Boucher les ouvertures : aucune ouverture fermée à boucher (%d bord(s) ouvert(s))." % skipped,
+                           location="BasicSurfaces")
+    result = Part.Compound(patches)
+    if spec["assemble"]:
+        full = Part.Compound(list(comp.Faces) + patches)
+        full.sewShape(spec["tol"])
+        result = full.Shells[0] if len(full.Shells) == 1 else full
+        if spec["solid"] and result.ShapeType == "Shell" and result.isClosed():
+            try:
+                solid = Part.Solid(result)
+                if solid.Volume < 0:
+                    solid.reverse()
+                result = solid
+            except Exception:
+                pass
+    topdata.diagnostics.info("AS_PATCH_REPORT", location="BasicSurfaces", data={"patches": len(patches), "skipped": skipped},
+                             message_fr="Boucher les ouvertures : %d ouverture(s) bouchée(s)%s." % (
+                                 len(patches), ", %d bord(s) ouvert(s) ignoré(s)" % skipped if skipped else ""))
+    _journal(topdata, result, "face")
+    return result
+
+
+PatchProxy = _proxy("AdvancedPatchOpenings", "PatchOpenings", ("Face", "Shell", "Solid", "Compound"), _read_patch, _compute_patch)
+
+
+def make_patch_openings_object(doc, name="AdvancedPatchOpenings"):
+    if doc is None:
+        return None
+    obj = doc.addObject("Part::FeaturePython", name)
+    _prop(obj, "App::PropertyLinkSubList", "Elements", "Faces cousues ou à coudre")
+    _prop(obj, "App::PropertyLinkSubList", "Edges", "Arêtes des ouvertures à boucher (aucune : toutes)")
+    _prop(obj, "App::PropertyFloat", "Tolerance", "Tolérance de couture et de recherche (mm)")
+    _prop(obj, "App::PropertyBool", "Assemble", "Assembler les rustines aux faces")
+    _prop(obj, "App::PropertyBool", "MakeSolid", "Donner un solide si le résultat est fermé")
+    obj.Tolerance, obj.Assemble, obj.MakeSolid = 0.01, True, False
+    ensure_result_properties(obj)
+    PatchProxy(obj)
+    obj.Document.recompute()
+    return obj

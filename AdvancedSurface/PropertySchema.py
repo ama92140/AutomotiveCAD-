@@ -179,6 +179,8 @@ SUBTYPE_FIELDS = {
 #: ordre des lignes du panneau quand il diffère de l'ordre de première apparition dans ``SUBTYPE_FIELDS`` (le type d'abord ;
 #: les sections « Référence » et « Projection » en dernier, comme dans la boîte de CATIA)
 FIELD_ORDER = {
+    "Thicken": ("Elements", "Offset1", "Offset2", "Reverse"),
+    "PatchOpenings": ("Elements", "Edges", "Tolerance", "Assemble", "MakeSolid"),
     "Ruled": ("Curve1", "Curve2", "Alignment"), "BoundedPlane": ("Boundary",),
     "Tube": ("Path", "OuterDiameter", "InnerDiameter", "Output"),
     "HighlightLines": ("Elements", "Direction", "Count", "Spacing", "Offset", "Direction2", "Grid"),
@@ -401,6 +403,11 @@ LABELS = {
     ("Ruled", "Alignment"): {"*": "Alignement :"}, ("BoundedPlane", "Boundary"): {"*": "Courbes du contour :"},
     ("Tube", "Path"): {"*": "Chemin :"}, ("Tube", "OuterDiameter"): {"*": "Diamètre extérieur :"},
     ("Tube", "InnerDiameter"): {"*": "Diamètre intérieur :"}, ("Tube", "Output"): {"*": "Résultat :"},
+    ("Thicken", "Elements"): {"*": "Faces :"}, ("Thicken", "Offset1"): {"*": "Décalage 1 :"}, ("Thicken", "Offset2"): {"*": "Décalage 2 :"},
+    ("Thicken", "Reverse"): {"*": "Inverser la direction"},
+    ("PatchOpenings", "Elements"): {"*": "Faces :"}, ("PatchOpenings", "Edges"): {"*": "Arêtes des ouvertures (facultatif) :"},
+    ("PatchOpenings", "Tolerance"): {"*": "Tolérance :"}, ("PatchOpenings", "Assemble"): {"*": "Assembler aux faces"},
+    ("PatchOpenings", "MakeSolid"): {"*": "Solide si fermé"},
     ("FaceFillet", "Face1"): {"*": "Face 1 :"}, ("FaceFillet", "Face2"): {"*": "Face 2 :"},
     ("FaceFillet", "Ends"): {"*": "Extrémités :"}, ("FaceFillet", "Radius"): {"*": "Rayon :"},
     ("FaceFillet", "UseConic"): {"*": "Paramètre conique :"}, ("FaceFillet", "ConicRatio"): {"*": " "},
@@ -947,7 +954,7 @@ def apply_action(entry_kind, obj, action):
         obj.RefPoint = None
         obj.FromEnd = bool((here - b).Length < (here - a).Length)
 
-DIALOG_TITLE = {"Ruled": "Surface réglée", "BoundedPlane": "Plan limité", "Tube": "Tube", "HighlightLines": "Lignes de brillance", "Sections": "Surface par courbes", "CurveMesh": "Surface par maillage de courbes", "MatchEdge": "Raccord d'arête", "Poles": "Pôles et nœuds", "Blend": "Définition de la surface de raccord", "Extrude": "Définition de l'extrusion", "Revolve": "Définition de la surface de révolution",
+DIALOG_TITLE = {"Thicken": "Épaissir", "PatchOpenings": "Boucher les ouvertures", "Ruled": "Surface réglée", "BoundedPlane": "Plan limité", "Tube": "Tube", "HighlightLines": "Lignes de brillance", "Sections": "Surface par courbes", "CurveMesh": "Surface par maillage de courbes", "MatchEdge": "Raccord d'arête", "Poles": "Pôles et nœuds", "Blend": "Définition de la surface de raccord", "Extrude": "Définition de l'extrusion", "Revolve": "Définition de la surface de révolution",
                 "Sphere": "Définition de la sphère", "Cylinder": "Définition du Cylindre", "Boundary": "Définition de la courbe frontière", "TritangentFillet": "Définition du congé tritangent", "ShapeFillet": "Définition du congé de raccordement", "VariableFillet": "Congé de rayon variable",
                 "ChordFillet": "Congé à longueur de corde", "EdgeFillet": "Définition du congé", "FaceFillet": "Congé face-face", "Offset": "Définition de la surface décalée", "VariableOffset": "Définition de la surface décalée variable",
                 "RoughOffset": "Définition de la surface décalée floue", "Sweep": "Définition de la surface de balayage", "Helix": "Définition de la courbe Hélice", "Spiral": "Définition de la courbe Spirale",
