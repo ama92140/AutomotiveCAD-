@@ -215,7 +215,7 @@ ICONS = {
     "AdvancedSurface_WfCorner": "I_Corner", "AdvancedSurface_WfSpine": "I_Spine", "AdvancedSurface_Contour": "I_GSMContour", "AdvancedSurface_SweepSurface": "I_Sweep", "AdvancedSurface_SectionsSurface": "", "AdvancedSurface_CurveMesh": "", "AdvancedSurface_BlendSurface": "I_SurfaceBlend", "AdvancedSurface_Extrude": "I_ExtrudeSurfaceFromCurve", "AdvancedSurface_Revolve": "I_RevolutionSurface",
     "AdvancedSurface_Sphere": "I_Sphere", "AdvancedSurface_Cylinder": "I_Cylinder",
     "AdvancedSurface_OffsetSurface": "I_Offset", "AdvancedSurface_VariableOffset": "I_VarOffset", "AdvancedSurface_RoughOffset": "I_RoughOffset", "AdvancedSurface_WfExtremum": "I_Extremum",
-    "AdvancedSurface_WfBoundary": "I_Boundary", "AdvancedSurface_WfIntersection": "I_Intersect",
+    "AdvancedSurface_WfBoundary": "I_Boundary", "AdvancedSurface_WfIntersection": "U_Intersection",
     "AdvancedSurface_WfProjection": "I_Project", "AdvancedSurface_WfCombine": "I_Combine", "AdvancedSurface_WfParallel": "I_Parallel",
     "AdvancedSurface_ReflectLine": "I_ReflectLine",
     "AdvancedSurface_Translate": "I_Translate", "AdvancedSurface_Rotate": "I_Rotate", "AdvancedSurface_Symmetry": "I_Symmetry",
@@ -238,7 +238,13 @@ ICONS = {
 #: commandes historiques (hors catalogue) : même principe
 LEGACY_ICONS = {
     "AdvancedSurface_GrpConstruction": "G_Construction", "AdvancedSurface_GrpMoreElements": "I_Extremum",
-    "AdvancedSurface_GrpSpecialCurves": "I_Helix",     # icônes des menus déroulants de la barre « Éléments de construction »
+    "AdvancedSurface_GrpSpecialCurves": "I_Helix", "AdvancedSurface_GrpWireOps": "U_Intersection",
+    "AdvancedSurface_GrpExtract": "I_Extract", "AdvancedSurface_GrpExtrudes": "I_ExtrudeSurfaceFromCurve",
+    "AdvancedSurface_GrpSweeps": "I_Sweep", "AdvancedSurface_GrpMultiSections": "I_MultiSectionCmd",
+    "AdvancedSurface_GrpOffsets": "I_Offset", "AdvancedSurface_GrpJoin": "I_Join", "AdvancedSurface_GrpSplit": "I_Split",
+    "AdvancedSurface_GrpFillets": "I_Fillet", "AdvancedSurface_GrpTransform": "I_Translate",
+    "AdvancedSurface_GrpOrient": "I_ICMInvertLT", "AdvancedSurface_GrpRepeat": "I_Repeat",
+    "AdvancedSurface_GrpAnalysis": "I_ConnectChecker",     # icônes des menus déroulants de la barre « Éléments de construction »
     "AdvancedSurface_Loft": "I_MultiSectionCmd", "AdvancedSurface_Sweep": "I_Sweep", "AdvancedSurface_Fill": "I_Fill",
     "AdvancedSurface_ThroughCurves": "I_CldMultiSection", "AdvancedSurface_Offset": "I_Offset",
     "AdvancedSurface_Blend": "I_SurfaceBlend", "AdvancedSurface_ConstructionPoint": "I_Point",
@@ -259,7 +265,7 @@ NX_ICONS = {
     "AdvancedSurface_CurveMesh": "thrucurvemesh",
     "AdvancedSurface_MatchEdge": "match_edge",
     "AdvancedSurface_Poles": "spline_poles",
-    "AdvancedSurface_Untrim": "restore",
+    "AdvancedSurface_Untrim": "restore", "AdvancedSurface_GrpMoreSurfaces": "ruled",
 }
 
 

@@ -296,7 +296,7 @@ class CmdConstructionLine(_BaseCommand):
 
 def _pinned_groups_of(command):
     """Menus déroulants contenant ``command`` et dont l'icône est fixée par le catalogue (elle ne suit pas la dernière commande)."""
-    return [g.command for g in layout_groups() if command in g.commands and icon_for_command(g.command)]
+    return [g.command for g in layout_groups() if command in g.commands and (icon_for_command(g.command) or nx_icon_for_command(g.command))]
 
 
 def _restore_group_icon(group_command):
@@ -379,7 +379,7 @@ class _GroupCommand:
 
     def GetResources(self):
         fallback = _command_icon(self.group.commands[0], "AdvancedSurface_Workbench.svg")
-        return {"Pixmap": _command_icon(self.group.command, fallback) if icon_for_command(self.group.command) else fallback, "MenuText": self.group.label,
+        return {"Pixmap": _command_icon(self.group.command, fallback), "MenuText": self.group.label,
                 "ToolTip": self.group.tooltip}
 
     def IsActive(self):
