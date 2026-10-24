@@ -138,20 +138,28 @@ def smallest_curve_fit(points: np.ndarray, p: int, tol: float, max_poles: int):
 
 
 def smallest_surface_fit(grid: np.ndarray, pu: int, pv: int, tol: float, max_poles: int):
-    """Greedy search of a small (nu, nv): from the minimum, add a row or a column (the one that lowers the deviation most) until the
-    fit is within ``tol``; returns (poles, parameters, deviation, nu, nv)."""
+    """Small (nu, nv) reaching ``tol``: from the minimum, grow by one or by about 40 % more rows or columns (the choice that lowers the
+    deviation most) until the fit is within ``tol`` or stops improving; returns (poles, parameters, deviation, nu, nv)."""
     params = surface_parameters(grid)
     nu, nv = pu + 1, pv + 1
     best = fit_surface(grid, nu, nv, pu, pv, params)
     mu, mv = grid.shape[:2]
+    stalled = 0
     while best[2] > tol:
         trials = []
-        if nu < min(max_poles, mu - 1):
-            trials.append((nu + 1, nv))
-        if nv < min(max_poles, mv - 1):
-            trials.append((nu, nv + 1))
+        cap_u, cap_v = min(max_poles, mu - 1), min(max_poles, mv - 1)
+        for step in (1, max(2, int(0.4 * nu))):                           # a short and a long step: the error is not monotonic in the count
+            if nu < cap_u:
+                trials.append((min(cap_u, nu + step), nv))
+        for step in (1, max(2, int(0.4 * nv))):
+            if nv < cap_v:
+                trials.append((nu, min(cap_v, nv + step)))
         if not trials:
             break
         scored = [(fit_surface(grid, a, b, pu, pv, params), a, b) for a, b in trials]
-        best, nu, nv = min(scored, key=lambda s: s[0][2])
+        trial, a, b = min(scored, key=lambda s: s[0][2])
+        stalled = stalled + 1 if trial[2] > 0.98 * best[2] else 0
+        best, nu, nv = trial, a, b
+        if stalled >= 4:                                                  # the data cannot be fitted much better with more poles
+            break
     return best + (nu, nv)

@@ -1484,7 +1484,7 @@ def test_toolbars_follow_the_construction_curves_surfaces_organisation():
                                                        "Surface de raccord", "Décalage", "Plus"]
     by = {g.label: g.commands for g in FC.layout_groups()}
     assert by["Opérations filaires"][:2] == ("AdvancedSurface_WfIntersection", "AdvancedSurface_WfProjection")
-    assert [FC.BY_COMMAND[c].label for c in by["Plus"]] == ["Surface réglée", "Plan limité", "Tube", "Boucher les ouvertures", "Épaissir", "Patch"]
+    assert [FC.BY_COMMAND[c].label for c in by["Plus"]] == ["Surface réglée", "Plan limité", "Tube", "Boucher les ouvertures", "Épaissir", "Patch", "Surface par bords"]
     assert by["Multi-sections"][-1] == "AdvancedSurface_CurveMesh"
     assert [FC.BY_COMMAND[c].label for c in by["Analyse"]][:2] == ["Analyse de connexion", "Analyse de courbure"]
     assert len(toolbars["Édition de surface"]) == 5 and label(toolbars["Édition de surface"][-1]) == "Structure NURBS"
