@@ -385,8 +385,8 @@ def test_show_panel_falls_back_to_the_task_panel_when_disabled(doc, floating):
 
 # ------------------------------------------------------------------------- disposition CATIA
 def test_layout_places_every_command_exactly_once():
-    legacy = ["AdvancedSurface_Loft", "AdvancedSurface_Sweep", "AdvancedSurface_Fill", "AdvancedSurface_ThroughCurves",
-              "AdvancedSurface_ConstructionPoint", "AdvancedSurface_ConstructionLine"]   # Offset, Blend: replaced by OffsetSurface, BlendSurface
+    legacy = ["AdvancedSurface_Loft", "AdvancedSurface_Sweep", "AdvancedSurface_Fill",
+              "AdvancedSurface_ConstructionPoint", "AdvancedSurface_ConstructionLine"]   # Offset, Blend, ThroughCurves: replaced
     placed = [c for _t, items in FC.LAYOUT for c in FC.layout_flat_commands(items)]
     assert sorted(placed) == sorted(legacy + FC.command_names())            # nothing missing, nothing twice
 
@@ -1486,8 +1486,8 @@ def test_toolbars_follow_the_catia_help_order():
 
 
 def test_insertion_menu_lists_every_command_once_in_catia_submenus():
-    legacy = ["AdvancedSurface_Loft", "AdvancedSurface_Sweep", "AdvancedSurface_Fill", "AdvancedSurface_ThroughCurves",
-              "AdvancedSurface_ConstructionPoint", "AdvancedSurface_ConstructionLine"]   # Offset, Blend: replaced by OffsetSurface, BlendSurface
+    legacy = ["AdvancedSurface_Loft", "AdvancedSurface_Sweep", "AdvancedSurface_Fill",
+              "AdvancedSurface_ConstructionPoint", "AdvancedSurface_ConstructionLine"]   # Offset, Blend, ThroughCurves: replaced
     listed = [c for _t, commands in FC.MENU_LAYOUT for c in commands]
     assert sorted(listed) == sorted(legacy + FC.command_names())
     assert FC.MENU_TITLE == "Insertion"
@@ -1680,3 +1680,14 @@ def test_curve_mesh_panel(doc, gui):
     assert p.form.windowTitle() == "Surface par maillage de courbes"
     assert {n for n, (_l, ed) in p._rows.items() if not ed.isHidden()} == {
         "Primary", "Cross", "ApplyAll", "FirstPrimary", "LastPrimary", "FirstCross", "LastCross", "IntersectionTolerance"}
+
+
+def test_sections_surface_panel(doc, gui):
+    o, p = _panel(doc, "AdvancedSurface_SectionsSurface")
+    assert p.form.windowTitle() == "Surface par courbes"
+    assert {n for n, (_l, ed) in p._rows.items() if not ed.isHidden()} == {
+        "Sections", "ApplyAll", "FirstContinuity", "FirstFace", "LastContinuity", "LastFace", "PreserveShape", "Alignment"}
+    assert not p.editors["FirstFace"].isEnabled()
+    p.editors["FirstContinuity"].write("G1 (Tangence)")
+    p.editors["FirstContinuity"].changed.emit()
+    assert p.editors["FirstFace"].isEnabled()

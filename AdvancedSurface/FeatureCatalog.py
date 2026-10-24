@@ -83,6 +83,8 @@ CATALOG = [
           G_SURF, "BlendSurfaceFeature", "make_catia_blend_object", "Blend"),
     Entry("AdvancedSurface_CurveMesh", "Maillage de courbes", "Surface passant par deux familles de courbes qui se coupent (surface de Gordon)",
           G_SURF, "CurveMesh", "make_curve_mesh_object", "CurveMesh"),
+    Entry("AdvancedSurface_SectionsSurface", "Surface par courbes", "Surface lissée par des sections ordonnées, avec continuité G0, G1 ou G2 aux extrémités",
+          G_SURF, "SectionsSurface", "make_sections_surface_object", "Sections"),
     Entry("AdvancedSurface_OffsetSurface", "Décalage", "Surface parallèle à distance constante, avec inversion et lissage",
           G_SURF, "OffsetOps", "make_offset_object", "Offset"),
     Entry("AdvancedSurface_VariableOffset", "Décalage variable", "Surface décalée d'une distance qui varie selon des valeurs imposées en des sommets",
@@ -198,7 +200,7 @@ ICONS = {
     "AdvancedSurface_WfPoint": "I_Point", "AdvancedSurface_WfConic": "I_Conic", "AdvancedSurface_WfHelix": "I_Helix",
     "AdvancedSurface_WfSpiral": "I_Spiral", "AdvancedSurface_Spline": "I_Spline", "AdvancedSurface_Offset3D": "I_3DCurveOffset", "AdvancedSurface_Law": "I_Law",
     "AdvancedSurface_ObjectRepetition": "I_Repeat", "AdvancedSurface_PointsPlanes": "I_Point", "AdvancedSurface_PlanesBetween": "I_Plane", "AdvancedSurface_Isoparametric": "I_StIsoparamCurve", "AdvancedSurface_WfPolyline": "I_AssembleMono", "AdvancedSurface_WfConnect": "I_ConnectCurve",
-    "AdvancedSurface_WfCorner": "I_Corner", "AdvancedSurface_WfSpine": "I_Spine", "AdvancedSurface_Contour": "I_GSMContour", "AdvancedSurface_SweepSurface": "I_Sweep", "AdvancedSurface_CurveMesh": "", "AdvancedSurface_BlendSurface": "I_SurfaceBlend", "AdvancedSurface_Extrude": "I_ExtrudeSurfaceFromCurve", "AdvancedSurface_Revolve": "I_RevolutionSurface",
+    "AdvancedSurface_WfCorner": "I_Corner", "AdvancedSurface_WfSpine": "I_Spine", "AdvancedSurface_Contour": "I_GSMContour", "AdvancedSurface_SweepSurface": "I_Sweep", "AdvancedSurface_SectionsSurface": "", "AdvancedSurface_CurveMesh": "", "AdvancedSurface_BlendSurface": "I_SurfaceBlend", "AdvancedSurface_Extrude": "I_ExtrudeSurfaceFromCurve", "AdvancedSurface_Revolve": "I_RevolutionSurface",
     "AdvancedSurface_Sphere": "I_Sphere", "AdvancedSurface_Cylinder": "I_Cylinder",
     "AdvancedSurface_OffsetSurface": "I_Offset", "AdvancedSurface_VariableOffset": "I_VarOffset", "AdvancedSurface_RoughOffset": "I_RoughOffset", "AdvancedSurface_WfExtremum": "I_Extremum",
     "AdvancedSurface_WfBoundary": "I_Boundary", "AdvancedSurface_WfIntersection": "I_Intersect",
@@ -236,6 +238,7 @@ def icon_name(entry):
 
 #: icônes NX (``ugres.dll``, voir ``tools/import_nx_icons.py``) pour les commandes sans icône CATIA : commande -> nom NX
 NX_ICONS = {
+    "AdvancedSurface_SectionsSurface": "thrucurves",
     "AdvancedSurface_CurveMesh": "thrucurvemesh",
     "AdvancedSurface_MatchEdge": "match_edge",
     "AdvancedSurface_Poles": "spline_poles",
@@ -311,7 +314,7 @@ LAYOUT = [
               (_A + "OffsetSurface", _A + "VariableOffset", _A + "RoughOffset")),
         _A + "Sweep", _A + "SweepSurface", _A + "Fill",
         Group(_A + "GrpMultiSections", "Multi-sections", "Surface multi-sections (loft) et surface par courbes",
-              (_A + "Loft", _A + "ThroughCurves")),
+              (_A + "Loft", _A + "SectionsSurface")),
         _A + "CurveMesh", _A + "BlendSurface",
     ]),
     ("Opérations", [
@@ -355,7 +358,7 @@ MENU_LAYOUT = [
                     _A + "WfIntersection", _A + "WfParallel", _A + "Offset3D", _A + "WfCircle", _A + "WfCorner", _A + "WfConnect",
                     _A + "WfConic", _A + "Spline", _A + "WfHelix", _A + "WfSpiral", _A + "WfSpine",
                     _A + "Contour", _A + "Isoparametric"]),
-    ("Surfaces", [_A + "Extrude", _A + "Revolve", _A + "Sphere", _A + "Cylinder", _A + "OffsetSurface", _A + "VariableOffset", _A + "RoughOffset", _A + "Sweep", _A + "SweepSurface", _A + "Fill", _A + "Loft", _A + "ThroughCurves", _A + "CurveMesh", _A + "BlendSurface"]),
+    ("Surfaces", [_A + "Extrude", _A + "Revolve", _A + "Sphere", _A + "Cylinder", _A + "OffsetSurface", _A + "VariableOffset", _A + "RoughOffset", _A + "Sweep", _A + "SweepSurface", _A + "Fill", _A + "Loft", _A + "SectionsSurface", _A + "CurveMesh", _A + "BlendSurface"]),
     ("Opérations", [_A + "Join", _A + "Healing", _A + "Untrim", _A + "Disassemble", _A + "Split", _A + "Trim",
                     _A + "WfBoundary", _A + "Extract", _A + "MultipleExtract", _A + "ShapeFillet", _A + "EdgeFillet", _A + "VariableFillet", _A + "ChordFillet", _A + "FaceFillet",
                     _A + "TritangentFillet", _A + "Translate", _A + "Rotate",
