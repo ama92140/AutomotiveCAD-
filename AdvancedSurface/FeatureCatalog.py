@@ -221,6 +221,12 @@ CATALOG = [
           G_GSO, "NurbsStructureOps", "make_knots_object", "Knots"),
     Entry("AdvancedSurface_Fair", "Lissage", "Minimise l'énergie de flexion ou de variation de courbure d'une courbe ou d'une surface dans une tolérance",
           G_GSO, "FairingOps", "make_fair_object", "Fair"),
+    Entry("AdvancedSurface_Flow", "Glisser le long d'une courbe", "Transporte courbes et faces d'une courbe de référence vers une courbe cible",
+          G_GSO, "DeformOps", "make_flow_object", "Flow"),
+    Entry("AdvancedSurface_SoftMove", "Déplacement progressif", "Déplace une zone de courbe ou de surface, l'effet s'atténuant avec la distance",
+          G_GSO, "DeformOps", "make_soft_move_object", "SoftMove"),
+    Entry("AdvancedSurface_GlobalDeform", "Déformation globale", "Torsion, effilement, flexion ou étirement autour d'un axe",
+          G_GSO, "DeformOps", "make_global_deform_object", "GlobalDeform"),
     Entry("AdvancedSurface_Morph", "Déformation de formes", "Déformation d'espace passant par des couples de points de contrôle",
           G_GSO, "GsoOps", "make_morph_object"),
     Entry("AdvancedSurface_SeatDiabolo", "Diabolo", "Parois de dépouille de part et d'autre d'une courbe de joint",
@@ -251,7 +257,7 @@ ICONS = {
     "AdvancedSurface_ShapeFillet": "I_Fillet", "AdvancedSurface_VariableFillet": "I_FilletVariable",
     "AdvancedSurface_ChordFillet": "I_SurChordalFillet", "AdvancedSurface_TritangentFillet": "I_FilletRemoveFace", "AdvancedSurface_FaceFillet": "I_FilletFaceFace", "AdvancedSurface_EdgeFillet": "I_FilletEdge",
     "AdvancedSurface_Unfold": "I_Unfold", "AdvancedSurface_Develop": "I_Develop", "AdvancedSurface_Simplify": "I_Simplification",
-    "AdvancedSurface_Thicken": "", "AdvancedSurface_PatchOpenings": "", "AdvancedSurface_Ruled": "", "AdvancedSurface_BoundedPlane": "", "AdvancedSurface_Tube": "", "AdvancedSurface_HighlightLines": "", "AdvancedSurface_Zebra": "", "AdvancedSurface_Patch": "", "AdvancedSurface_FaceChamfer": "", "AdvancedSurface_EdgeChamfer": "", "AdvancedSurface_EdgeSurface": "", "AdvancedSurface_MergeSurfaces": "", "AdvancedSurface_PointDeviation": "", "AdvancedSurface_Rebuild": "", "AdvancedSurface_Fit": "", "AdvancedSurface_ChangeDegree": "", "AdvancedSurface_Knots": "", "AdvancedSurface_Fair": "", "AdvancedSurface_Poles": "", "AdvancedSurface_Comb": "I_PorcupineCurvature", "AdvancedSurface_ConnectChecker": "I_ConnectChecker",
+    "AdvancedSurface_Thicken": "", "AdvancedSurface_PatchOpenings": "", "AdvancedSurface_Ruled": "", "AdvancedSurface_BoundedPlane": "", "AdvancedSurface_Tube": "", "AdvancedSurface_HighlightLines": "", "AdvancedSurface_Zebra": "", "AdvancedSurface_Patch": "", "AdvancedSurface_FaceChamfer": "", "AdvancedSurface_EdgeChamfer": "", "AdvancedSurface_EdgeSurface": "", "AdvancedSurface_MergeSurfaces": "", "AdvancedSurface_PointDeviation": "", "AdvancedSurface_Flow": "", "AdvancedSurface_SoftMove": "", "AdvancedSurface_GlobalDeform": "", "AdvancedSurface_Rebuild": "", "AdvancedSurface_Fit": "", "AdvancedSurface_ChangeDegree": "", "AdvancedSurface_Knots": "", "AdvancedSurface_Fair": "", "AdvancedSurface_Poles": "", "AdvancedSurface_Comb": "I_PorcupineCurvature", "AdvancedSurface_ConnectChecker": "I_ConnectChecker",
     "AdvancedSurface_DraftAnalysis": "I_AutoDraft", "AdvancedSurface_DistanceAnalysis": "I_ArrMinimumDistance",
     "AdvancedSurface_CurvatureAnalysis": "I_GaussianCurvature",
     "AdvancedSurface_Junction": "I_Junction", "AdvancedSurface_MatchEdge": "", "AdvancedSurface_Bump": "I_Bump", "AdvancedSurface_Wrap": "I_Wrap",
@@ -261,7 +267,7 @@ ICONS = {
 
 #: commandes historiques (hors catalogue) : même principe
 LEGACY_ICONS = {
-    "AdvancedSurface_GrpConstruction": "G_Construction", "AdvancedSurface_GrpMoreElements": "I_Extremum",
+    "AdvancedSurface_GrpConstruction": "G_Construction", "AdvancedSurface_GrpDeform": "I_ShapeMorphing", "AdvancedSurface_GrpMoreElements": "I_Extremum",
     "AdvancedSurface_GrpSpecialCurves": "I_Helix", "AdvancedSurface_GrpWireOps": "U_Intersection",
     "AdvancedSurface_GrpExtract": "I_Extract", "AdvancedSurface_GrpExtrudes": "I_ExtrudeSurfaceFromCurve",
     "AdvancedSurface_GrpSweeps": "I_Sweep", "AdvancedSurface_GrpMultiSections": "I_MultiSectionCmd",
@@ -295,7 +301,7 @@ NX_ICONS = {
 
 #: icônes de Rhino 4 (aide de Rhino, dossier icons/rhino) pour les fonctions venues de Rhino
 RHINO_ICONS = {
-    "AdvancedSurface_Zebra": "zebra", "AdvancedSurface_Patch": "patch", "AdvancedSurface_FaceChamfer": "chamfersrf", "AdvancedSurface_EdgeChamfer": "chamfer", "AdvancedSurface_EdgeSurface": "edgesrf", "AdvancedSurface_MergeSurfaces": "mergesrf", "AdvancedSurface_PointDeviation": "PointDeviation", "AdvancedSurface_Rebuild": "rebuild", "AdvancedSurface_Fit": "fitsrf",
+    "AdvancedSurface_Zebra": "zebra", "AdvancedSurface_Flow": "flow", "AdvancedSurface_SoftMove": "SoftEditSrf", "AdvancedSurface_GlobalDeform": "bend", "AdvancedSurface_Patch": "patch", "AdvancedSurface_FaceChamfer": "chamfersrf", "AdvancedSurface_EdgeChamfer": "chamfer", "AdvancedSurface_EdgeSurface": "edgesrf", "AdvancedSurface_MergeSurfaces": "mergesrf", "AdvancedSurface_PointDeviation": "PointDeviation", "AdvancedSurface_Rebuild": "rebuild", "AdvancedSurface_Fit": "fitsrf",
     "AdvancedSurface_ChangeDegree": "changedegree", "AdvancedSurface_Knots": "insertknot", "AdvancedSurface_Fair": "fair", "AdvancedSurface_GrpNurbs": "rebuild",
 }
 
@@ -394,7 +400,9 @@ LAYOUT = [
         Group(_A + "GrpRepeat", "Répétition-Loi", "Répétition d'objets et loi", (_A + "ObjectRepetition", _A + "Law")),
     ]),
     ("Édition de surface", [
-        _A + "MatchEdge", _A + "Bump", _A + "Wrap", _A + "Morph",
+        _A + "MatchEdge", _A + "Bump",
+        Group(_A + "GrpDeform", "Déformations", "Déformation de formes, report sur une surface, glisser, déplacement progressif et déformation globale",
+              (_A + "Morph", _A + "Wrap", _A + "Flow", _A + "SoftMove", _A + "GlobalDeform")),
         Group(_A + "GrpNurbs", "Structure NURBS", "Reconstruire, ajuster à la tolérance, changer le degré, éditer les nœuds et lisser",
               (_A + "Rebuild", _A + "Fit", _A + "ChangeDegree", _A + "Knots", _A + "Fair")),
     ]),
@@ -427,7 +435,7 @@ MENU_LAYOUT = [
                     _A + "Near", _A + "Simplify", _A + "ObjectRepetition", _A + "Law"]),
     ("Analyse", [_A + "ConnectChecker", _A + "CurvatureAnalysis", _A + "DraftAnalysis", _A + "Comb", _A + "Poles", _A + "HighlightLines",
                  _A + "Zebra", _A + "DistanceAnalysis", _A + "PointDeviation"]),
-    ("Surfaces optimisées", [_A + "Bump", _A + "Wrap", _A + "Morph", _A + "MatchEdge"]),
+    ("Surfaces optimisées", [_A + "Bump", _A + "Wrap", _A + "Morph", _A + "Flow", _A + "SoftMove", _A + "GlobalDeform", _A + "MatchEdge"]),
     ("Structure NURBS", [_A + "Rebuild", _A + "Fit", _A + "ChangeDegree", _A + "Knots", _A + "Fair"]),
     ("Formes développées", [_A + "Unfold", _A + "Develop"]),
     ("Gabarits BiW", [_A + "Junction", _A + "SeatDiabolo"]),
