@@ -61,6 +61,8 @@ SUBSETS = (
                 "Distances et angles entre le point H, le point talon et le centre du volant", "pdc"),
         Command("m2d_params", "Mannequin 2D : paramètres",
                 "Type de mannequin (F05, H05, H50, H95, SAE), cinématique, contrôle des mains et extrusion du mannequin 2D", "pdc"),
+        Command("m2d_skeleton", "Mannequin 2D : squelette",
+                "Construit le squelette du mannequin (tête, cou, buste, bras, cuisse, jambe, pied) pour le type choisi, à partir du point H, du point talon et de la main", "pdc"),
         Command("m2d_import", "Mannequin 2D : importer le JSON",
                 "Applique les paramètres écrits par l'agent IA dans le fichier JSON du mannequin 2D", "pdc"),
         Command("m2d_export", "Mannequin 2D : exporter le JSON",

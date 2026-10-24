@@ -268,6 +268,19 @@ def m2d_export(arg=""):
     _info("Mannequin 2D", "Paramètres écrits dans :\n%s" % path)
 
 
+def m2d_skeleton(arg=""):
+    doc = _doc()
+    if doc is None:
+        return
+    doc.openTransaction("Squelette du mannequin 2D")
+    obj = B.find_skeleton(doc) or B.create_skeleton(doc)
+    doc.commitTransaction()
+    if obj.Erreur:
+        _warn("Squelette du mannequin 2D", obj.Erreur + "\n\nAjustez le point H, le point talon, la main ou l'angle semelle-tibia dans les propriétés de l'objet.")
+        return
+    App.Console.PrintMessage("[Automotive Ergonomy] Squelette du mannequin 2D (%s) : angle de semelle %.1f deg.\n" % (obj.Profil, obj.SoleAngle.Value))
+
+
 def catia_import(arg=""):
     from ergonomy_core import catia_export as X
     doc = _doc()
@@ -296,7 +309,7 @@ def catia_import(arg=""):
     _info("Export CATIA", text)
 
 
-HANDLERS = {"catia_import": catia_import, "pdc_define": pdc_define, "m2d_params": m2d_params, "m2d_import": m2d_import, "m2d_export": m2d_export, "pdc_report": pdc_report, "access_reach": access_reach, "access_clearance": access_clearance}
+HANDLERS = {"m2d_skeleton": m2d_skeleton, "catia_import": catia_import, "pdc_define": pdc_define, "m2d_params": m2d_params, "m2d_import": m2d_import, "m2d_export": m2d_export, "pdc_report": pdc_report, "access_reach": access_reach, "access_clearance": access_clearance}
 for _rank in (1, 2):
     for _action in ("import", "refs", "place"):
         HANDLERS["rg%d_%s" % (_rank, _action)] = (lambda a: (lambda arg="": rg_dispatch(a)(arg)))(_action)

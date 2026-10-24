@@ -290,3 +290,82 @@ def import_mannequin2d(obj, path=None):
     if errors:
         return path, errors
     return path, apply_mannequin2d(obj, values)
+
+
+# ---------------------------------------------------------------------------
+# Mannequin 2D : squelette (ergonomy_core.skeleton)
+# ---------------------------------------------------------------------------
+
+class SkeletonProxy:
+    """Squelette du mannequin 2D dans le plan XZ du poste de conduite (X vers l'avant, Z vers le haut), recalculé quand le point H, le point talon,
+    le percentile ou les angles changent."""
+
+    Type = "AutoErgoSkeleton2D"
+
+    def __init__(self, obj):
+        from ergonomy_core import mannequin2d as M
+        obj.Proxy = self
+        obj.addProperty("App::PropertyEnumeration", "Profil", "Mannequin", "Percentile dont les dimensions sont lues dans la table de conception")
+        obj.Profil = list(M.TYPES)
+        obj.Profil = "H50"
+        obj.addProperty("App::PropertyVector", "HPoint", "Mannequin", "Point H")
+        obj.addProperty("App::PropertyVector", "HeelPoint", "Mannequin", "Point talon")
+        obj.addProperty("App::PropertyVector", "HandPoint", "Mannequin", "Point de la main (extrémité de la main sur le volant)")
+        obj.addProperty("App::PropertyAngle", "TorsoAngle", "Mannequin", "Inclinaison du buste en arrière de la verticale").TorsoAngle = 25.0
+        obj.addProperty("App::PropertyAngle", "ShoeTibiaAngle", "Mannequin", "Angle entre la semelle et le tibia").ShoeTibiaAngle = 93.944
+        obj.addProperty("App::PropertyAngle", "SoleAngle", "Mesures", "Angle de la semelle avec l'horizontale (calculé)")
+        obj.setEditorMode("SoleAngle", 1)
+        obj.addProperty("App::PropertyString", "Erreur", "Mesures", "Raison pour laquelle le squelette n'a pas pu être calculé").Erreur = ""
+        obj.setEditorMode("Erreur", 1)
+
+    def execute(self, obj):
+        from ergonomy_core import skeleton as K
+        h = App.Vector(obj.HPoint)
+
+        def rel(p):
+            return (p.x - h.x, p.z - h.z)
+        try:
+            points = K.solve(K.dimensions_for(str(obj.Profil)), rel(obj.HeelPoint), rel(obj.HandPoint), float(obj.TorsoAngle), float(obj.ShoeTibiaAngle))
+        except (ValueError, KeyError) as exc:
+            obj.Erreur = "Squelette impossible : %s" % (("dimension absente : %s" % exc) if isinstance(exc, KeyError) else exc)
+            obj.Shape = Part.Shape()
+            return
+        obj.Erreur = ""
+        obj.SoleAngle = points["angle_semelle_horizontale"]
+
+        def at(name):
+            x, z = points[name]
+            return App.Vector(h.x + x, h.y, h.z + z)
+        obj.Shape = Part.makeCompound([Part.makeLine(at(a), at(b)) for a, b in K.SEGMENTS])
+
+    def onChanged(self, obj, prop):
+        pass
+
+    def __getstate__(self):
+        return None
+
+    def __setstate__(self, state):
+        return None
+
+
+def find_skeleton(doc):
+    for obj in doc.Objects:
+        if getattr(getattr(obj, "Proxy", None), "Type", "") == SkeletonProxy.Type:
+            return obj
+    return None
+
+
+def create_skeleton(doc, profile=None, hand_offset=(330.0, 0.0, 360.0)):
+    """Crée le squelette du mannequin 2D lié au poste de conduite (point H et point talon) et au type de mannequin du document.
+
+    Sans poste de conduite, il est créé (positions provisoires). ``hand_offset`` : position de la main par rapport au point H (mm)."""
+    pdc = find_pdc(doc) or create_pdc(doc)
+    mannequin = find_mannequin2d(doc)
+    obj = doc.addObject("Part::FeaturePython", "SqueletteMannequin2D")
+    obj.Label = "Squelette du mannequin 2D"
+    SkeletonProxy(obj)
+    obj.Profil = profile or (str(mannequin.type_de_mannequin) if mannequin is not None else "H50")
+    obj.HPoint, obj.HeelPoint = App.Vector(pdc.HPoint), App.Vector(pdc.HeelPoint)
+    obj.HandPoint = App.Vector(pdc.HPoint) + App.Vector(*hand_offset)
+    doc.recompute()
+    return obj

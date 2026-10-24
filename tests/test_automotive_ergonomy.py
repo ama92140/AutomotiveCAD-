@@ -443,3 +443,28 @@ def test_the_skeleton_follows_the_percentile_and_rejects_impossible_postures():
     assert tall["tete_haut"][1] > short["tete_haut"][1]
     with pytest.raises(ValueError):
         K.solve(K.dimensions_for("H50"), talon=(2000, -300), hand=(330, 360))
+
+
+def test_the_skeleton_object_is_built_from_the_driving_position_and_follows_it(doc):
+    pdc = B.create_pdc(doc, h_point=(1000, 0, 500), heel_point=(1710.016, 0, 201.134))
+    sk = B.create_skeleton(doc, "H50", hand_offset=(330, 0, 360))
+    assert sk.Erreur == "" and len(sk.Shape.Edges) == 12 and B.find_skeleton(doc) is sk
+    assert abs(sk.SoleAngle.Value - 40.4) < 0.05
+    box = sk.Shape.BoundBox
+    assert abs(box.ZMax - (500 + 749.0)) < 1.0 and abs(box.XMin - (1000 - 193.0 - 0.0)) < 40        # sommet de tête / épaule ou coude, repère du point H
+    pdc.HPoint = V(1100, 0, 500)
+    pdc.HeelPoint = V(1810.016, 0, 201.134)
+    sk.HPoint, sk.HeelPoint, sk.HandPoint = pdc.HPoint, pdc.HeelPoint, V(1430, 0, 860)
+    doc.recompute()
+    assert abs(sk.Shape.BoundBox.XMin - (box.XMin + 100)) < 0.5
+    sk.Profil = "H95"
+    doc.recompute()
+    assert sk.Shape.BoundBox.ZMax > box.ZMax
+
+
+def test_the_skeleton_reports_why_it_cannot_be_built(doc):
+    B.create_pdc(doc, h_point=(0, 0, 0), heel_point=(3000, 0, -300))
+    sk = B.create_skeleton(doc, "H50")
+    assert "impossible" in sk.Erreur and sk.Shape.isNull()
+    sk2 = B.create_skeleton(doc, "SAE")
+    assert "Squelette impossible" in sk2.Erreur
