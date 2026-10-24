@@ -192,6 +192,8 @@ FIELD_ORDER = {
     "Knots": ("Elements", "Mode", "Direction", "Automatic", "Parameter", "Tolerance"),
     "Fair": ("Elements", "Energy", "Tolerance", "Edges"),
     "PointDeviation": ("Points", "Surfaces", "Signed", "Good", "Bad", "Ignore", "Indicators", "MaxPoints"),
+    "FaceChamfer": ("Face1", "TrimSupport1", "Face2", "TrimSupport2", "Distance1", "Distance2", "Flip1", "Flip2", "Sections", "Assemble"),
+    "EdgeChamfer": ("Line1", "Distance1", "Distance2", "SelectionMode"),
     "EdgeSurface": ("Curves", "Tolerance", "JoinTolerance", "PointsU", "PointsV"),
     "MergeSurfaces": ("Faces", "Tolerance", "FitTolerance"),
     "Patch": ("Points", "Curves", "StartSurface", "Stiffness", "Attraction", "Spacing", "SegmentsU", "SegmentsV", "DegreeU", "DegreeV",
@@ -416,6 +418,13 @@ LABELS = {
     ("SurfaceCurvature", "AutoRange"): {"*": "Intervalle automatique"}, ("SurfaceCurvature", "BlueValue"): {"*": "Valeur en bleu :"},
     ("SurfaceCurvature", "RedValue"): {"*": "Valeur en rouge :"}, ("SurfaceCurvature", "Precision"): {"*": "Précision du maillage :"},
     **{(k, "Elements"): {"*": "Courbes ou faces :"} for k in ("Rebuild", "Fit", "ChangeDegree", "Knots", "Fair")},
+    ("FaceChamfer", "Face1"): {"*": "Face 1 :"}, ("FaceChamfer", "Face2"): {"*": "Face 2 :"},
+    ("FaceChamfer", "TrimSupport1"): {"*": "Découpe et assemblage de la face 1"}, ("FaceChamfer", "TrimSupport2"): {"*": "Découpe et assemblage de la face 2"},
+    ("FaceChamfer", "Distance1"): {"*": "Distance 1 :"}, ("FaceChamfer", "Distance2"): {"*": "Distance 2 :"},
+    ("FaceChamfer", "Flip1"): {"*": "Inverser le côté de la face 1"}, ("FaceChamfer", "Flip2"): {"*": "Inverser le côté de la face 2"},
+    ("FaceChamfer", "Sections"): {"*": "Sections :"}, ("FaceChamfer", "Assemble"): {"*": "Assemblage"},
+    ("EdgeChamfer", "Line1"): {"*": "Objet(s) :"}, ("EdgeChamfer", "Distance1"): {"*": "Distance 1 :"},
+    ("EdgeChamfer", "Distance2"): {"*": "Distance 2 (0 = identique) :"}, ("EdgeChamfer", "SelectionMode"): {"*": "Mode de sélection :"},
     ("EdgeSurface", "Curves"): {"*": "Courbes ou bords :"}, ("EdgeSurface", "Tolerance"): {"*": "Écart maximal aux courbes :"},
     ("EdgeSurface", "JoinTolerance"): {"*": "Jeu entre courbes :"}, ("EdgeSurface", "PointsU"): {"*": "Points U (0 = auto) :"},
     ("EdgeSurface", "PointsV"): {"*": "Points V (0 = auto) :"},
@@ -1016,7 +1025,7 @@ def apply_action(entry_kind, obj, action):
         obj.RefPoint = None
         obj.FromEnd = bool((here - b).Length < (here - a).Length)
 
-DIALOG_TITLE = {"Thicken": "Épaissir", "PatchOpenings": "Boucher les ouvertures", "Ruled": "Surface réglée", "BoundedPlane": "Plan limité", "Tube": "Tube", "HighlightLines": "Lignes de brillance", "SurfaceCurvature": "Analyse de courbure surfacique", "Zebra": "Zébra et environnement", "Rebuild": "Reconstruire", "Fit": "Ajuster à la tolérance", "ChangeDegree": "Changer le degré", "Knots": "Nœuds", "Fair": "Lissage", "PointDeviation": "Écart de points", "Patch": "Patch", "EdgeSurface": "Surface par bords", "MergeSurfaces": "Fusionner les surfaces", "Sections": "Surface par courbes", "CurveMesh": "Surface par maillage de courbes", "MatchEdge": "Raccord d'arête", "Poles": "Pôles et nœuds", "Blend": "Définition de la surface de raccord", "Extrude": "Définition de l'extrusion", "Revolve": "Définition de la surface de révolution",
+DIALOG_TITLE = {"Thicken": "Épaissir", "PatchOpenings": "Boucher les ouvertures", "Ruled": "Surface réglée", "BoundedPlane": "Plan limité", "Tube": "Tube", "HighlightLines": "Lignes de brillance", "SurfaceCurvature": "Analyse de courbure surfacique", "Zebra": "Zébra et environnement", "Rebuild": "Reconstruire", "Fit": "Ajuster à la tolérance", "ChangeDegree": "Changer le degré", "Knots": "Nœuds", "Fair": "Lissage", "PointDeviation": "Écart de points", "Patch": "Patch", "EdgeSurface": "Surface par bords", "FaceChamfer": "Chanfrein de surfaces", "EdgeChamfer": "Chanfrein d'arêtes", "MergeSurfaces": "Fusionner les surfaces", "Sections": "Surface par courbes", "CurveMesh": "Surface par maillage de courbes", "MatchEdge": "Raccord d'arête", "Poles": "Pôles et nœuds", "Blend": "Définition de la surface de raccord", "Extrude": "Définition de l'extrusion", "Revolve": "Définition de la surface de révolution",
                 "Sphere": "Définition de la sphère", "Cylinder": "Définition du Cylindre", "Boundary": "Définition de la courbe frontière", "TritangentFillet": "Définition du congé tritangent", "ShapeFillet": "Définition du congé de raccordement", "VariableFillet": "Congé de rayon variable",
                 "ChordFillet": "Congé à longueur de corde", "EdgeFillet": "Définition du congé", "FaceFillet": "Congé face-face", "Offset": "Définition de la surface décalée", "VariableOffset": "Définition de la surface décalée variable",
                 "RoughOffset": "Définition de la surface décalée floue", "Sweep": "Définition de la surface de balayage", "Helix": "Définition de la courbe Hélice", "Spiral": "Définition de la courbe Spirale",

@@ -171,6 +171,10 @@ CATALOG = [
           G_FILLET, "RibbonFillet", "make_tritangent_fillet_object", "TritangentFillet"),
     Entry("AdvancedSurface_FaceFillet", "Congé face-face", "Filet ruban à bille roulante entre deux faces",
           G_FILLET, "RibbonFillet", "make_face_fillet_object", "FaceFillet"),
+    Entry("AdvancedSurface_FaceChamfer", "Chanfrein de surfaces", "Chanfrein à deux distances entre deux faces, avec découpe et assemblage des supports",
+          G_FILLET, "ChamferOps", "make_face_chamfer_object", "FaceChamfer"),
+    Entry("AdvancedSurface_EdgeChamfer", "Chanfrein d'arêtes", "Chanfrein d'arêtes d'un volume, une ou deux distances",
+          G_FILLET, "ChamferOps", "make_edge_chamfer_object", "EdgeChamfer"),
     Entry("AdvancedSurface_EdgeFillet", "Congé d'arête", "Filet d'arêtes d'un volume, rayon constant ou variable",
           G_FILLET, "RibbonFillet", "make_edge_fillet_object", "EdgeFillet"),
     Entry("AdvancedSurface_Unfold", "Dépliage", "Aplatit une face en minimisant la distorsion (rapport fourni)",
@@ -247,7 +251,7 @@ ICONS = {
     "AdvancedSurface_ShapeFillet": "I_Fillet", "AdvancedSurface_VariableFillet": "I_FilletVariable",
     "AdvancedSurface_ChordFillet": "I_SurChordalFillet", "AdvancedSurface_TritangentFillet": "I_FilletRemoveFace", "AdvancedSurface_FaceFillet": "I_FilletFaceFace", "AdvancedSurface_EdgeFillet": "I_FilletEdge",
     "AdvancedSurface_Unfold": "I_Unfold", "AdvancedSurface_Develop": "I_Develop", "AdvancedSurface_Simplify": "I_Simplification",
-    "AdvancedSurface_Thicken": "", "AdvancedSurface_PatchOpenings": "", "AdvancedSurface_Ruled": "", "AdvancedSurface_BoundedPlane": "", "AdvancedSurface_Tube": "", "AdvancedSurface_HighlightLines": "", "AdvancedSurface_Zebra": "", "AdvancedSurface_Patch": "", "AdvancedSurface_EdgeSurface": "", "AdvancedSurface_MergeSurfaces": "", "AdvancedSurface_PointDeviation": "", "AdvancedSurface_Rebuild": "", "AdvancedSurface_Fit": "", "AdvancedSurface_ChangeDegree": "", "AdvancedSurface_Knots": "", "AdvancedSurface_Fair": "", "AdvancedSurface_Poles": "", "AdvancedSurface_Comb": "I_PorcupineCurvature", "AdvancedSurface_ConnectChecker": "I_ConnectChecker",
+    "AdvancedSurface_Thicken": "", "AdvancedSurface_PatchOpenings": "", "AdvancedSurface_Ruled": "", "AdvancedSurface_BoundedPlane": "", "AdvancedSurface_Tube": "", "AdvancedSurface_HighlightLines": "", "AdvancedSurface_Zebra": "", "AdvancedSurface_Patch": "", "AdvancedSurface_FaceChamfer": "", "AdvancedSurface_EdgeChamfer": "", "AdvancedSurface_EdgeSurface": "", "AdvancedSurface_MergeSurfaces": "", "AdvancedSurface_PointDeviation": "", "AdvancedSurface_Rebuild": "", "AdvancedSurface_Fit": "", "AdvancedSurface_ChangeDegree": "", "AdvancedSurface_Knots": "", "AdvancedSurface_Fair": "", "AdvancedSurface_Poles": "", "AdvancedSurface_Comb": "I_PorcupineCurvature", "AdvancedSurface_ConnectChecker": "I_ConnectChecker",
     "AdvancedSurface_DraftAnalysis": "I_AutoDraft", "AdvancedSurface_DistanceAnalysis": "I_ArrMinimumDistance",
     "AdvancedSurface_CurvatureAnalysis": "I_GaussianCurvature",
     "AdvancedSurface_Junction": "I_Junction", "AdvancedSurface_MatchEdge": "", "AdvancedSurface_Bump": "I_Bump", "AdvancedSurface_Wrap": "I_Wrap",
@@ -291,7 +295,7 @@ NX_ICONS = {
 
 #: icônes de Rhino 4 (aide de Rhino, dossier icons/rhino) pour les fonctions venues de Rhino
 RHINO_ICONS = {
-    "AdvancedSurface_Zebra": "zebra", "AdvancedSurface_Patch": "patch", "AdvancedSurface_EdgeSurface": "edgesrf", "AdvancedSurface_MergeSurfaces": "mergesrf", "AdvancedSurface_PointDeviation": "PointDeviation", "AdvancedSurface_Rebuild": "rebuild", "AdvancedSurface_Fit": "fitsrf",
+    "AdvancedSurface_Zebra": "zebra", "AdvancedSurface_Patch": "patch", "AdvancedSurface_FaceChamfer": "chamfersrf", "AdvancedSurface_EdgeChamfer": "chamfer", "AdvancedSurface_EdgeSurface": "edgesrf", "AdvancedSurface_MergeSurfaces": "mergesrf", "AdvancedSurface_PointDeviation": "PointDeviation", "AdvancedSurface_Rebuild": "rebuild", "AdvancedSurface_Fit": "fitsrf",
     "AdvancedSurface_ChangeDegree": "changedegree", "AdvancedSurface_Knots": "insertknot", "AdvancedSurface_Fair": "fair", "AdvancedSurface_GrpNurbs": "rebuild",
 }
 
@@ -378,9 +382,9 @@ LAYOUT = [
         Group(_A + "GrpJoin", "Joindre-Ajuster", "Assembler, réparer, restaurer, éclater, fusionner",
               (_A + "Join", _A + "Healing", _A + "Untrim", _A + "Disassemble", _A + "MergeSurfaces")),
         Group(_A + "GrpSplit", "Découpages", "Découper et couper", (_A + "Split", _A + "Trim")),
-        Group(_A + "GrpFillets", "Congés", "Congés de raccordement, d'arête, de rayon variable, à corde et face-face",
+        Group(_A + "GrpFillets", "Congés", "Congés de raccordement, d'arête, de rayon variable, à corde, face-face et chanfreins",
               (_A + "ShapeFillet", _A + "EdgeFillet", _A + "VariableFillet", _A + "ChordFillet", _A + "FaceFillet",
-               _A + "TritangentFillet")),
+               _A + "TritangentFillet", _A + "FaceChamfer", _A + "EdgeChamfer")),
         Group(_A + "GrpTransform", "Transformations", "Translation, rotation, symétrie, facteur d'échelle, affinité, changement de repère",
               (_A + "Translate", _A + "Rotate", _A + "Symmetry", _A + "Scaling", _A + "Affinity", _A + "AxisToAxis")),
         _A + "Extrapolate",
@@ -418,7 +422,7 @@ MENU_LAYOUT = [
     ("Surfaces", [_A + "Extrude", _A + "Revolve", _A + "Sphere", _A + "Cylinder", _A + "OffsetSurface", _A + "VariableOffset", _A + "RoughOffset", _A + "Sweep", _A + "SweepSurface", _A + "Fill", _A + "Ruled", _A + "BoundedPlane", _A + "Tube", _A + "Thicken", _A + "PatchOpenings", _A + "Patch", _A + "EdgeSurface", _A + "Loft", _A + "SectionsSurface", _A + "CurveMesh", _A + "BlendSurface"]),
     ("Opérations", [_A + "Join", _A + "Healing", _A + "Untrim", _A + "Disassemble", _A + "MergeSurfaces", _A + "Split", _A + "Trim",
                     _A + "WfBoundary", _A + "Extract", _A + "MultipleExtract", _A + "ShapeFillet", _A + "EdgeFillet", _A + "VariableFillet", _A + "ChordFillet", _A + "FaceFillet",
-                    _A + "TritangentFillet", _A + "Translate", _A + "Rotate",
+                    _A + "TritangentFillet", _A + "FaceChamfer", _A + "EdgeChamfer", _A + "Translate", _A + "Rotate",
                     _A + "Symmetry", _A + "Scaling", _A + "Affinity", _A + "AxisToAxis", _A + "Extrapolate", _A + "Invert",
                     _A + "Near", _A + "Simplify", _A + "ObjectRepetition", _A + "Law"]),
     ("Analyse", [_A + "ConnectChecker", _A + "CurvatureAnalysis", _A + "DraftAnalysis", _A + "Comb", _A + "Poles", _A + "HighlightLines",
