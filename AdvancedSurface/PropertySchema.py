@@ -194,6 +194,8 @@ FIELD_ORDER = {
     "PointDeviation": ("Points", "Surfaces", "Signed", "Good", "Bad", "Ignore", "Indicators", "MaxPoints"),
     "FaceChamfer": ("Face1", "TrimSupport1", "Face2", "TrimSupport2", "Distance1", "Distance2", "Flip1", "Flip2", "Sections", "Assemble"),
     "EdgeChamfer": ("Line1", "Distance1", "Distance2", "SelectionMode"),
+    "SurfaceDiagnostic": ("Elements", "Required", "GapTolerance", "AngleTolerance", "CurvatureTolerance", "ParameterRatio", "MaxInflections",
+                          "DensityRatio", "DensityTolerance"),
     "MeanCurve": ("Curve1", "Curve2", "Weight", "Tolerance"),
     "PolesCurve": ("Face1", "Direction", "Index", "CurveType"),
     "ChamferCurve": ("Curve1", "Curve2", "Distance1", "Distance2", "Flip1", "Flip2", "Join", "JoinTolerance"),
@@ -432,6 +434,11 @@ LABELS = {
     ("FaceChamfer", "Sections"): {"*": "Sections :"}, ("FaceChamfer", "Assemble"): {"*": "Assemblage"},
     ("EdgeChamfer", "Line1"): {"*": "Objet(s) :"}, ("EdgeChamfer", "Distance1"): {"*": "Distance 1 :"},
     ("EdgeChamfer", "Distance2"): {"*": "Distance 2 (0 = identique) :"}, ("EdgeChamfer", "SelectionMode"): {"*": "Mode de sélection :"},
+    ("SurfaceDiagnostic", "Elements"): {"*": "Faces, coques ou volumes :"}, ("SurfaceDiagnostic", "Required"): {"*": "Continuité exigée :"},
+    ("SurfaceDiagnostic", "GapTolerance"): {"*": "Position G0 (mm) :"}, ("SurfaceDiagnostic", "AngleTolerance"): {"*": "Tangence G1 (°) :"},
+    ("SurfaceDiagnostic", "CurvatureTolerance"): {"*": "Courbure G2 (1/mm) :"}, ("SurfaceDiagnostic", "ParameterRatio"): {"*": "Rapport de paramétrage :"},
+    ("SurfaceDiagnostic", "MaxInflections"): {"*": "Inflexions admises :"}, ("SurfaceDiagnostic", "DensityRatio"): {"*": "Rapport de densité :"},
+    ("SurfaceDiagnostic", "DensityTolerance"): {"*": "Précision de densité (mm) :"},
     ("MeanCurve", "Curve1"): {"*": "Courbe 1 :"}, ("MeanCurve", "Curve2"): {"*": "Courbe 2 :"}, ("MeanCurve", "Weight"): {"*": "Rapport (0 à 1) :"},
     ("MeanCurve", "Tolerance"): {"*": "Tolérance :"},
     ("PolesCurve", "Face1"): {"*": "Surface :"}, ("PolesCurve", "Direction"): {"*": "Direction :"}, ("PolesCurve", "Index"): {"*": "Rangée (0 = toutes) :"},
@@ -685,6 +692,8 @@ SECTIONS_BY_KIND = {
     "Rebuild": {"Éléments": ("Elements",), "Structure": ("DegreeU", "DegreeV", "PointsU", "PointsV")},
     "Fit": {"Éléments": ("Elements",), "Ajustement": ("Tolerance", "DegreeU", "DegreeV", "MaxPoints")},
     "ChangeDegree": {"Éléments": ("Elements",), "Degré": ("DegreeU", "DegreeV")},
+    "SurfaceDiagnostic": {"Éléments": ("Elements",), "Raccords": ("Required", "GapTolerance", "AngleTolerance", "CurvatureTolerance"),
+                          "Faces": ("ParameterRatio", "MaxInflections", "DensityRatio", "DensityTolerance")},
     "MeanCurve": {"Courbes": ("Curve1", "Curve2"), "Réglages": ("Weight", "Tolerance")},
     "PolesCurve": {"Surface": ("Face1",), "Rangée": ("Direction", "Index", "CurveType")},
     "ChamferCurve": {"Courbes": ("Curve1", "Curve2"), "Chanfrein": ("Distance1", "Distance2", "Flip1", "Flip2", "Join", "JoinTolerance")},
@@ -1061,7 +1070,7 @@ def apply_action(entry_kind, obj, action):
         obj.RefPoint = None
         obj.FromEnd = bool((here - b).Length < (here - a).Length)
 
-DIALOG_TITLE = {"Thicken": "Épaissir", "PatchOpenings": "Boucher les ouvertures", "Ruled": "Surface réglée", "BoundedPlane": "Plan limité", "Tube": "Tube", "HighlightLines": "Lignes de brillance", "SurfaceCurvature": "Analyse de courbure surfacique", "Zebra": "Zébra et environnement", "Rebuild": "Reconstruire", "Fit": "Ajuster à la tolérance", "ChangeDegree": "Changer le degré", "Knots": "Nœuds", "Fair": "Lissage", "PointDeviation": "Écart de points", "Patch": "Patch", "EdgeSurface": "Surface par bords", "MeanCurve": "Courbe moyenne", "PolesCurve": "Courbe par pôles de surface", "ChamferCurve": "Chanfrein de courbes", "VertexRound": "Congé de sommets", "Flow": "Glisser le long d'une courbe", "SoftMove": "Déplacement progressif", "GlobalDeform": "Déformation globale", "FaceChamfer": "Chanfrein de surfaces", "EdgeChamfer": "Chanfrein d'arêtes", "MergeSurfaces": "Fusionner les surfaces", "Sections": "Surface par courbes", "CurveMesh": "Surface par maillage de courbes", "MatchEdge": "Raccord d'arête", "Poles": "Pôles et nœuds", "Blend": "Définition de la surface de raccord", "Extrude": "Définition de l'extrusion", "Revolve": "Définition de la surface de révolution",
+DIALOG_TITLE = {"Thicken": "Épaissir", "PatchOpenings": "Boucher les ouvertures", "Ruled": "Surface réglée", "BoundedPlane": "Plan limité", "Tube": "Tube", "HighlightLines": "Lignes de brillance", "SurfaceCurvature": "Analyse de courbure surfacique", "Zebra": "Zébra et environnement", "Rebuild": "Reconstruire", "Fit": "Ajuster à la tolérance", "ChangeDegree": "Changer le degré", "Knots": "Nœuds", "Fair": "Lissage", "PointDeviation": "Écart de points", "Patch": "Patch", "EdgeSurface": "Surface par bords", "SurfaceDiagnostic": "Diagnostic de surface", "MeanCurve": "Courbe moyenne", "PolesCurve": "Courbe par pôles de surface", "ChamferCurve": "Chanfrein de courbes", "VertexRound": "Congé de sommets", "Flow": "Glisser le long d'une courbe", "SoftMove": "Déplacement progressif", "GlobalDeform": "Déformation globale", "FaceChamfer": "Chanfrein de surfaces", "EdgeChamfer": "Chanfrein d'arêtes", "MergeSurfaces": "Fusionner les surfaces", "Sections": "Surface par courbes", "CurveMesh": "Surface par maillage de courbes", "MatchEdge": "Raccord d'arête", "Poles": "Pôles et nœuds", "Blend": "Définition de la surface de raccord", "Extrude": "Définition de l'extrusion", "Revolve": "Définition de la surface de révolution",
                 "Sphere": "Définition de la sphère", "Cylinder": "Définition du Cylindre", "Boundary": "Définition de la courbe frontière", "TritangentFillet": "Définition du congé tritangent", "ShapeFillet": "Définition du congé de raccordement", "VariableFillet": "Congé de rayon variable",
                 "ChordFillet": "Congé à longueur de corde", "EdgeFillet": "Définition du congé", "FaceFillet": "Congé face-face", "Offset": "Définition de la surface décalée", "VariableOffset": "Définition de la surface décalée variable",
                 "RoughOffset": "Définition de la surface décalée floue", "Sweep": "Définition de la surface de balayage", "Helix": "Définition de la courbe Hélice", "Spiral": "Définition de la courbe Spirale",

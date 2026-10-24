@@ -97,6 +97,8 @@ KNOWN_CODES: dict[str, str] = {
     "AS_SECTIONS_REPORT": "Surface par courbes : écarts aux faces de contrainte (information).",
     "AS_TOLERANCE_EXCEEDED": "Tolérance dépassée (avertissement).",
     "AS_HIGHLIGHT_REPORT": "Lignes de brillance calculées (information).",
+    "AS_SURFACE_DEFECT": "Défaut de surface détecté par le diagnostic (avertissement ou information).",
+    "AS_DIAGNOSTIC_REPORT": "Diagnostic de surfaces terminé : défauts classés (information).",
     "AS_DEFORM_REPORT": "Déformation appliquée aux pôles : écart d'approximation (information).",
     "AS_FIT_REPORT": "Surface ajustée par moindres carrés : écarts (information).",
     "AS_DEVIATION_REPORT": "Écarts de points à des surfaces calculés (information).",

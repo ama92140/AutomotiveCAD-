@@ -202,6 +202,8 @@ CATALOG = [
           G_ANALYSIS, "ZebraAnalysis", "make_zebra_object", "Zebra"),
     Entry("AdvancedSurface_PointDeviation", "Écart de points", "Écart de points, d'un maillage ou d'un nuage à des surfaces, avec statistiques",
           G_ANALYSIS, "DeviationOps", "make_point_deviation_object", "PointDeviation"),
+    Entry("AdvancedSurface_SurfaceDiagnostic", "Diagnostic de surface", "Détecte les raccords, paramétrages, ondulations et densités défectueux, avec la correction conseillée",
+          G_ANALYSIS, "DiagnosticOps", "make_diagnostic_object", "SurfaceDiagnostic"),
     Entry("AdvancedSurface_ConnectChecker", "Analyse de connexion", "Contrôle de continuité G0-G3 entre deux faces",
           G_ANALYSIS, "AnalysisOps", "make_connect_checker_object"),
     Entry("AdvancedSurface_DraftAnalysis", "Analyse de dépouille", "Dépouille des faces selon une direction de démoulage",
@@ -265,7 +267,7 @@ ICONS = {
     "AdvancedSurface_ShapeFillet": "I_Fillet", "AdvancedSurface_VariableFillet": "I_FilletVariable",
     "AdvancedSurface_ChordFillet": "I_SurChordalFillet", "AdvancedSurface_TritangentFillet": "I_FilletRemoveFace", "AdvancedSurface_FaceFillet": "I_FilletFaceFace", "AdvancedSurface_EdgeFillet": "I_FilletEdge",
     "AdvancedSurface_Unfold": "I_Unfold", "AdvancedSurface_Develop": "I_Develop", "AdvancedSurface_Simplify": "I_Simplification",
-    "AdvancedSurface_Thicken": "", "AdvancedSurface_PatchOpenings": "", "AdvancedSurface_Ruled": "", "AdvancedSurface_BoundedPlane": "", "AdvancedSurface_Tube": "", "AdvancedSurface_HighlightLines": "", "AdvancedSurface_Zebra": "", "AdvancedSurface_Patch": "", "AdvancedSurface_FaceChamfer": "", "AdvancedSurface_EdgeChamfer": "", "AdvancedSurface_EdgeSurface": "", "AdvancedSurface_MergeSurfaces": "", "AdvancedSurface_PointDeviation": "", "AdvancedSurface_MeanCurve": "", "AdvancedSurface_PolesCurve": "", "AdvancedSurface_ChamferCurve": "", "AdvancedSurface_VertexRound": "", "AdvancedSurface_Flow": "", "AdvancedSurface_SoftMove": "", "AdvancedSurface_GlobalDeform": "", "AdvancedSurface_Rebuild": "", "AdvancedSurface_Fit": "", "AdvancedSurface_ChangeDegree": "", "AdvancedSurface_Knots": "", "AdvancedSurface_Fair": "", "AdvancedSurface_Poles": "", "AdvancedSurface_Comb": "I_PorcupineCurvature", "AdvancedSurface_ConnectChecker": "I_ConnectChecker",
+    "AdvancedSurface_Thicken": "", "AdvancedSurface_PatchOpenings": "", "AdvancedSurface_Ruled": "", "AdvancedSurface_BoundedPlane": "", "AdvancedSurface_Tube": "", "AdvancedSurface_HighlightLines": "", "AdvancedSurface_Zebra": "", "AdvancedSurface_SurfaceDiagnostic": "", "AdvancedSurface_Patch": "", "AdvancedSurface_FaceChamfer": "", "AdvancedSurface_EdgeChamfer": "", "AdvancedSurface_EdgeSurface": "", "AdvancedSurface_MergeSurfaces": "", "AdvancedSurface_PointDeviation": "", "AdvancedSurface_MeanCurve": "", "AdvancedSurface_PolesCurve": "", "AdvancedSurface_ChamferCurve": "", "AdvancedSurface_VertexRound": "", "AdvancedSurface_Flow": "", "AdvancedSurface_SoftMove": "", "AdvancedSurface_GlobalDeform": "", "AdvancedSurface_Rebuild": "", "AdvancedSurface_Fit": "", "AdvancedSurface_ChangeDegree": "", "AdvancedSurface_Knots": "", "AdvancedSurface_Fair": "", "AdvancedSurface_Poles": "", "AdvancedSurface_Comb": "I_PorcupineCurvature", "AdvancedSurface_ConnectChecker": "I_ConnectChecker",
     "AdvancedSurface_DraftAnalysis": "I_AutoDraft", "AdvancedSurface_DistanceAnalysis": "I_ArrMinimumDistance",
     "AdvancedSurface_CurvatureAnalysis": "I_GaussianCurvature",
     "AdvancedSurface_Junction": "I_Junction", "AdvancedSurface_MatchEdge": "", "AdvancedSurface_Bump": "I_Bump", "AdvancedSurface_Wrap": "I_Wrap",
@@ -309,7 +311,7 @@ NX_ICONS = {
 
 #: icônes de Rhino 4 (aide de Rhino, dossier icons/rhino) pour les fonctions venues de Rhino
 RHINO_ICONS = {
-    "AdvancedSurface_Zebra": "zebra", "AdvancedSurface_MeanCurve": "MeanCurve", "AdvancedSurface_PolesCurve": "extractcontrolpolygon", "AdvancedSurface_ChamferCurve": "chamfer", "AdvancedSurface_VertexRound": "FilletCorners", "AdvancedSurface_GrpCurveTools": "MeanCurve", "AdvancedSurface_Flow": "flow", "AdvancedSurface_SoftMove": "SoftEditSrf", "AdvancedSurface_GlobalDeform": "bend", "AdvancedSurface_Patch": "patch", "AdvancedSurface_FaceChamfer": "chamfersrf", "AdvancedSurface_EdgeChamfer": "chamfer", "AdvancedSurface_EdgeSurface": "edgesrf", "AdvancedSurface_MergeSurfaces": "mergesrf", "AdvancedSurface_PointDeviation": "PointDeviation", "AdvancedSurface_Rebuild": "rebuild", "AdvancedSurface_Fit": "fitsrf",
+    "AdvancedSurface_Zebra": "zebra", "AdvancedSurface_SurfaceDiagnostic": "Check", "AdvancedSurface_MeanCurve": "MeanCurve", "AdvancedSurface_PolesCurve": "extractcontrolpolygon", "AdvancedSurface_ChamferCurve": "chamfer", "AdvancedSurface_VertexRound": "FilletCorners", "AdvancedSurface_GrpCurveTools": "MeanCurve", "AdvancedSurface_Flow": "flow", "AdvancedSurface_SoftMove": "SoftEditSrf", "AdvancedSurface_GlobalDeform": "bend", "AdvancedSurface_Patch": "patch", "AdvancedSurface_FaceChamfer": "chamfersrf", "AdvancedSurface_EdgeChamfer": "chamfer", "AdvancedSurface_EdgeSurface": "edgesrf", "AdvancedSurface_MergeSurfaces": "mergesrf", "AdvancedSurface_PointDeviation": "PointDeviation", "AdvancedSurface_Rebuild": "rebuild", "AdvancedSurface_Fit": "fitsrf",
     "AdvancedSurface_ChangeDegree": "changedegree", "AdvancedSurface_Knots": "insertknot", "AdvancedSurface_Fair": "fair", "AdvancedSurface_GrpNurbs": "rebuild",
 }
 
@@ -419,7 +421,7 @@ LAYOUT = [
     ("Analyse", [
         Group(_A + "GrpAnalysis", "Analyse", "Contrôle de raccord, peigne de courbure, courbure, dépouille, distance",
               (_A + "ConnectChecker", _A + "Comb", _A + "CurvatureAnalysis", _A + "DraftAnalysis", _A + "DistanceAnalysis",
-               _A + "Poles", _A + "HighlightLines", _A + "Zebra", _A + "PointDeviation")),
+               _A + "Poles", _A + "HighlightLines", _A + "Zebra", _A + "PointDeviation", _A + "SurfaceDiagnostic")),
     ]),
     ("Formes développées", [
         _A + "Unfold", _A + "Develop",
@@ -444,7 +446,7 @@ MENU_LAYOUT = [
                     _A + "Symmetry", _A + "Scaling", _A + "Affinity", _A + "AxisToAxis", _A + "Extrapolate", _A + "Invert",
                     _A + "Near", _A + "Simplify", _A + "ObjectRepetition", _A + "Law"]),
     ("Analyse", [_A + "ConnectChecker", _A + "CurvatureAnalysis", _A + "DraftAnalysis", _A + "Comb", _A + "Poles", _A + "HighlightLines",
-                 _A + "Zebra", _A + "DistanceAnalysis", _A + "PointDeviation"]),
+                 _A + "Zebra", _A + "DistanceAnalysis", _A + "PointDeviation", _A + "SurfaceDiagnostic"]),
     ("Surfaces optimisées", [_A + "Bump", _A + "Wrap", _A + "Morph", _A + "Flow", _A + "SoftMove", _A + "GlobalDeform", _A + "MatchEdge"]),
     ("Structure NURBS", [_A + "Rebuild", _A + "Fit", _A + "ChangeDegree", _A + "Knots", _A + "Fair"]),
     ("Formes développées", [_A + "Unfold", _A + "Develop"]),
