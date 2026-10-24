@@ -11,6 +11,12 @@ qu'interroger l'utilisateur puis appeler ces fonctions, ce qui les rend testable
 import FreeCAD as App
 import Part
 
+if App.GuiUp:                                           # sans PartGui, les objets Part créés en Python n'ont pas de représentation 3D (grisés, jamais affichés)
+    try:
+        import PartGui  # noqa: F401
+    except ImportError:
+        pass
+
 from ergonomy_core import geometry as G
 from ergonomy_core import paths as P
 
