@@ -1488,7 +1488,7 @@ def test_toolbars_follow_the_construction_curves_surfaces_organisation():
     assert by["Multi-sections"][-1] == "AdvancedSurface_CurveMesh"
     assert [FC.BY_COMMAND[c].label for c in by["Analyse"]][:2] == ["Analyse de connexion", "Analyse de courbure"]
     assert len(toolbars["Édition de surface"]) == 5 and label(toolbars["Édition de surface"][-1]) == "Structure NURBS"
-    assert [FC.BY_COMMAND[c].label for c in by["Structure NURBS"]] == ["Reconstruire", "Ajuster à la tolérance", "Changer le degré", "Nœuds"]
+    assert [FC.BY_COMMAND[c].label for c in by["Structure NURBS"]] == ["Reconstruire", "Ajuster à la tolérance", "Changer le degré", "Nœuds", "Lissage"]
     assert dict(FC.LAYOUT)["Gabarits BiW"] == ["AdvancedSurface_Junction", "AdvancedSurface_SeatDiabolo"]
 
 
