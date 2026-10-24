@@ -387,6 +387,82 @@ def _compute_curvature(spec, topdata):
     return result
 
 
+# ---------------------------------------------------------------------------
+# Poles and knots (NX « Show Poles » / « Show Knots »)
+# ---------------------------------------------------------------------------
+
+def _read_poles(obj):
+    shape = _shape(obj, "Line1")
+    if not shape.Faces and not shape.Edges:
+        raise AsInputError("AS_INPUT_INVALID", "Pôles et nœuds : une face ou une courbe est attendue.", location="Analysis",
+                           data={"field": "Line1"})
+    spec = {"shape": shape, "poles": bool(obj.ShowPoles), "net": bool(obj.ShowNet), "knots": bool(obj.ShowKnots)}
+    if not (spec["poles"] or spec["net"] or spec["knots"]):
+        raise AsInputError("AS_INPUT_INVALID", "Pôles et nœuds : rien à afficher (cochez au moins une option).",
+                           location="Analysis", data={"field": "ShowPoles"})
+    return spec
+
+
+def _distinct(values, tol=1e-9):
+    out = []
+    for v in values:
+        if not out or abs(v - out[-1]) > tol:
+            out.append(v)
+    return out
+
+
+def _surface_poles(face, spec):
+    surf = face.toNurbs().Faces[0].Surface
+    grid = surf.getPoles()
+    parts = []
+    if spec["net"]:
+        for row in grid:
+            parts.append(Part.makePolygon([App.Vector(p) for p in row]))
+        for j in range(len(grid[0])):
+            parts.append(Part.makePolygon([App.Vector(row[j]) for row in grid]))
+    if spec["poles"]:
+        parts.extend(Part.Vertex(App.Vector(p)) for row in grid for p in row)
+    if spec["knots"]:
+        for u in _distinct(surf.getUKnots())[1:-1]:
+            parts.append(surf.uIso(u).toShape())
+        for v in _distinct(surf.getVKnots())[1:-1]:
+            parts.append(surf.vIso(v).toShape())
+    return parts, len(grid) * len(grid[0])
+
+
+def _curve_poles(edge, spec):
+    curve = edge.toNurbs().Edges[0].Curve
+    poles = [App.Vector(p) for p in curve.getPoles()]
+    parts = []
+    if spec["net"] and len(poles) > 1:
+        parts.append(Part.makePolygon(poles))
+    if spec["poles"]:
+        parts.extend(Part.Vertex(p) for p in poles)
+    if spec["knots"]:
+        parts.extend(Part.Vertex(curve.value(k)) for k in _distinct(curve.getKnots()))
+    return parts, len(poles)
+
+
+def _compute_poles(spec, topdata):
+    shape = spec["shape"]
+    parts, count = [], 0
+    for face in shape.Faces:
+        p, n = _surface_poles(face, spec)
+        parts.extend(p)
+        count += n
+    if not shape.Faces:
+        for edge in shape.Edges:
+            p, n = _curve_poles(edge, spec)
+            parts.extend(p)
+            count += n
+    result = Part.Compound(parts)
+    topdata.diagnostics.info("AS_POLES_REPORT", location="Analysis", data={"poles": count},
+                             message_fr="Pôles et nœuds : %d pôle(s) affiché(s) en %d élément(s)." % (count, len(parts)))
+    _journal(topdata, result, "edge")
+    return result
+
+
+PolesProxy = _proxy("AdvancedPoles", "Poles", ("Compound",), _read_poles, _compute_poles)
 CombProxy = _proxy("AdvancedCurveComb", "CurveComb", ("Compound",), _read_comb, _compute_comb)
 CheckerProxy = _proxy("AdvancedConnectChecker", "ConnectChecker", ("Compound",), _read_checker, _compute_checker)
 DraftProxy = _proxy("AdvancedDraftAnalysis", "DraftAnalysis", ("Compound",), _read_draft, _compute_draft)
@@ -417,6 +493,18 @@ def make_comb_object(doc, name="AdvancedCurveComb"):
     _prop(obj, "App::PropertyFloat", "HairLength", "Longueur du poil le plus long en mode automatique (mm)")
     obj.Density, obj.Scale, obj.HairLength = 60, 0.0, 10.0
     return _finish(obj, CombProxy)
+
+
+def make_poles_object(doc, name="AdvancedPoles"):
+    """Pôles, polygone de contrôle et nœuds d'une surface ou d'une courbe (une version NURBS est affichée si besoin)."""
+    if doc is None:
+        return None
+    obj = _new(doc, name, [("Line1", "Face ou courbe")])
+    _prop(obj, "App::PropertyBool", "ShowPoles", "Afficher les pôles")
+    _prop(obj, "App::PropertyBool", "ShowNet", "Afficher le polygone de contrôle")
+    _prop(obj, "App::PropertyBool", "ShowKnots", "Afficher les nœuds (isoparamétriques pour une face)")
+    obj.ShowPoles, obj.ShowNet, obj.ShowKnots = True, True, False
+    return _finish(obj, PolesProxy)
 
 
 def make_connect_checker_object(doc, name="AdvancedConnectChecker"):

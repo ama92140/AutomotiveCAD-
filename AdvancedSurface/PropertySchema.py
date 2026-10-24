@@ -179,6 +179,7 @@ SUBTYPE_FIELDS = {
 #: ordre des lignes du panneau quand il diffère de l'ordre de première apparition dans ``SUBTYPE_FIELDS`` (le type d'abord ;
 #: les sections « Référence » et « Projection » en dernier, comme dans la boîte de CATIA)
 FIELD_ORDER = {
+    "Poles": ("Line1", "ShowPoles", "ShowNet", "ShowKnots"),
     "Blend": ("Curve1", "Support1", "Curve2", "Support2", "Continuity1", "TrimSupport1", "Continuity2", "TrimSupport2",
               "Tension1", "Tension2", "AngularCorrection", "AngularCorrectionValue", "GuideDeviation", "GuideDeviationValue"),
     "Extrude": ("Profile", "DirectionRef", "Limit1Type", "Limit1", "Limit2Type", "Limit2", "Symmetric"),
@@ -361,6 +362,8 @@ LABELS = {
     ("Blend", "Tension1"): {"*": "Tension côté 1 :"}, ("Blend", "Tension2"): {"*": "Tension côté 2 :"},
     ("Blend", "AngularCorrection"): {"*": "Correction angulaire :"}, ("Blend", "AngularCorrectionValue"): {"*": " "},
     ("Blend", "GuideDeviation"): {"*": "Déviation :"}, ("Blend", "GuideDeviationValue"): {"*": " "},
+    ("Poles", "Line1"): {"*": "Surface ou courbe :"}, ("Poles", "ShowPoles"): {"*": "Afficher les pôles"},
+    ("Poles", "ShowNet"): {"*": "Afficher le polygone de contrôle"}, ("Poles", "ShowKnots"): {"*": "Afficher les nœuds"},
     ("FaceFillet", "Face1"): {"*": "Face 1 :"}, ("FaceFillet", "Face2"): {"*": "Face 2 :"},
     ("FaceFillet", "Ends"): {"*": "Extrémités :"}, ("FaceFillet", "Radius"): {"*": "Rayon :"},
     ("FaceFillet", "UseConic"): {"*": "Paramètre conique :"}, ("FaceFillet", "ConicRatio"): {"*": " "},
@@ -888,7 +891,7 @@ def apply_action(entry_kind, obj, action):
         obj.RefPoint = None
         obj.FromEnd = bool((here - b).Length < (here - a).Length)
 
-DIALOG_TITLE = {"Blend": "Définition de la surface de raccord", "Extrude": "Définition de l'extrusion", "Revolve": "Définition de la surface de révolution",
+DIALOG_TITLE = {"Poles": "Pôles et nœuds", "Blend": "Définition de la surface de raccord", "Extrude": "Définition de l'extrusion", "Revolve": "Définition de la surface de révolution",
                 "Sphere": "Définition de la sphère", "Cylinder": "Définition du Cylindre", "Boundary": "Définition de la courbe frontière", "TritangentFillet": "Définition du congé tritangent", "ShapeFillet": "Définition du congé de raccordement", "VariableFillet": "Congé de rayon variable",
                 "ChordFillet": "Congé à longueur de corde", "EdgeFillet": "Définition du congé", "FaceFillet": "Congé face-face", "Offset": "Définition de la surface décalée", "VariableOffset": "Définition de la surface décalée variable",
                 "RoughOffset": "Définition de la surface décalée floue", "Sweep": "Définition de la surface de balayage", "Helix": "Définition de la courbe Hélice", "Spiral": "Définition de la courbe Spirale",

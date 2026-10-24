@@ -247,3 +247,28 @@ def test_curvature_of_a_sphere_and_a_plane(doc):
     j.Line1 = (flat, ["Face1"])
     doc.recompute()
     assert _diag(j, "AS_CURVATURE_REPORT").data["developable_fraction"] == 1.0
+
+
+def test_poles_and_knots_of_a_bspline_surface_and_a_curve(doc):
+    pts = [[V(x, y, math.sin(x / 3.0) * 2.0) for y in range(0, 13, 4)] for x in range(0, 13, 3)]
+    bs = Part.BSplineSurface()
+    bs.interpolate(pts)
+    face = _feat(doc, "S", bs.toShape())
+    p = AO.make_poles_object(doc)
+    p.Line1 = (face, ["Face1"])
+    doc.recompute()
+    assert p.OperationSuccess, [d.message_fr for d in load_diagnostics(p).items]
+    n_poles = len(bs.getPoles()) * len(bs.getPoles()[0])
+    assert len(p.Shape.Vertexes) >= n_poles and len(p.Shape.Edges) >= len(bs.getPoles()) + len(bs.getPoles()[0])
+    p.ShowNet = p.ShowPoles = False
+    p.ShowKnots = True
+    doc.recompute()
+    assert p.OperationSuccess and p.Shape.Edges and not [v for v in p.Shape.Vertexes if False]
+    p.ShowKnots = False
+    doc.recompute()
+    assert not p.OperationSuccess and "AS_INPUT_INVALID" in [d.code for d in load_diagnostics(p).items]
+    curve = _feat(doc, "C", Part.makeCircle(5.0))
+    q = AO.make_poles_object(doc)
+    q.Line1, q.ShowKnots = (curve, ["Edge1"]), True
+    doc.recompute()
+    assert q.OperationSuccess and len(q.Shape.Vertexes) > 4                              # poles of the NURBS circle + knots
