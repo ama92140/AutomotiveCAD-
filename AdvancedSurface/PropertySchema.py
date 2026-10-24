@@ -179,7 +179,9 @@ SUBTYPE_FIELDS = {
 #: ordre des lignes du panneau quand il diffère de l'ordre de première apparition dans ``SUBTYPE_FIELDS`` (le type d'abord ;
 #: les sections « Référence » et « Projection » en dernier, comme dans la boîte de CATIA)
 FIELD_ORDER = {
-    "Sections": ("Sections", "ApplyAll", "FirstContinuity", "FirstFace", "LastContinuity", "LastFace", "PreserveShape", "Alignment"),
+    "Sections": ("Sections", "ApplyAll", "FirstContinuity", "FirstFace", "LastContinuity", "LastFace", "PreserveShape", "Alignment",
+                 "Direction", "Point1", "SpineCurve", "PatchType", "ClosedV", "NormalToEnds", "Construction", "BodyType", "Rebuild",
+                 "Degree"),
     "CurveMesh": ("Primary", "Cross", "ApplyAll", "FirstPrimary", "LastPrimary", "FirstCross", "LastCross", "IntersectionTolerance"),
     "MatchEdge": ("EditEdge", "TargetType", "Target", "Level", "Exact", "EndToEnd", "FlowStart", "FlowEnd", "OppositeLock"),
     "Poles": ("Line1", "ShowPoles", "ShowNet", "ShowKnots"),
@@ -381,6 +383,11 @@ LABELS = {
     ("Sections", "FirstContinuity"): {"*": "Première section :"}, ("Sections", "FirstFace"): {"*": "Face de contrainte :"},
     ("Sections", "LastContinuity"): {"*": "Dernière section :"}, ("Sections", "LastFace"): {"*": "Face de contrainte :"},
     ("Sections", "PreserveShape"): {"*": "Conserver la forme"}, ("Sections", "Alignment"): {"*": "Alignement :"},
+    ("Sections", "Direction"): {"*": "Vecteur :"}, ("Sections", "Point1"): {"*": "Point :"},
+    ("Sections", "SpineCurve"): {"*": "Courbe de spine :"}, ("Sections", "PatchType"): {"*": "Type de patch :"},
+    ("Sections", "ClosedV"): {"*": "Fermé en V"}, ("Sections", "NormalToEnds"): {"*": "Normale aux sections d'extrémité"},
+    ("Sections", "Construction"): {"*": "Construction :"}, ("Sections", "BodyType"): {"*": "Type de corps :"},
+    ("Sections", "Rebuild"): {"*": "Reconstruction :"}, ("Sections", "Degree"): {"*": "Degré :"},
     ("FaceFillet", "Face1"): {"*": "Face 1 :"}, ("FaceFillet", "Face2"): {"*": "Face 2 :"},
     ("FaceFillet", "Ends"): {"*": "Extrémités :"}, ("FaceFillet", "Radius"): {"*": "Rayon :"},
     ("FaceFillet", "UseConic"): {"*": "Paramètre conique :"}, ("FaceFillet", "ConicRatio"): {"*": " "},
@@ -576,7 +583,9 @@ SECTIONS = {"Référence": ("RefPoint", "RefAxes"), "Projection": ("ProjSurface"
 #: sections des autres features (intitulé -> champs) ; les champs de la section sont regroupés sous son intitulé
 SECTIONS_BY_KIND = {
     "Sections": {"Sections": ("Sections",), "Continuité": ("ApplyAll", "FirstContinuity", "FirstFace", "LastContinuity", "LastFace"),
-                 "Alignement": ("PreserveShape", "Alignment")},
+                 "Alignement": ("PreserveShape", "Alignment", "Direction", "Point1", "SpineCurve"),
+                 "Options de surface de sortie": ("PatchType", "ClosedV", "NormalToEnds", "Construction"),
+                 "Réglages": ("BodyType", "Rebuild", "Degree")},
     "CurveMesh": {"Courbes primaires": ("Primary",), "Courbes transversales": ("Cross",),
                   "Continuité": ("ApplyAll", "FirstPrimary", "LastPrimary", "FirstCross", "LastCross"),
                   "Paramètres": ("IntersectionTolerance",)},
@@ -634,6 +643,10 @@ ENABLED_WHEN = {
     ("Sections", "FirstFace"): ("FirstContinuity", ("G1 (Tangence)", "G2 (Courbure)")),
     ("Sections", "LastFace"): ("LastContinuity", ("G1 (Tangence)", "G2 (Courbure)")),
     ("Sections", "LastContinuity"): ("ApplyAll", (False,)),
+    ("Sections", "PreserveShape"): ("Alignment", ("Paramètre", "Par points")),
+    ("Sections", "Direction"): ("Alignment", ("Distance", "Angle")), ("Sections", "Point1"): ("Alignment", ("Angle",)),
+    ("Sections", "SpineCurve"): ("Alignment", ("Courbe de spine",)),
+    ("Sections", "ClosedV"): ("PatchType", ("Unique", "Suivre les chaînes")),
     ("Blend", "AngularCorrectionValue"): ("AngularCorrection", (True,)), ("Blend", "GuideDeviationValue"): ("GuideDeviation", (True,)),
     ("Extrude", "Limit2"): ("Symmetric", (False,)), ("Extrude", "Limit2Type"): ("Symmetric", (False,)),
     ("Cylinder", "Limit2"): ("Symmetric", (False,)),

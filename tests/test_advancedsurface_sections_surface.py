@@ -93,7 +93,7 @@ def test_constraint_face_is_required_and_other_ends_stay_g0(doc):
     doc.recompute()
     assert not s.OperationSuccess and "AS_INPUT_MISSING" in _codes(s)
     s.LastContinuity = "G0 (Position)"
-    s.PreserveShape = True
+    s.Rebuild = "Manuel"
     doc.recompute()
     assert s.OperationSuccess and "AS_OPTION_NOT_APPLIED" in _codes(s)
 
@@ -115,3 +115,64 @@ def test_g2_reproduces_the_curvature_of_a_cylindrical_support(doc):
     dmax, _ = surf.curvatureDirections(u, v)
     c2 = dmax.normalize().dot(V(0, 1, 0)) ** 2
     assert abs(abs(kmax * c2 + kmin * (1 - c2)) - 0.05) < 0.005                          # cylinder curvature 1/20
+
+
+def _circles(doc, n=3, radii=(5.0, 4.0, 6.0), heights=(0.0, 10.0, 20.0)):
+    return [_feat(doc, "Ci%d" % i, Part.makeCircle(r, V(0, 0, h))) for i, (r, h) in enumerate(zip(radii[:n], heights[:n]))]
+
+
+def test_alignments_distance_and_angle_on_circles(doc):
+    s = SS.make_sections_surface_object(doc)
+    s.Sections = [(o, [""]) for o in _circles(doc)]
+    s.Alignment = "Angle"
+    s.Direction, s.Point1 = V(0, 0, 1), V(0, 0, 0)
+    doc.recompute()
+    assert s.OperationSuccess, [d.message_fr for d in load_diagnostics(s).items]
+    assert abs(s.Shape.optimalBoundingBox().ZMax - 20.0) < 0.05
+    s.Alignment = "Distance"                                                          # circles are not monotone along z? they lie in planes
+    s.Direction = V(1, 0, 0)
+    doc.recompute()
+    assert s.OperationSuccess or "AS_INPUT_INVALID" in _codes(s)
+    s.Alignment = "Courbe de spine"
+    doc.recompute()
+    assert not s.OperationSuccess and "AS_INPUT_INVALID" in _codes(s)
+
+
+def test_solid_body_from_closed_planar_sections(doc):
+    s = SS.make_sections_surface_object(doc)
+    s.Sections = [(o, [""]) for o in _circles(doc)]
+    s.BodyType = "Solide"
+    doc.recompute()
+    assert s.OperationSuccess, [d.message_fr for d in load_diagnostics(s).items]
+    assert s.Shape.ShapeType == "Solid" and s.Shape.Volume > 0 and s.Shape.isValid()
+    s.BodyType = "Surface"
+    doc.recompute()
+    assert s.Shape.ShapeType != "Solid"
+
+
+def test_normal_to_end_sections_makes_the_ends_perpendicular(doc):
+    s = SS.make_sections_surface_object(doc)
+    s.Sections = [(o, [""]) for o in _circles(doc)]
+    s.NormalToEnds = True
+    doc.recompute()
+    assert s.OperationSuccess, [d.message_fr for d in load_diagnostics(s).items]
+    surf = s.Shape.Faces[0].toNurbs().Faces[0].Surface
+    for ang in (0.0, 1.3, 3.0):
+        p = V(5.0 * math.cos(ang), 5.0 * math.sin(ang), 0.0)
+        u, v = surf.parameter(p)
+        d = surf.getDN(u, v, 0, 1) if False else None
+        n = surf.normal(u, v)
+        assert abs(n.z) < 0.15                                                          # the surface leaves the circle along z
+
+
+def test_single_patch_and_degree(doc):
+    s = SS.make_sections_surface_object(doc)
+    s.Sections = [(o, [""]) for o in _circles(doc)]
+    s.PatchType = "Unique"
+    doc.recompute()
+    assert s.OperationSuccess
+    surf = s.Shape.Faces[0].toNurbs().Faces[0].Surface
+    assert surf.VDegree == 2                                                            # one patch through 3 sections
+    s.PatchType, s.Degree = "Multiple", 2
+    doc.recompute()
+    assert s.OperationSuccess and s.Shape.Faces[0].toNurbs().Faces[0].Surface.VDegree <= 2

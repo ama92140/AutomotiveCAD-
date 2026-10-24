@@ -29,9 +29,15 @@ from WireframeFeatures import _is_unset, _journal, _prop, _v
 from WireframeCurves import _proxy
 from HybridOps import _shape, _shapes
 
-ALIGNMENTS = ["Paramètre", "Longueur d'arc"]
+ALIGNMENTS = ["Paramètre", "Longueur d'arc", "Par points", "Distance", "Angle", "Courbe de spine", "Par segments"]
+_IMPLEMENTED = ALIGNMENTS[:2] + [ALIGNMENTS[3], ALIGNMENTS[4]]
 CONTINUITY = ["G0 (Position)", "G1 (Tangence)", "G2 (Courbure)"]
+PATCH_TYPES = ["Multiple", "Unique", "Suivre les chaînes"]
+CONSTRUCTIONS = ["Normale", "Points de spline", "Simple"]
+BODY_TYPES = ["Surface", "Solide"]
+REBUILD = ["Aucun", "Manuel", "Automatique"]
 _SAMPLES = 80
+_DENSE = 800
 
 
 def _fc(a):
@@ -76,8 +82,8 @@ def _align_orientations(sections):
     return out
 
 
-def _tangents(pts):
-    t = np.gradient(pts, axis=0)
+def _tangents(pts, closed=False):
+    t = (np.roll(pts, -1, axis=0) - np.roll(pts, 1, axis=0)) if closed else np.gradient(pts, axis=0)
     n = np.linalg.norm(t, axis=1, keepdims=True)
     return t / np.maximum(n, 1e-12)
 
@@ -112,6 +118,60 @@ def _measure(result_surf, face, pts, neighbour, level):
     return g1, g2
 
 
+def _resample_monotone(pts, scalar, count, what):
+    """Points of the polyline ``pts`` at ``count`` equal steps of the monotone ``scalar`` (reversed if it decreases)."""
+    if scalar[-1] < scalar[0]:
+        pts, scalar = pts[::-1], scalar[::-1]
+    span = float(scalar[-1] - scalar[0])
+    if span <= 1e-12 or np.any(np.diff(scalar) < -1e-9 * span):
+        raise AsInputError("AS_INPUT_INVALID", "Alignement « %s » : la section n'est pas monotone selon ce vecteur ou cet axe." % what,
+                           location="Sections", data={"field": "Alignment"})
+    strict = np.maximum.accumulate(scalar) + np.arange(len(scalar)) * 1e-12 * span
+    targets = np.linspace(scalar[0], scalar[-1], count)
+    return np.stack([np.interp(targets, strict, pts[:, k]) for k in range(3)], axis=1)
+
+
+def _aligned_sections(shapes, obj, mode):
+    """(sections as (count, 3) arrays, closed) for the chosen alignment."""
+    if mode not in _IMPLEMENTED:
+        raise AsInputError("AS_INPUT_INVALID", "Alignement « %s » : non disponible (utilisez Paramètre, Longueur d'arc, Distance ou Angle)." % mode,
+                           location="Sections", data={"field": "Alignment"})
+    if mode in (ALIGNMENTS[0], ALIGNMENTS[1]):
+        pairs = [_sample(s, _SAMPLES, mode == ALIGNMENTS[1]) for s in shapes]
+        return [p for p, _c in pairs], [c for _p, c in pairs]
+    vec = _v(obj.Direction)
+    if np.linalg.norm(vec) < 1e-9:
+        raise AsInputError("AS_INPUT_INVALID", "Alignement « %s » : vecteur nul." % mode, location="Sections", data={"field": "Direction"})
+    vec = vec / np.linalg.norm(vec)
+    out, closed = [], []
+    if mode == ALIGNMENTS[3]:                                      # equal steps of the distance along the vector
+        for s in shapes:
+            pts, c = _sample(s, _DENSE, True)
+            out.append(_resample_monotone(pts, pts @ vec, _SAMPLES, mode))
+            closed.append(c)
+        return out, closed
+    centre = _v(obj.Point1)                                       # Angle : equal steps of the polar angle round the axis
+    e1 = np.cross(vec, [1.0, 0.0, 0.0] if abs(vec[0]) < 0.9 else [0.0, 1.0, 0.0])
+    e1 /= np.linalg.norm(e1)
+    e2 = np.cross(vec, e1)
+    for s in shapes:
+        pts, c = _sample(s, _DENSE, True)
+        q = pts - centre
+        phi = np.unwrap(np.arctan2(q @ e2, q @ e1))
+        out.append(_resample_monotone(pts, phi, _SAMPLES, mode))
+        closed.append(c)
+    return out, closed
+
+
+def _plane_normal(pts):
+    """Unit normal of the plane of a planar section (None when the section is not planar)."""
+    c = pts - pts.mean(axis=0)
+    _u, sing, vt = np.linalg.svd(c, full_matrices=False)
+    if sing[0] < 1e-12 or sing[2] > 1e-5 * sing[0]:
+        return None
+    return vt[2]
+
+
 def _read(obj):
     shapes = _shapes(obj, "Sections")
     if len(shapes) < 2:
@@ -134,17 +194,38 @@ def _read(obj):
                                    data={"field": name})
             face = shape.Faces[0]
         faces.append(face)
-    by_length = str(obj.Alignment) == ALIGNMENTS[1]
-    sections, closed = [], []
-    for s in shapes:
-        pts, c = _sample(s, _SAMPLES, by_length)
-        sections.append(pts)
-        closed.append(c)
+    mode = str(obj.Alignment)
+    sections, closed = _aligned_sections(shapes, obj, mode)
     if len(set(closed)) > 1:
         raise AsInputError("AS_INPUT_INVALID", "Surface par courbes : les sections doivent être toutes ouvertes ou toutes fermées.",
                            location="Sections", data={"field": "Sections"})
-    unapplied = ["Conserver la forme"] if bool(obj.PreserveShape) else []
-    return {"sections": _align_orientations(sections), "closed": closed[0], "levels": levels, "faces": faces, "unapplied": unapplied}
+    sections = _align_orientations(sections)
+    faces = list(faces)
+    if bool(obj.NormalToEnds):                                    # planar end sections : leave them along their plane normal
+        for side, (idx, nb) in enumerate(((0, 1), (-1, -2))):
+            if levels[side] == 0:
+                n = _plane_normal(sections[idx])
+                if n is not None:
+                    toward = sections[nb].mean(axis=0) - sections[idx].mean(axis=0)
+                    levels = tuple(1 if k == side else l for k, l in enumerate(levels))
+                    faces[side] = ("plane", n if float(np.dot(n, toward)) >= 0 else -n)
+    unapplied = []
+    if bool(obj.PreserveShape) and mode != ALIGNMENTS[0]:
+        unapplied.append("Conserver la forme (seulement avec l'alignement Paramètre)")
+    if str(obj.PatchType) == PATCH_TYPES[2]:
+        unapplied.append("Type de patch « %s »" % PATCH_TYPES[2])
+    if str(obj.Construction) != CONSTRUCTIONS[0]:
+        unapplied.append("Construction « %s »" % obj.Construction)
+    if str(obj.Rebuild) != REBUILD[0]:
+        unapplied.append("Reconstruction « %s »" % obj.Rebuild)
+    degree = int(obj.Degree)
+    if degree < 1 or degree > 24:
+        raise AsInputError("AS_INPUT_INVALID", "Degré invalide (1 à 24).", location="Sections", data={"field": "Degree"})
+    patch = str(obj.PatchType)
+    return {"sections": sections, "closed": closed[0], "levels": levels, "faces": faces, "unapplied": unapplied,
+            "raw": [Part.Wire(Part.__sortEdges__(s.Edges)) if len(s.Edges) > 1 else Part.Wire(s.Edges) for s in shapes],
+            "preserve": bool(obj.PreserveShape) and mode == ALIGNMENTS[0], "degree": degree, "patch": patch,
+            "closed_v": bool(obj.ClosedV) and patch != PATCH_TYPES[0], "solid": str(obj.BodyType) == BODY_TYPES[1]}
 
 
 def _constraint_rows(pts, neighbour, face, outward):
@@ -152,6 +233,10 @@ def _constraint_rows(pts, neighbour, face, outward):
 
     ``outward`` is +1 at the first section (the surface leaves the face towards +t) and -1 at the last one (towards -t, so the
     +t derivative points into the face)."""
+    if isinstance(face, tuple):                                                # planar end section : leave along its normal
+        n = np.array(face[1], float)
+        count = len(pts)
+        return np.tile(outward * n, (count, 1)), np.zeros((count, 3)), np.zeros(count)
     from BlendSurfaceFeature import _departure_dir
     tang = _tangents(pts)
     surf = face.Surface
@@ -190,9 +275,9 @@ def _constrained_surface(spec):
     """Surface through the sections with G1/G2 end conditions imposed on every transverse curve (see the module doc)."""
     from MatchEdge import _basis_curves
     sections, levels, faces = spec["sections"], spec["levels"], spec["faces"]
-    if spec["closed"]:
-        raise AsInputError("AS_UNSUPPORTED_SUPPORT", "Surface par courbes : G1 et G2 ne sont pas gérées pour des sections fermées.",
-                           location="Sections")
+    closed = spec["closed"]
+    if closed:                                                                # drop the duplicated closing sample
+        sections = [sec[:-1] for sec in sections]
     m, K = len(sections), len(sections[0])
     stack = np.array(sections)                                              # (m, K, 3)
     chord = np.linalg.norm(np.diff(stack, axis=0), axis=2)                  # (m-1, K)
@@ -200,7 +285,7 @@ def _constrained_surface(spec):
     t /= t[-1]
     c0, c1 = levels
     N = m + c0 + c1
-    degree = max(1, min(5, N - 1))
+    degree = max(1, min(spec["degree"], 5, N - 1))
     knots, mults = _v_knots(degree, t, c0, c1)
     basis = _basis_curves(degree, knots, mults, N)
     rows, rhs_kind = [], []
@@ -238,18 +323,43 @@ def _constrained_surface(spec):
             B[r] = (kap * np.sum(first * first, axis=1))[:, None] * nrm
     X = np.linalg.solve(A, B.reshape(N, -1)).reshape(N, K, 3)                  # poles of every transverse curve
     # across the samples : interpolate each pole row with the same parameters, which gives a common u knot vector
-    along = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(stack.mean(axis=0), axis=0), axis=1))])
+    mean = stack.mean(axis=0)
+    ring = np.vstack([mean, mean[:1]]) if closed else mean
+    along = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(ring, axis=0), axis=1))])
     along /= along[-1]
     curves = []
     for j in range(N):
         cu = Part.BSplineCurve()
-        cu.interpolate([_fc(p) for p in X[j]], Parameters=[float(x) for x in along])
+        if closed:
+            cu.interpolate([_fc(p) for p in X[j]], PeriodicFlag=True, Parameters=[float(x) for x in along])
+        else:
+            cu.interpolate([_fc(p) for p in X[j]], Parameters=[float(x) for x in along])
         curves.append(cu)
     uk, um, ud = curves[0].getKnots(), curves[0].getMultiplicities(), curves[0].Degree
     poles = [[curves[j].getPole(i + 1) for j in range(N)] for i in range(len(curves[0].getPoles()))]
     surf = Part.BSplineSurface()
-    surf.buildFromPolesMultsKnots(poles, list(um), list(mults), list(uk), list(knots), False, False, ud, degree)
+    surf.buildFromPolesMultsKnots(poles, list(um), list(mults), list(uk), list(knots), bool(closed), False, ud, degree)
     return surf.toShape(), surf
+
+
+def _cap(face_or_shell, ends, topdata):
+    """Close a sheet whose end sections are planar into a solid (Part.Solid) ; the sheet itself when this is not possible."""
+    try:
+        faces = list(face_or_shell.Faces)
+        for wire in ends:
+            faces.append(Part.Face(wire))
+        shell = Part.Shell(faces)
+        solid = Part.Solid(shell)
+        if solid.isValid() and solid.Volume > 0:
+            return solid
+        solid.reverse()
+        if solid.isValid() and solid.Volume > 0:
+            return solid
+    except Exception:
+        pass
+    topdata.diagnostics.warning("AS_OPTION_NOT_APPLIED", location="Sections",
+                                message_fr="Surface par courbes : corps solide impossible (sections non planes) : surface seule.")
+    return face_or_shell
 
 
 def _compute(spec, topdata):
@@ -258,13 +368,19 @@ def _compute(spec, topdata):
     if levels[0] > 0 or levels[1] > 0:
         face, surf = _constrained_surface(spec)
     else:
-        wires = [_curve_from(r, closed) for r in sections]
+        wires = list(spec["raw"]) if spec["preserve"] else [_curve_from(r, closed) for r in sections]
+        degree = len(wires) - 1 if spec["patch"] == PATCH_TYPES[1] else spec["degree"]
         try:
-            face = Part.makeLoft(wires, False, False, False)
+            face = Part.makeLoft(wires, False, False, spec["closed_v"], max(1, degree))
         except Part.OCCError as exc:
             raise AsInputError("AS_RESULT_INVALID", "Surface par courbes : construction impossible (%s)." % exc, location="Sections") from exc
         if face.isNull() or not face.Faces:
             raise AsInputError("AS_RESULT_INVALID", "Surface par courbes : surface vide.", location="Sections")
+    if spec["solid"] and closed and not spec["closed_v"]:
+        face = _cap(face, [_curve_from(sections[0], True), _curve_from(sections[-1], True)], topdata)
+    elif spec["solid"]:
+        topdata.diagnostics.warning("AS_OPTION_NOT_APPLIED", location="Sections",
+                                    message_fr="Surface par courbes : le corps solide demande des sections fermées et pas de fermeture en V.")
     for label in spec["unapplied"]:
         topdata.diagnostics.warning("AS_OPTION_NOT_APPLIED", location="Sections",
                                     message_fr="Surface par courbes : « %s » n'est pas appliqué par ce calcul." % label)
@@ -272,7 +388,7 @@ def _compute(spec, topdata):
     if surf is not None:
         for side, level, support, pts, nb in ((0, levels[0], faces[0], sections[0], sections[1]),
                                               (1, levels[1], faces[1], sections[-1], sections[-2])):
-            if level > 0:
+            if level > 0 and not isinstance(support, tuple):
                 g1, g2 = _measure(surf, support, pts, nb, level)
                 data["first" if side == 0 else "last"] = {"g1": g1, "g2": g2}
     if data:
@@ -284,7 +400,7 @@ def _compute(spec, topdata):
     return face
 
 
-SectionsProxy = _proxy("AdvancedSectionsSurface", "SectionsSurface", ("Face", "Shell", "Compound"), _read, _compute)
+SectionsProxy = _proxy("AdvancedSectionsSurface", "SectionsSurface", ("Face", "Shell", "Compound", "Solid"), _read, _compute)
 
 
 def make_sections_surface_object(doc, name="AdvancedSectionsSurface"):
@@ -303,6 +419,20 @@ def make_sections_surface_object(doc, name="AdvancedSectionsSurface"):
     _prop(obj, "App::PropertyEnumeration", "Alignment", "Alignement des sections")
     obj.Alignment = ALIGNMENTS
     obj.Alignment = ALIGNMENTS[0]
+    _prop(obj, "App::PropertyVector", "Direction", "Vecteur de l'alignement (Distance, Angle)")
+    _prop(obj, "App::PropertyVector", "Point1", "Point de l'axe de l'alignement par angle")
+    _prop(obj, "App::PropertyLinkSub", "SpineCurve", "Courbe de spine (alignement par spine)")
+    obj.Direction, obj.Point1 = App.Vector(0, 0, 1), App.Vector(0, 0, 0)
+    for pname, text, choices in (("PatchType", "Type de patch", PATCH_TYPES), ("Construction", "Construction", CONSTRUCTIONS),
+                                 ("BodyType", "Type de corps", BODY_TYPES), ("Rebuild", "Reconstruction des sections", REBUILD)):
+        _prop(obj, "App::PropertyEnumeration", pname, text)
+        setattr(obj, pname, choices)
+        setattr(obj, pname, choices[0])
+    _prop(obj, "App::PropertyBool", "ClosedV", "Fermé en V")
+    _prop(obj, "App::PropertyBool", "NormalToEnds", "Normale aux sections d'extrémité")
+    _prop(obj, "App::PropertyInteger", "Degree", "Degré dans la direction des sections")
+    obj.ClosedV = obj.NormalToEnds = False
+    obj.Degree = 3
     obj.ApplyAll = obj.PreserveShape = False
     ensure_result_properties(obj)
     SectionsProxy(obj)
