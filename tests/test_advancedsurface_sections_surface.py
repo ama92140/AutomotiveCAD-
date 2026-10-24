@@ -135,7 +135,7 @@ def test_alignments_distance_and_angle_on_circles(doc):
     assert s.OperationSuccess or "AS_INPUT_INVALID" in _codes(s)
     s.Alignment = "Courbe de spine"
     doc.recompute()
-    assert not s.OperationSuccess and "AS_INPUT_INVALID" in _codes(s)
+    assert not s.OperationSuccess and "AS_INPUT_MISSING" in _codes(s)                      # the spine curve is required
 
 
 def test_solid_body_from_closed_planar_sections(doc):
@@ -186,5 +186,66 @@ def test_tolerances_are_checked_and_validated(doc):
     doc.recompute()
     assert s.OperationSuccess and "AS_TOLERANCE_EXCEEDED" in _codes(s)
     s.TolG0 = 0.0
+    doc.recompute()
+    assert not s.OperationSuccess and "AS_INPUT_INVALID" in _codes(s)
+
+
+def test_alignment_by_points_starts_closed_sections_at_the_marks(doc):
+    a = _feat(doc, "A", Part.makeCircle(5.0, V(0, 0, 0)))
+    b = _feat(doc, "B", Part.makeCircle(5.0, V(0, 0, 10)))
+    ma = _feat(doc, "MA", Part.Vertex(V(0, 5, 0)))                                      # mark on A at 90 degrees
+    mb = _feat(doc, "MB", Part.Vertex(V(-5, 0, 10)))                                    # mark on B at 180 degrees
+    s = SS.make_sections_surface_object(doc)
+    s.Sections = [(a, [""]), (b, [""])]
+    s.Alignment, s.AlignPoints = "Par points", [(ma, ["Vertex1"]), (mb, ["Vertex1"])]
+    doc.recompute()
+    assert s.OperationSuccess, [d.message_fr for d in load_diagnostics(s).items]
+    surf = s.Shape.Faces[0].toNurbs().Faces[0].Surface
+    u0, u1, v0, v1 = surf.bounds()
+    if abs(surf.value(u0, v0).z - 0.0) > 1e-6 and abs(surf.value(u0, v1).z - 0.0) < 1e-6:
+        v0, v1 = v1, v0
+    pa, pb = surf.value(u0, v0), surf.value(u0, v1)
+    assert (pa - V(0, 5, 0)).Length < 0.05 and (pb - V(-5, 0, 10)).Length < 0.05          # the iso-line joins the two marks
+    s.AlignPoints = [(ma, ["Vertex1"])]
+    doc.recompute()
+    assert not s.OperationSuccess and "AS_INPUT_INVALID" in _codes(s)
+
+
+def test_alignment_by_spine_does_not_twist_sections_with_different_start_points(doc):
+    a = _feat(doc, "A", Part.makeCircle(5.0, V(0, 0, 0)))
+    c = Part.makeCircle(5.0, V(0, 0, 10))
+    c.rotate(V(0, 0, 10), V(0, 0, 1), 90.0)                                                # start point turned by 90 degrees
+    b = _feat(doc, "B", c)
+    spine = _feat(doc, "Sp", Part.makeLine(V(0, 0, -2), V(0, 0, 12)))
+    s = SS.make_sections_surface_object(doc)
+    s.Sections = [(a, [""]), (b, [""])]
+    doc.recompute()
+    plain = s.Shape.Faces[0].toNurbs().Faces[0].Surface
+    u0, _u1, v0, v1 = plain.bounds()
+    twisted = abs(math.atan2(plain.value(u0, v0).y, plain.value(u0, v0).x) - math.atan2(plain.value(u0, v1).y, plain.value(u0, v1).x)) > 0.5
+    s.Alignment, s.SpineCurve = "Courbe de spine", (spine, ["Edge1"])
+    doc.recompute()
+    assert s.OperationSuccess, [d.message_fr for d in load_diagnostics(s).items]
+    surf = s.Shape.Faces[0].toNurbs().Faces[0].Surface
+    u0, _u1, v0, v1 = surf.bounds()
+    p, q = surf.value(u0, v0), surf.value(u0, v1)
+    assert twisted and abs(math.atan2(p.y, p.x) - math.atan2(q.y, q.x)) < 0.05             # the seam line is straight with the spine
+
+
+def test_alignment_by_segments_matches_corners(doc):
+    a = _feat(doc, "A", Part.makePolygon([V(0, 0, 0), V(10, 0, 0), V(10, 10, 0)]))
+    b = _feat(doc, "B", Part.makePolygon([V(0, 0, 10), V(2, 0, 10), V(2, 10, 10)]))       # corner at 20 percent instead of 50
+    s = SS.make_sections_surface_object(doc)
+    s.Sections = [(a, [""]), (b, [""])]
+    s.Alignment = "Par segments"
+    doc.recompute()
+    assert s.OperationSuccess, [d.message_fr for d in load_diagnostics(s).items]
+    surf = s.Shape.Faces[0].toNurbs().Faces[0].Surface
+    ua = surf.parameter(V(10, 0, 0))
+    ub = surf.parameter(V(2, 0, 10))
+    along = 0 if abs(ua[0] - ub[0]) < abs(ua[1] - ub[1]) else 1
+    assert abs(ua[along] - ub[along]) < 0.02                                               # both corners on the same iso-line
+    c = _feat(doc, "C", Part.makeLine(V(0, 0, 20), V(5, 0, 20)))
+    s.Sections = [(a, [""]), (c, [""])]
     doc.recompute()
     assert not s.OperationSuccess and "AS_INPUT_INVALID" in _codes(s)

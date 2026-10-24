@@ -180,7 +180,7 @@ SUBTYPE_FIELDS = {
 #: les sections « Référence » et « Projection » en dernier, comme dans la boîte de CATIA)
 FIELD_ORDER = {
     "Sections": ("Sections", "ApplyAll", "FirstContinuity", "FirstFace", "LastContinuity", "LastFace", "PreserveShape", "Alignment",
-                 "Direction", "Point1", "SpineCurve", "PatchType", "ClosedV", "NormalToEnds", "Construction", "BodyType", "Rebuild",
+                 "Direction", "Point1", "SpineCurve", "AlignPoints", "PatchType", "ClosedV", "NormalToEnds", "Construction", "BodyType", "Rebuild",
                  "Degree", "TolG0", "TolG1", "TolG2"),
     "CurveMesh": ("Primary", "Cross", "ApplyAll", "FirstPrimary", "LastPrimary", "FirstCross", "LastCross", "IntersectionTolerance"),
     "MatchEdge": ("EditEdge", "TargetType", "Target", "Level", "Exact", "EndToEnd", "FlowStart", "FlowEnd", "OppositeLock"),
@@ -384,7 +384,7 @@ LABELS = {
     ("Sections", "LastContinuity"): {"*": "Dernière section :"}, ("Sections", "LastFace"): {"*": "Face de contrainte :"},
     ("Sections", "PreserveShape"): {"*": "Conserver la forme"}, ("Sections", "Alignment"): {"*": "Alignement :"},
     ("Sections", "Direction"): {"*": "Vecteur :"}, ("Sections", "Point1"): {"*": "Point :"},
-    ("Sections", "SpineCurve"): {"*": "Courbe de spine :"}, ("Sections", "PatchType"): {"*": "Type de patch :"},
+    ("Sections", "SpineCurve"): {"*": "Courbe de spine :"}, ("Sections", "AlignPoints"): {"*": "Points repères :"}, ("Sections", "PatchType"): {"*": "Type de patch :"},
     ("Sections", "ClosedV"): {"*": "Fermé en V"}, ("Sections", "NormalToEnds"): {"*": "Normale aux sections d'extrémité"},
     ("Sections", "Construction"): {"*": "Construction :"}, ("Sections", "BodyType"): {"*": "Type de corps :"},
     ("Sections", "Rebuild"): {"*": "Reconstruction :"}, ("Sections", "Degree"): {"*": "Degré :"},
@@ -585,7 +585,7 @@ SECTIONS = {"Référence": ("RefPoint", "RefAxes"), "Projection": ("ProjSurface"
 #: sections des autres features (intitulé -> champs) ; les champs de la section sont regroupés sous son intitulé
 SECTIONS_BY_KIND = {
     "Sections": {"Sections": ("Sections",), "Continuité": ("ApplyAll", "FirstContinuity", "FirstFace", "LastContinuity", "LastFace"),
-                 "Alignement": ("PreserveShape", "Alignment", "Direction", "Point1", "SpineCurve"),
+                 "Alignement": ("PreserveShape", "Alignment", "Direction", "Point1", "SpineCurve", "AlignPoints"),
                  "Options de surface de sortie": ("PatchType", "ClosedV", "NormalToEnds", "Construction"),
                  "Réglages": ("BodyType", "Rebuild", "Degree"), "Tolérance": ("TolG0", "TolG1", "TolG2")},
     "CurveMesh": {"Courbes primaires": ("Primary",), "Courbes transversales": ("Cross",),
@@ -648,6 +648,7 @@ ENABLED_WHEN = {
     ("Sections", "PreserveShape"): ("Alignment", ("Paramètre", "Par points")),
     ("Sections", "Direction"): ("Alignment", ("Distance", "Angle")), ("Sections", "Point1"): ("Alignment", ("Angle",)),
     ("Sections", "SpineCurve"): ("Alignment", ("Courbe de spine",)),
+    ("Sections", "AlignPoints"): ("Alignment", ("Par points",)),
     ("Sections", "TolG1"): ("FirstContinuity", ("G1 (Tangence)", "G2 (Courbure)")),
     ("Sections", "TolG2"): ("FirstContinuity", ("G2 (Courbure)",)),
     ("Sections", "ClosedV"): ("PatchType", ("Unique", "Suivre les chaînes")),
