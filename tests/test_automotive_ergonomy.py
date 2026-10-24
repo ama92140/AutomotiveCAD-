@@ -297,12 +297,12 @@ def test_the_catia_macro_writes_parameters_and_relations_as_json(mock_export):
     names = [p["name"] for _d, p in X.all_parameters(data)]
     assert names == ["Numero_piece", "type_de_mannequin", "Cinematique", "Controle_des_mains", "Extrusion", "DV_Oeil_Tete", "placement_origine"]
     assert X.find_parameter(data, "TYPE_DE_MANNEQUIN")["values"] == ["H50", "H95", "H05", "F05", "SAE"]
-    assert X.find_parameter(data, "DV_Oeil_Tete")["path"] == "\Dimensions_mannequin" and X.find_parameter(data, "placement_origine")["value_text"] == "6000mm"
+    assert X.find_parameter(data, "DV_Oeil_Tete")["path"] == "\\Dimensions_mannequin" and X.find_parameter(data, "placement_origine")["value_text"] == "6000mm"
     kinds = {r["name"]: r for _d, r in X.all_relations(data)}
     assert kinds["Formule.1"]["type"] == "Formula" and kinds["Formule.1"]["output_parameter"] == "DV_Oeil_Tete"
     assert kinds["Formule.1"]["body"] == 'DV_Oeil_Tete = 114mm\navec saut de ligne et "guillemets"'          # newlines and quotes survive the JSON
-    assert kinds["Regle.1"]["type"] == "Rule" and kinds["Regle.1"]["path"] == "\Relations_de_confort" and kinds["Regle.1"]["body"].startswith("if type_de_mannequin")
-    assert kinds["Controle_geometrie"]["type"] == "Check" and kinds["\Relations_de_confort"]["type"] == "HSetOfRelations"
+    assert kinds["Regle.1"]["type"] == "Rule" and kinds["Regle.1"]["path"] == "\\Relations_de_confort" and kinds["Regle.1"]["body"].startswith("if type_de_mannequin")
+    assert kinds["Controle_geometrie"]["type"] == "Check" and kinds["Relations_de_confort"]["type"] == "HSetOfRelations"
 
 
 def test_the_export_gives_the_mannequin_2d_values_and_a_summary(mock_export):
