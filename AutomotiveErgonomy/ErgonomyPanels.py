@@ -84,12 +84,16 @@ class Mannequin2DDialog(QtWidgets.QDialog):
             if errors:
                 raise ValueError("; ".join(errors))
             path = B.export_mannequin2d(self.obj, source="interface")
+            skeleton = B.sync_skeleton(self.doc)
             self.doc.commitTransaction()
         except Exception as exc:
             self.doc.abortTransaction()
             self._show("Paramètres non appliqués : %s" % exc, error=True)
             return False
-        self._show("Paramètres appliqués et écrits dans %s." % path)
+        if skeleton.Erreur:
+            self._show("Paramètres appliqués (%s), mais %s" % (path, skeleton.Erreur), error=True)
+            return True
+        self._show("Paramètres appliqués et écrits dans %s ; squelette %s mis à jour." % (path, skeleton.Profil))
         return True
 
     def import_json(self):

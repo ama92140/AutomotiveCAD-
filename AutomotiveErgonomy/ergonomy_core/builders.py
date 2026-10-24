@@ -369,3 +369,15 @@ def create_skeleton(doc, profile=None, hand_offset=(330.0, 0.0, 360.0)):
     obj.HandPoint = App.Vector(pdc.HPoint) + App.Vector(*hand_offset)
     doc.recompute()
     return obj
+
+
+def sync_skeleton(doc):
+    """Crée le squelette s'il n'existe pas, sinon le met au percentile du mannequin 2D du document ; renvoie le squelette."""
+    sk = find_skeleton(doc)
+    if sk is None:
+        return create_skeleton(doc)
+    mannequin = find_mannequin2d(doc)
+    if mannequin is not None and str(sk.Profil) != str(mannequin.type_de_mannequin):
+        sk.Profil = str(mannequin.type_de_mannequin)
+    doc.recompute()
+    return sk
