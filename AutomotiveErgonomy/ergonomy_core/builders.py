@@ -368,6 +368,7 @@ def create_skeleton(doc, profile=None, hand_offset=(330.0, 0.0, 360.0)):
     obj.HPoint, obj.HeelPoint = App.Vector(pdc.HPoint), App.Vector(pdc.HeelPoint)
     obj.HandPoint = App.Vector(pdc.HPoint) + App.Vector(*hand_offset)
     doc.recompute()
+    show_skeleton(obj)
     return obj
 
 
@@ -380,4 +381,18 @@ def sync_skeleton(doc):
     if mannequin is not None and str(sk.Profil) != str(mannequin.type_de_mannequin):
         sk.Profil = str(mannequin.type_de_mannequin)
     doc.recompute()
+    show_skeleton(sk)
     return sk
+
+
+def show_skeleton(obj):
+    """Rend le squelette visible (trait épais) dans la vue 3D ; sans effet hors interface."""
+    try:
+        view = obj.ViewObject
+        if view is None:
+            return
+        view.Visibility = True
+        view.LineWidth = 3.0
+        view.LineColor = (0.1, 0.35, 0.9)
+    except Exception:
+        pass
