@@ -1664,3 +1664,12 @@ def test_clicking_a_flip_arrow_object_inverts_the_side(doc, gui):
     assert [doc.getObject(n) is not None for n in panel._arrows.names] == [True, True]    # arrows redrawn after the flip
     panel._unregister_observer()
     assert doc.getObject(names[0]) is None and doc.getObject(names[1]) is None            # removed when the panel closes
+
+
+def test_match_edge_and_poles_panels(doc, gui):
+    shown = lambda panel: {n for n, (_l, ed) in panel._rows.items() if not ed.isHidden()}       # noqa: E731
+    o, p = _panel(doc, "AdvancedSurface_MatchEdge")
+    assert p.form.windowTitle() == "Raccord d'arête"
+    assert shown(p) == {"EditEdge", "TargetType", "Target", "Level", "Exact", "EndToEnd", "FlowStart", "FlowEnd", "OppositeLock"}
+    o2, p2 = _panel(doc, "AdvancedSurface_Poles")
+    assert p2.form.windowTitle() == "Pôles et nœuds" and shown(p2) == {"Line1", "ShowPoles", "ShowNet", "ShowKnots"}

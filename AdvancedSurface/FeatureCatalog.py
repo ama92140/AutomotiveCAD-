@@ -175,6 +175,8 @@ CATALOG = [
     # --- GSO ---------------------------------------------------------------------------------------------------
     Entry("AdvancedSurface_Junction", "Jonction", "Jonction entre deux courbes avec points de couplage et tangence",
           G_GSO, "GsoOps", "make_junction_object"),
+    Entry("AdvancedSurface_MatchEdge", "Raccord d'arête", "Accorde le bord d'une surface à une arête, une face ou une courbe en G0, G1 ou G2",
+          G_GSO, "MatchEdge", "make_match_edge_object", "MatchEdge"),
     Entry("AdvancedSurface_Bump", "Bombage", "Bosse C2 dans une zone fermée d'une face",
           G_GSO, "GsoOps", "make_bump_object"),
     Entry("AdvancedSurface_Wrap", "Déformation par courbe ou surface", "Reporte une courbe ou une face d'une surface sur une autre",
@@ -212,7 +214,7 @@ ICONS = {
     "AdvancedSurface_Poles": "", "AdvancedSurface_Comb": "I_PorcupineCurvature", "AdvancedSurface_ConnectChecker": "I_ConnectChecker",
     "AdvancedSurface_DraftAnalysis": "I_AutoDraft", "AdvancedSurface_DistanceAnalysis": "I_ArrMinimumDistance",
     "AdvancedSurface_CurvatureAnalysis": "I_GaussianCurvature",
-    "AdvancedSurface_Junction": "I_Junction", "AdvancedSurface_Bump": "I_Bump", "AdvancedSurface_Wrap": "I_Wrap",
+    "AdvancedSurface_Junction": "I_Junction", "AdvancedSurface_MatchEdge": "", "AdvancedSurface_Bump": "I_Bump", "AdvancedSurface_Wrap": "I_Wrap",
     "AdvancedSurface_Morph": "I_ShapeMorphing", "AdvancedSurface_SeatDiabolo": "I_SeatDiabolo",
 }
 
@@ -232,6 +234,7 @@ def icon_name(entry):
 
 #: icônes NX (``ugres.dll``, voir ``tools/import_nx_icons.py``) pour les commandes sans icône CATIA : commande -> nom NX
 NX_ICONS = {
+    "AdvancedSurface_MatchEdge": "match_edge",
     "AdvancedSurface_Poles": "spline_poles",
     "AdvancedSurface_Untrim": "restore",
 }
@@ -331,7 +334,7 @@ LAYOUT = [
                _A + "Poles")),
     ]),
     ("Surfaces optimisées", [
-        _A + "Bump", _A + "Wrap", _A + "Morph",
+        _A + "Bump", _A + "Wrap", _A + "Morph", _A + "MatchEdge",
     ]),
     ("Formes développées", [
         _A + "Unfold", _A + "Develop",
@@ -357,7 +360,7 @@ MENU_LAYOUT = [
                     _A + "Near", _A + "Simplify", _A + "ObjectRepetition", _A + "Law"]),
     ("Analyse", [_A + "ConnectChecker", _A + "CurvatureAnalysis", _A + "DraftAnalysis", _A + "Comb", _A + "Poles",
                  _A + "DistanceAnalysis"]),
-    ("Surfaces optimisées", [_A + "Bump", _A + "Wrap", _A + "Morph"]),
+    ("Surfaces optimisées", [_A + "Bump", _A + "Wrap", _A + "Morph", _A + "MatchEdge"]),
     ("Formes développées", [_A + "Unfold", _A + "Develop"]),
     ("Gabarits BiW", [_A + "Junction", _A + "SeatDiabolo"]),
 ]

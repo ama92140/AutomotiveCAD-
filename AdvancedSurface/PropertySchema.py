@@ -179,6 +179,7 @@ SUBTYPE_FIELDS = {
 #: ordre des lignes du panneau quand il diffère de l'ordre de première apparition dans ``SUBTYPE_FIELDS`` (le type d'abord ;
 #: les sections « Référence » et « Projection » en dernier, comme dans la boîte de CATIA)
 FIELD_ORDER = {
+    "MatchEdge": ("EditEdge", "TargetType", "Target", "Level", "Exact", "EndToEnd", "FlowStart", "FlowEnd", "OppositeLock"),
     "Poles": ("Line1", "ShowPoles", "ShowNet", "ShowKnots"),
     "Blend": ("Curve1", "Support1", "Curve2", "Support2", "Continuity1", "TrimSupport1", "Continuity2", "TrimSupport2",
               "Tension1", "Tension2", "AngularCorrection", "AngularCorrectionValue", "GuideDeviation", "GuideDeviationValue"),
@@ -364,6 +365,11 @@ LABELS = {
     ("Blend", "GuideDeviation"): {"*": "Déviation :"}, ("Blend", "GuideDeviationValue"): {"*": " "},
     ("Poles", "Line1"): {"*": "Surface ou courbe :"}, ("Poles", "ShowPoles"): {"*": "Afficher les pôles"},
     ("Poles", "ShowNet"): {"*": "Afficher le polygone de contrôle"}, ("Poles", "ShowKnots"): {"*": "Afficher les nœuds"},
+    ("MatchEdge", "EditEdge"): {"*": "Arête à modifier :"}, ("MatchEdge", "TargetType"): {"*": "Type de cible :"},
+    ("MatchEdge", "Target"): {"*": "Cible :"}, ("MatchEdge", "Level"): {"*": "Continuité :"},
+    ("MatchEdge", "Exact"): {"*": "Correspondance exacte"}, ("MatchEdge", "EndToEnd"): {"*": "Bout à bout"},
+    ("MatchEdge", "FlowStart"): {"*": "Contrôle du flux (début) :"}, ("MatchEdge", "FlowEnd"): {"*": "Contrôle du flux (fin) :"},
+    ("MatchEdge", "OppositeLock"): {"*": "Verrouillage du côté opposé :"},
     ("FaceFillet", "Face1"): {"*": "Face 1 :"}, ("FaceFillet", "Face2"): {"*": "Face 2 :"},
     ("FaceFillet", "Ends"): {"*": "Extrémités :"}, ("FaceFillet", "Radius"): {"*": "Rayon :"},
     ("FaceFillet", "UseConic"): {"*": "Paramètre conique :"}, ("FaceFillet", "ConicRatio"): {"*": " "},
@@ -678,7 +684,7 @@ SUBTYPE_LABEL = {"Sweep": "Sous-type :", "Corner": "Type de coin :", "Connect": 
                  "Projection": "Type de projection :", "Combine": "Type de combinaison :", "ReflectLine": "TYPE :"}
 
 #: listes de choix affichées en boutons radio (comme CATIA) : (feature, champ) -> nombre de colonnes
-RADIO = {("Sphere", "LimitMode"): 2, ("ShapeFillet", "RadiusMode"): 2, ("VariableFillet", "Variation"): 2, ("Sweep", "ProfileType"): 4, ("Helix", "VariationMode"): 2, ("Circle", "LimitMode"): 2, ("Intersection", "CurveResult"): 2, ("Intersection", "SolidResult"): 2, ("Parallel", "Smoothing"): 3,
+RADIO = {("MatchEdge", "TargetType"): 3, ("Sphere", "LimitMode"): 2, ("ShapeFillet", "RadiusMode"): 2, ("VariableFillet", "Variation"): 2, ("Sweep", "ProfileType"): 4, ("Helix", "VariationMode"): 2, ("Circle", "LimitMode"): 2, ("Intersection", "CurveResult"): 2, ("Intersection", "SolidResult"): 2, ("Parallel", "Smoothing"): 3,
          ("ReflectLine", "SubType"): 2, ("ReflectLine", "AngleReference"): 2, ("Projection", "Smoothing"): 3,
          ("Line", "LengthType"): 2, ("Point", "CurveMode"): 1}
 
@@ -706,7 +712,7 @@ DEFAULT_PLACEHOLDERS = {"AxisRef": "Défaut (axe Z)", "RefDirection": "Aucune s�
 
 #: type d'élément attendu par les champs de sélection sans ambiguïté (les autres acceptent arête, face ou objet entier) :
 #: un clic sur un autre type d'élément est refusé avec un message (sélection depuis la vue 3D)
-EXPECTED_SUB = {"Limit1": "Vertex", "Limit2": "Vertex", "Face1": "Face", "Face2": "Face", "RefPlane": "Face", "RefSurface": "Face", "TargetSurface": "Face",
+EXPECTED_SUB = {"EditEdge": "Edge", "Limit1": "Vertex", "Limit2": "Vertex", "Face1": "Face", "Face2": "Face", "RefPlane": "Face", "RefSurface": "Face", "TargetSurface": "Face",
                 "Support1": "Face", "Support2": "Face", "RefPoint": "Vertex", "Points": "Vertex", "ProjSurface": "Face",
                 "Support": "Face", "BisectorPoint": "Vertex", "Surface": "Face", "StartPoint": "Vertex"}
 
@@ -891,7 +897,7 @@ def apply_action(entry_kind, obj, action):
         obj.RefPoint = None
         obj.FromEnd = bool((here - b).Length < (here - a).Length)
 
-DIALOG_TITLE = {"Poles": "Pôles et nœuds", "Blend": "Définition de la surface de raccord", "Extrude": "Définition de l'extrusion", "Revolve": "Définition de la surface de révolution",
+DIALOG_TITLE = {"MatchEdge": "Raccord d'arête", "Poles": "Pôles et nœuds", "Blend": "Définition de la surface de raccord", "Extrude": "Définition de l'extrusion", "Revolve": "Définition de la surface de révolution",
                 "Sphere": "Définition de la sphère", "Cylinder": "Définition du Cylindre", "Boundary": "Définition de la courbe frontière", "TritangentFillet": "Définition du congé tritangent", "ShapeFillet": "Définition du congé de raccordement", "VariableFillet": "Congé de rayon variable",
                 "ChordFillet": "Congé à longueur de corde", "EdgeFillet": "Définition du congé", "FaceFillet": "Congé face-face", "Offset": "Définition de la surface décalée", "VariableOffset": "Définition de la surface décalée variable",
                 "RoughOffset": "Définition de la surface décalée floue", "Sweep": "Définition de la surface de balayage", "Helix": "Définition de la courbe Hélice", "Spiral": "Définition de la courbe Spirale",
