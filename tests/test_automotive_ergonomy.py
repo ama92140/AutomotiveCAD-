@@ -412,3 +412,34 @@ def test_the_catia_parameter_reference_lists_the_model_parameters():
     assert len(ref["parameters"]) == 61 and by_name["Longueur_cuisse"]["unit"] == "mm" and by_name["Angle_buste"]["unit"] == "deg"
     assert {"X_HX", "Z_talon", "activite_X_HX", "type_de_mannequin", "Cinematique", "Extrusion", "DV_Oeil_Tete"} <= set(by_name)
     assert by_name["Extrusion"]["type"] == "BoolParam" and by_name["Cinematique"]["type"] == "StrParam"
+
+
+# ------------------------------------------------------------------------- squelette 2D (table de conception CATIA)
+def test_the_design_table_gives_the_dimensions_of_each_percentile():
+    from ergonomy_core import skeleton as K
+    assert set(K.SEGMENTS[0]) == {"tete_haut", "centre_tete"}
+    h95 = K.dimensions_for("H95")
+    assert h95["Longueur_cuisse"] == 463 and h95["angle_buste_cou"] == 143.173 and K.dimensions_for("H50")["Longueur_cou"] == 143.92
+    assert "Longueur_bras" not in K.dimensions_for("SAE") and K.dimensions_for("F05")["DH_Cheville"] == 34.2
+    with pytest.raises(KeyError):
+        K.dimensions_for("H99")
+
+
+def test_the_skeleton_reproduces_the_catia_h50_sketch():
+    from ergonomy_core import skeleton as K
+    p = K.solve(K.dimensions_for("H50"), talon=(710.016449118455, -298.866), hand=(330, 360), torso_angle=25, shoe_tibia=93.944)
+    expected = {"epaule": (-193.1365, 414.1827), "cou": (-179.9927, 557.5012), "oeil": (-85.0, 635.0012), "coude": (13.4572, 210.666),
+                "poignet": (248.6033, 321.5998), "genou": (398.0959, 117.2376), "cheville": (681.1755, -172.4018)}      # Esquisse_Squelette, repère du point H
+    for name, (x, z) in expected.items():
+        assert abs(p[name][0] - x) < 0.02 and abs(p[name][1] - z) < 0.02, name
+    assert abs(p["angle_semelle_horizontale"] - 40.4) < 0.01                      # mesuré par CATIA : 40,4°
+    assert all(a in p and b in p for a, b in K.SEGMENTS)
+
+
+def test_the_skeleton_follows_the_percentile_and_rejects_impossible_postures():
+    from ergonomy_core import skeleton as K
+    tall = K.solve(K.dimensions_for("H95"), talon=(700, -300), hand=(330, 360))
+    short = K.solve(K.dimensions_for("F05"), talon=(700, -300), hand=(330, 360))
+    assert tall["tete_haut"][1] > short["tete_haut"][1]
+    with pytest.raises(ValueError):
+        K.solve(K.dimensions_for("H50"), talon=(2000, -300), hand=(330, 360))

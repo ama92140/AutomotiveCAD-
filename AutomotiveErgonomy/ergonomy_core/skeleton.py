@@ -1,0 +1,132 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# -*- coding: utf-8 -*-
+
+"""
+Automotive Ergonomy — squelette 2D du mannequin (points articulaires et segments)
+
+Repère local : origine au point H (HX), x vers l'avant du véhicule (vers les pieds), z vers le haut, en mm.
+Le calcul reprend la construction de l'esquisse « Esquisse_Squelette » du modèle CATIA ERGOMAN2D V1.8 (vérifiée sur le H50 exporté) :
+
+  * épaule = H + longueur_buste dans la direction inclinée de ``angle_buste`` en arrière de la verticale ;
+  * cou : à partir de l'épaule, la direction épaule→H tournée de ``angle_buste_cou`` ; centre de la tête à DV_Oeil_Cou au-dessus du cou,
+    œil à DH_Oeil_Tete devant le centre, sommet de tête à DV_Oeil_Tete au-dessus du centre ;
+  * jambe (cinématiques où H et talon sont connus : Point_HX_fixe, Point_Talon_fixe, Libre_Talon_cheville) : cheville = talon + DH_Cheville le long
+    de la semelle + DV_Cheville perpendiculairement ; la direction de la semelle est celle qui donne ``angle_semelle_tibia`` entre tibia et semelle ;
+    genou = intersection des cercles (cuisse autour de H, tibia autour de la cheville), côté haut ;
+  * bras : coude = intersection des cercles (bras autour de l'épaule, avant-bras + main autour de la main), côté bas ; poignet sur le segment coude→main.
+Aucun import FreeCAD.
+"""
+
+import math
+
+SEGMENTS = (("tete_haut", "centre_tete"), ("centre_tete", "oeil"), ("centre_tete", "cou"), ("cou", "epaule"), ("epaule", "H"), ("epaule", "coude"),
+            ("coude", "poignet"), ("poignet", "main"), ("H", "genou"), ("genou", "cheville"), ("cheville", "talon"), ("talon", "bout_pied"))
+
+
+def _add(p, q):
+    return (p[0] + q[0], p[1] + q[1])
+
+
+def _sub(p, q):
+    return (p[0] - q[0], p[1] - q[1])
+
+
+def _scale(p, k):
+    return (p[0] * k, p[1] * k)
+
+
+def _norm(p):
+    return math.hypot(p[0], p[1])
+
+
+def _rotate(p, angle):
+    c, s = math.cos(angle), math.sin(angle)
+    return (c * p[0] - s * p[1], s * p[0] + c * p[1])
+
+
+def _circle_intersection(c1, r1, c2, r2, side):
+    """Intersection des cercles ; ``side`` = +1 pour la solution à gauche de c1→c2 (au-dessus si c1→c2 va vers l'avant), -1 pour la droite."""
+    d = _norm(_sub(c2, c1))
+    if d > r1 + r2 + 1e-9 or d < abs(r1 - r2) - 1e-9 or d == 0:
+        raise ValueError("segments trop courts ou trop longs pour joindre les deux points (distance %.1f mm, longueurs %.1f et %.1f mm)" % (d, r1, r2))
+    a = (r1 * r1 - r2 * r2 + d * d) / (2 * d)
+    h = math.sqrt(max(r1 * r1 - a * a, 0.0))
+    u = _scale(_sub(c2, c1), 1.0 / d)
+    base = _add(c1, _scale(u, a))
+    return _add(base, _scale((-u[1], u[0]), side * h))
+
+
+def _wrap(angle):
+    return (angle + math.pi) % (2 * math.pi) - math.pi
+
+
+def _leg(dims, talon, shoe_tibia):
+    """(cheville, genou, direction de la semelle en rad) pour l'angle semelle-tibia imposé (degrés)."""
+    target = math.radians(shoe_tibia)
+
+    def build(theta):
+        u = (math.cos(theta), math.sin(theta))
+        n = (-u[1], u[0])
+        ankle = _add(talon, _add(_scale(u, dims["DH_Cheville"]), _scale(n, dims["DV_Cheville"])))
+        knee = _circle_intersection((0.0, 0.0), dims["Longueur_cuisse"], ankle, dims["Longueur_tibia"], +1)
+        return ankle, knee
+
+    def error(theta):
+        ankle, knee = build(theta)
+        tibia = _sub(knee, ankle)
+        return _wrap(math.atan2(tibia[1], tibia[0]) - theta - target)
+
+    steps, lo = 180, math.radians(-20.0)
+    hi_end = math.radians(110.0)
+    prev_t, prev_e = None, None
+    for i in range(steps + 1):
+        t = lo + (hi_end - lo) * i / steps
+        try:
+            e = error(t)
+        except ValueError:
+            prev_t = None
+            continue
+        if prev_t is not None and prev_e * e <= 0 and abs(prev_e - e) < math.pi:
+            a, b, ea = prev_t, t, prev_e
+            for _ in range(80):
+                m = 0.5 * (a + b)
+                em = error(m)
+                if ea * em <= 0:
+                    b = m
+                else:
+                    a, ea = m, em
+            theta = 0.5 * (a + b)
+            return build(theta) + (theta,)
+        prev_t, prev_e = t, e
+    raise ValueError("aucune orientation de semelle ne donne l'angle semelle-tibia de %.1f° avec ces positions de H et du talon" % shoe_tibia)
+
+
+def solve(dims, talon, hand, torso_angle=25.0, shoe_tibia=93.944):
+    """Points articulaires {nom: (x, z)} du mannequin.
+
+    ``dims`` : dimensions du percentile (dimensions_for) ; ``talon`` et ``hand`` : positions relatives au point H, x vers l'avant ;
+    ``torso_angle`` : inclinaison du buste en arrière de la verticale (°) ; ``shoe_tibia`` : angle semelle-tibia (°)."""
+    a = math.radians(torso_angle)
+    shoulder = (-dims["Longueur_buste"] * math.sin(a), dims["Longueur_buste"] * math.cos(a))
+    to_hip = _scale(_sub((0.0, 0.0), shoulder), 1.0 / dims["Longueur_buste"])
+    neck = _add(shoulder, _scale(_rotate(to_hip, math.radians(dims["angle_buste_cou"])), dims["Longueur_cou"]))
+    centre = (neck[0], neck[1] + dims["DV_Oeil_Cou"])
+    eye = (centre[0] + dims["DH_Oeil_Tete"], centre[1])
+    top = (centre[0], centre[1] + dims["DV_Oeil_Tete"])
+    ankle, knee, theta = _leg(dims, talon, shoe_tibia)
+    toe = _add(talon, (dims["Longueur_pied"] * math.cos(theta), dims["Longueur_pied"] * math.sin(theta)))
+    forearm = dims["Longueur_avant_bras"] + dims["Longueur_main"]
+    elbow = _circle_intersection(shoulder, dims["Longueur_bras"], hand, forearm, -1)
+    wrist = _add(elbow, _scale(_sub(hand, elbow), dims["Longueur_avant_bras"] / forearm))
+    return {"H": (0.0, 0.0), "epaule": shoulder, "cou": neck, "centre_tete": centre, "oeil": eye, "tete_haut": top, "coude": elbow, "poignet": wrist,
+            "main": tuple(hand), "genou": knee, "cheville": ankle, "talon": tuple(talon), "bout_pied": toe,
+            "angle_semelle_horizontale": math.degrees(theta)}
+
+
+def dimensions_for(profile):
+    """Dimensions d'un percentile (H50, H95, H05, F05, SAE) lues dans data/mannequin2d/dimensions.json ; KeyError si le profil est inconnu."""
+    import json
+    import os
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "mannequin2d", "dimensions.json")
+    with open(path, encoding="utf-8") as handle:
+        return dict(json.load(handle)["dimensions"][profile])
