@@ -306,38 +306,42 @@ class Group:
 _A = "AdvancedSurface_"
 
 LAYOUT = [
-    ("Linéaires", [
+    ("Éléments de construction", [
         Group(_A + "GrpPoints", "Points", "Point et point extrémum",
               (_A + "WfPoint", _A + "PointsPlanes", _A + "WfExtremum", _A + "ConstructionPoint")),
         Group(_A + "GrpLines", "Droite-Axe", "Droite et polyligne",
               (_A + "WfLine", _A + "WfPolyline", _A + "ConstructionLine")),
         Group(_A + "GrpPlane", "Plan", "Plan et plans entre deux autres", (_A + "WfPlane", _A + "PlanesBetween")),
-        Group(_A + "GrpProjection", "Projection-Combinaison", "Projection, combinaison et ligne de reflet",
-              (_A + "WfProjection", _A + "WfCombine", _A + "ReflectLine")),
-        Group(_A + "GrpOffset2D3D", "Parallèle-Décalage 3D", "Courbe parallèle et décalage de courbe 3D",
-              (_A + "WfParallel", _A + "Offset3D")),
-        _A + "WfIntersection",
+    ]),
+    ("Courbes", [
         Group(_A + "GrpCircleConic", "Cercle-Conique", "Cercle, coin, courbe de raccord et conique",
               (_A + "WfCircle", _A + "WfCorner", _A + "WfConnect", _A + "WfConic")),
         Group(_A + "GrpCurves", "Courbes", "Spline, hélice, spirale, armature, contour et isoparamètre",
               (_A + "Spline", _A + "WfHelix", _A + "WfSpiral", _A + "WfSpine", _A + "Contour", _A + "Isoparametric")),
+        _A + "WfIntersection",
+        Group(_A + "GrpProjection", "Projection-Combinaison", "Projection, combinaison et ligne de reflet",
+              (_A + "WfProjection", _A + "WfCombine", _A + "ReflectLine")),
+        Group(_A + "GrpOffset2D3D", "Parallèle-Décalage 3D", "Courbe parallèle et décalage de courbe 3D",
+              (_A + "WfParallel", _A + "Offset3D")),
+        Group(_A + "GrpExtract", "Extraction", "Limite, extraction et extraction multiple",
+              (_A + "WfBoundary", _A + "Extract", _A + "MultipleExtract")),
     ]),
     ("Surfaces", [
         Group(_A + "GrpExtrudes", "Extrusion", "Extrusion, révolution, sphère et cylindre",
               (_A + "Extrude", _A + "Revolve", _A + "Sphere", _A + "Cylinder")),
+        Group(_A + "GrpSweeps", "Balayage", "Balayage et balayage de l'ancienne boîte", (_A + "SweepSurface", _A + "Sweep")),
+        Group(_A + "GrpMultiSections", "Multi-sections", "Multi-sections, surface par courbes et maillage de courbes",
+              (_A + "Loft", _A + "SectionsSurface", _A + "CurveMesh")),
+        _A + "Fill", _A + "BlendSurface",
         Group(_A + "GrpOffsets", "Décalage", "Décalage, décalage variable et décalage flou",
               (_A + "OffsetSurface", _A + "VariableOffset", _A + "RoughOffset")),
-        _A + "Sweep", _A + "SweepSurface", _A + "Fill", _A + "Ruled", _A + "BoundedPlane", _A + "Tube", _A + "Thicken", _A + "PatchOpenings",
-        Group(_A + "GrpMultiSections", "Multi-sections", "Surface multi-sections (loft) et surface par courbes",
-              (_A + "Loft", _A + "SectionsSurface")),
-        _A + "CurveMesh", _A + "BlendSurface",
+        Group(_A + "GrpMoreSurfaces", "Plus", "Surface réglée, plan limité, tube, boucher les ouvertures et épaissir",
+              (_A + "Ruled", _A + "BoundedPlane", _A + "Tube", _A + "PatchOpenings", _A + "Thicken")),
     ]),
-    ("Opérations", [
+    ("Opérations de surface", [
         Group(_A + "GrpJoin", "Joindre-Ajuster", "Assembler, réparer, restaurer, éclater",
               (_A + "Join", _A + "Healing", _A + "Untrim", _A + "Disassemble")),
         Group(_A + "GrpSplit", "Découpages", "Découper et couper", (_A + "Split", _A + "Trim")),
-        Group(_A + "GrpExtract", "Extraction", "Limite, extraction et extraction multiple",
-              (_A + "WfBoundary", _A + "Extract", _A + "MultipleExtract")),
         Group(_A + "GrpFillets", "Congés", "Congés de raccordement, d'arête, de rayon variable, à corde et face-face",
               (_A + "ShapeFillet", _A + "EdgeFillet", _A + "VariableFillet", _A + "ChordFillet", _A + "FaceFillet",
                _A + "TritangentFillet")),
@@ -349,13 +353,13 @@ LAYOUT = [
         _A + "Simplify",
         Group(_A + "GrpRepeat", "Répétition-Loi", "Répétition d'objets et loi", (_A + "ObjectRepetition", _A + "Law")),
     ]),
-    ("Analyses", [
+    ("Édition de surface", [
+        _A + "MatchEdge", _A + "Bump", _A + "Wrap", _A + "Morph",
+    ]),
+    ("Analyse", [
         Group(_A + "GrpAnalysis", "Analyse", "Contrôle de raccord, peigne de courbure, courbure, dépouille, distance",
               (_A + "ConnectChecker", _A + "Comb", _A + "CurvatureAnalysis", _A + "DraftAnalysis", _A + "DistanceAnalysis",
                _A + "Poles", _A + "HighlightLines")),
-    ]),
-    ("Surfaces optimisées", [
-        _A + "Bump", _A + "Wrap", _A + "Morph", _A + "MatchEdge",
     ]),
     ("Formes développées", [
         _A + "Unfold", _A + "Develop",

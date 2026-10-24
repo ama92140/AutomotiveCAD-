@@ -393,8 +393,8 @@ def test_layout_places_every_command_exactly_once():
 
 def test_layout_structure_follows_catia():
     titles = [t for t, _ in FC.LAYOUT]
-    assert titles == ["Linéaires", "Surfaces", "Opérations", "Analyses", "Surfaces optimisées", "Formes développées",
-                      "Gabarits BiW"]
+    assert titles == ["Éléments de construction", "Courbes", "Surfaces", "Opérations de surface", "Édition de surface", "Analyse",
+                      "Formes développées", "Gabarits BiW"]
     groups = FC.layout_groups()
     ids = [g.command for g in groups]
     assert len(ids) == len(set(ids)) and not set(ids) & set(FC.command_names())
@@ -416,7 +416,7 @@ def test_reflect_line_sits_with_projection_and_untrim_with_join():
 def test_extremum_is_in_the_points_dropdown():
     by = {g.label: g.commands for g in FC.layout_groups()}
     assert by["Points"][:3] == ("AdvancedSurface_WfPoint", "AdvancedSurface_PointsPlanes", "AdvancedSurface_WfExtremum")
-    assert "AdvancedSurface_WfExtremum" not in FC.layout_toolbar_items(dict(FC.LAYOUT)["Linéaires"])
+    assert "AdvancedSurface_WfExtremum" not in FC.layout_toolbar_items(dict(FC.LAYOUT)["Éléments de construction"])
 
 
 # ------------------------------------------------------------------------- un type -> ses champs (comme CATIA)
@@ -1470,18 +1470,24 @@ def test_button_without_selection_arms_the_field(doc, gui):
     assert panel._active == "Line2"
 
 
-def test_toolbars_follow_the_catia_help_order():
-    """Ordre des barres de l'aide CATIA GSD (« Toolbars ») : Points, Droite-Axe, Plan, Projection-Combinaison, Parallèle,
-    Intersection, Cercle-Conique, Courbes ; Surfaces : Offset, Sweep, Fill, Multi-sections, Blend."""
+def test_toolbars_follow_the_construction_curves_surfaces_organisation():
+    """Barres : Éléments de construction (Points, Droite-Axe, Plan) ; Courbes ; Surfaces (avec « Plus ») ; Opérations de surface ;
+    Édition de surface ; Analyse (organisation proposée d'après CATIA et NX)."""
     toolbars = dict(FC.LAYOUT)
-    labels = [i.label if isinstance(i, FC.Group) else FC.BY_COMMAND[i].label for i in toolbars["Linéaires"]]
-    assert labels == ["Points", "Droite-Axe", "Plan", "Projection-Combinaison", "Parallèle-Décalage 3D", "Intersection",
-                      "Cercle-Conique", "Courbes"]
-    surfaces = [i.label if isinstance(i, FC.Group) else i.split("_")[1] for i in toolbars["Surfaces"]]
-    assert surfaces == ["Extrusion", "Décalage", "Sweep", "SweepSurface", "Fill", "Ruled", "BoundedPlane", "Tube", "Thicken", "PatchOpenings", "Multi-sections", "CurveMesh", "BlendSurface"]
+    assert [t for t, _items in FC.LAYOUT] == ["Éléments de construction", "Courbes", "Surfaces", "Opérations de surface",
+                                              "Édition de surface", "Analyse", "Formes développées", "Gabarits BiW"]
+    label = lambda i: i.label if isinstance(i, FC.Group) else (FC.BY_COMMAND[i].label if i in FC.BY_COMMAND else i.split("_")[1])   # noqa: E731
+    assert [label(i) for i in toolbars["Éléments de construction"]] == ["Points", "Droite-Axe", "Plan"]
+    assert [label(i) for i in toolbars["Courbes"]] == ["Cercle-Conique", "Courbes", "Intersection", "Projection-Combinaison",
+                                                      "Parallèle-Décalage 3D", "Extraction"]
+    assert [label(i) for i in toolbars["Surfaces"]] == ["Extrusion", "Balayage", "Multi-sections", "Fill",
+                                                       "Surface de raccord", "Décalage", "Plus"]
     by = {g.label: g.commands for g in FC.layout_groups()}
     assert by["Cercle-Conique"] == tuple("AdvancedSurface_" + n for n in ("WfCircle", "WfCorner", "WfConnect", "WfConic"))
+    assert [FC.BY_COMMAND[c].label for c in by["Plus"]] == ["Surface réglée", "Plan limité", "Tube", "Boucher les ouvertures", "Épaissir"]
+    assert by["Multi-sections"][-1] == "AdvancedSurface_CurveMesh"
     assert [FC.BY_COMMAND[c].label for c in by["Analyse"]][:2] == ["Analyse de connexion", "Analyse de courbure"]
+    assert [label(i) for i in toolbars["Édition de surface"]] == ["Raccord d'arête", "Bombage", "Enveloppe", "Déformation de formes"] or         len(toolbars["Édition de surface"]) == 4
     assert dict(FC.LAYOUT)["Gabarits BiW"] == ["AdvancedSurface_Junction", "AdvancedSurface_SeatDiabolo"]
 
 

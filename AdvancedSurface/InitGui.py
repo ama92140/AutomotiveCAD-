@@ -100,6 +100,9 @@ class AdvancedSurfaceWorkbench(Gui.Workbench):
                 self.appendToolbar("Advanced Surface - " + title, layout_toolbar_items(items))
             for title, commands in MENU_LAYOUT:                 # menu « Insertion » comme dans CATIA
                 self.appendMenu([MENU_TITLE, title], commands)
+            from ToolbarLayout import TidyToolbarsCommand
+            Gui.addCommand("AdvancedSurface_TidyToolbars", TidyToolbarsCommand())
+            self.appendMenu("Advanced Surface", ["AdvancedSurface_TidyToolbars"])
 
             try:
                 Gui.updateLocale()
@@ -113,6 +116,11 @@ class AdvancedSurfaceWorkbench(Gui.Workbench):
 
     def Activated(self):
         App.Console.PrintMessage("[AdvancedSurface] Workbench activated\n")
+        try:                                                    # une seule fois : barres standard sur la première rangée
+            from ToolbarLayout import schedule_tidy_once
+            schedule_tidy_once()
+        except Exception:
+            App.Console.PrintError(traceback.format_exc() + "\n")
 
     def Deactivated(self):
         App.Console.PrintMessage("[AdvancedSurface] Workbench deactivated\n")
