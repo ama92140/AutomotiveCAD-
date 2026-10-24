@@ -279,6 +279,18 @@ def m2d_skeleton(arg=""):
         _warn("Squelette du mannequin 2D", obj.Erreur + "\n\nAjustez le point H, le point talon, la main ou l'angle semelle-tibia dans les propriétés de l'objet.")
         return
     App.Console.PrintMessage("[Automotive Ergonomy] Squelette du mannequin 2D (%s) : angle de semelle %.1f deg.\n" % (obj.Profil, obj.SoleAngle.Value))
+    B.show_skeleton(obj)
+    try:
+        import FreeCADGui as Gui
+        Gui.updateGui()
+        Gui.SendMsgToActiveView("ViewFit")
+        box = obj.Shape.BoundBox
+        view = obj.ViewObject
+        App.Console.PrintMessage("[Automotive Ergonomy] Diagnostic : %d segments, visible=%s, boite X %.0f..%.0f Z %.0f..%.0f, document actif=%s, document du squelette=%s.\n"
+                                 % (len(obj.Shape.Edges), getattr(view, "Visibility", "pas de vue"), box.XMin, box.XMax, box.ZMin, box.ZMax,
+                                    App.ActiveDocument.Name if App.ActiveDocument else "aucun", obj.Document.Name))
+    except Exception as exc:
+        App.Console.PrintWarning("[Automotive Ergonomy] Diagnostic impossible : %s\n" % exc)
 
 
 def catia_import(arg=""):

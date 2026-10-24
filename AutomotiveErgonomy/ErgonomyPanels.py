@@ -116,7 +116,9 @@ class Mannequin2DDialog(QtWidgets.QDialog):
             self.doc.abortTransaction()
             self._show("Import refusé : %s" % "; ".join(errors), error=True)
             return False
+        skeleton = B.sync_skeleton(self.doc)
         self.doc.commitTransaction()
+        QtCore.QTimer.singleShot(150, lambda sk=skeleton: self._reveal(sk))
         self.refresh()
-        self._show("Paramètres lus dans %s." % path)
+        self._show("Paramètres lus dans %s ; squelette %s mis à jour." % (path, skeleton.Profil))
         return True
