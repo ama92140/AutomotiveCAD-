@@ -37,7 +37,7 @@ CONSTRUCTION_COMMAND_NAMES = [
 ]
 
 # Features du catalogue déclaratif (fil de fer, hybride, filets, analyse, GSO) : un panneau générique pour toutes.
-from FeatureCatalog import (CATALOG, GROUPS, LAYOUT, by_group, icon_for_command, icon_name,  # noqa: E402
+from FeatureCatalog import (CATALOG, GROUPS, LAYOUT, by_group, icon_for_command, icon_name, nx_icon_for_command,  # noqa: E402
                             layout_groups)
 
 FEATURE_COMMAND_NAMES = [entry.command for entry in CATALOG]
@@ -49,7 +49,11 @@ def _command_icon(command, fallback):
     """Icône CATIA importée de la commande si elle existe, sinon ``fallback`` (fichier du dossier d'icônes)."""
     name = icon_for_command(command)
     path = os.path.join(ICON_DIR, "catia", name + ".png") if name else ""
-    return path if path and os.path.isfile(path) else os.path.join(ICON_DIR, fallback)
+    if path and os.path.isfile(path):
+        return path
+    nx_name = nx_icon_for_command(command)                                    # à défaut, l'icône NX éventuelle
+    nx_path = os.path.join(ICON_DIR, "nx", nx_name + ".png") if nx_name else ""
+    return nx_path if nx_path and os.path.isfile(nx_path) else os.path.join(ICON_DIR, fallback)
 
 
 class _BaseCommand:

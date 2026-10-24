@@ -228,6 +228,21 @@ def icon_name(entry):
     return ICONS.get(entry.command, "")
 
 
+#: icônes NX (``ugres.dll``, voir ``tools/import_nx_icons.py``) pour les commandes sans icône CATIA : commande -> nom NX
+NX_ICONS = {
+    "AdvancedSurface_Untrim": "restore",
+}
+
+
+def nx_icon_for_command(command):
+    """Nom de l'icône NX d'une commande sans icône CATIA, '' si aucune."""
+    return NX_ICONS.get(command, "")
+
+
+def all_nx_icon_names():
+    return sorted({n for n in NX_ICONS.values() if n})
+
+
 def icon_for_command(command):
     """Nom de l'icône CATIA d'une commande (catalogue ou historique), '' si aucune."""
     return ICONS.get(command) or LEGACY_ICONS.get(command, "")

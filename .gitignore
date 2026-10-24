@@ -17,3 +17,5 @@ dist/
 
 # Icônes CATIA converties (actifs de l installation CATIA, non versionnés) : voir AdvancedSurface/tools/import_catia_icons.py
 AdvancedSurface/Gui/Resources/icons/catia/
+# Icônes NX extraites de ugres.dll (actifs de l'installation NX, non versionnés) : voir AdvancedSurface/tools/import_nx_icons.py
+AdvancedSurface/Gui/Resources/icons/nx/
