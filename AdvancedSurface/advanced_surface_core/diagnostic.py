@@ -95,6 +95,7 @@ KNOWN_CODES: dict[str, str] = {
     "AS_MATCH_REPORT": "Raccord d'arête : écarts obtenus (information).",
     "AS_MESH_REPORT": "Maillage de courbes : écart aux courbes (information).",
     "AS_SECTIONS_REPORT": "Surface par courbes : écarts aux faces de contrainte (information).",
+    "AS_TOLERANCE_EXCEEDED": "Tolérance dépassée (avertissement).",
     "AS_OFFSET_VARIABLE_BUILT": "Décalage variable construit (information).",
     "AS_CONTOUR_BUILT": "Contour construit (information).",
     "AS_CONTOUR_OFF_SURFACE": "Une courbe du contour ne repose pas sur la surface.",

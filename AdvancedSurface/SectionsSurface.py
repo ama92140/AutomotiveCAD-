@@ -218,13 +218,17 @@ def _read(obj):
         unapplied.append("Construction « %s »" % obj.Construction)
     if str(obj.Rebuild) != REBUILD[0]:
         unapplied.append("Reconstruction « %s »" % obj.Rebuild)
+    tolerances = (float(obj.TolG0), float(obj.TolG1), float(obj.TolG2))
+    if min(tolerances) <= 0.0:
+        raise AsInputError("AS_INPUT_INVALID", "Tolérances : des valeurs positives sont attendues.", location="Sections",
+                           data={"field": "TolG0"})
     degree = int(obj.Degree)
     if degree < 1 or degree > 24:
         raise AsInputError("AS_INPUT_INVALID", "Degré invalide (1 à 24).", location="Sections", data={"field": "Degree"})
     patch = str(obj.PatchType)
     return {"sections": sections, "closed": closed[0], "levels": levels, "faces": faces, "unapplied": unapplied,
             "raw": [Part.Wire(Part.__sortEdges__(s.Edges)) if len(s.Edges) > 1 else Part.Wire(s.Edges) for s in shapes],
-            "preserve": bool(obj.PreserveShape) and mode == ALIGNMENTS[0], "degree": degree, "patch": patch,
+            "tolerances": tolerances, "preserve": bool(obj.PreserveShape) and mode == ALIGNMENTS[0], "degree": degree, "patch": patch,
             "closed_v": bool(obj.ClosedV) and patch != PATCH_TYPES[0], "solid": str(obj.BodyType) == BODY_TYPES[1]}
 
 
@@ -391,6 +395,22 @@ def _compute(spec, topdata):
             if level > 0 and not isinstance(support, tuple):
                 g1, g2 = _measure(surf, support, pts, nb, level)
                 data["first" if side == 0 else "last"] = {"g1": g1, "g2": g2}
+    tol0, tol1, tol2 = spec["tolerances"]
+    deviation = max((face.distToShape(Part.Vertex(p))[0] for w in spec["raw"] for p in w.discretize(15)), default=0.0)
+    over = []
+    if deviation > tol0:
+        over.append("position %.3g mm > %.3g mm" % (deviation, tol0))
+    for key, label in (("first", "première"), ("last", "dernière")):
+        entry = data.get(key)
+        if entry is None:
+            continue
+        if entry["g1"] > tol1:
+            over.append("tangence %s section %.3g° > %.3g°" % (label, entry["g1"], tol1))
+        if entry["g2"] and entry["g2"] > tol2:
+            over.append("courbure %s section %.3g /mm > %.3g" % (label, entry["g2"], tol2))
+    if over:
+        topdata.diagnostics.warning("AS_TOLERANCE_EXCEEDED", location="Sections", data={"deviation": deviation},
+                                    message_fr="Surface par courbes : tolérance dépassée (%s)." % "; ".join(over))
     if data:
         text = "; ".join("%s section : %.3g°%s" % ("première" if k == "first" else "dernière", v["g1"],
                                                     ", écart de courbure %.3g /mm" % v["g2"] if v["g2"] else "") for k, v in data.items())
@@ -431,6 +451,10 @@ def make_sections_surface_object(doc, name="AdvancedSectionsSurface"):
     _prop(obj, "App::PropertyBool", "ClosedV", "Fermé en V")
     _prop(obj, "App::PropertyBool", "NormalToEnds", "Normale aux sections d'extrémité")
     _prop(obj, "App::PropertyInteger", "Degree", "Degré dans la direction des sections")
+    for pname, text, value in (("TolG0", "Tolérance de position G0 (mm)", 0.01), ("TolG1", "Tolérance de tangence G1 (degrés)", 0.5),
+                               ("TolG2", "Tolérance de courbure G2", 0.5)):
+        _prop(obj, "App::PropertyFloat", pname, text)
+        setattr(obj, pname, value)
     obj.ClosedV = obj.NormalToEnds = False
     obj.Degree = 3
     obj.ApplyAll = obj.PreserveShape = False

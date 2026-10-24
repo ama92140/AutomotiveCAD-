@@ -176,3 +176,15 @@ def test_single_patch_and_degree(doc):
     s.PatchType, s.Degree = "Multiple", 2
     doc.recompute()
     assert s.OperationSuccess and s.Shape.Faces[0].toNurbs().Faces[0].Surface.VDegree <= 2
+
+
+def test_tolerances_are_checked_and_validated(doc):
+    s, floor, _sections = _setup(doc)
+    doc.recompute()
+    assert s.OperationSuccess and "AS_TOLERANCE_EXCEEDED" not in _codes(s)               # defaults : 0.01 mm
+    s.TolG0 = 1e-9
+    doc.recompute()
+    assert s.OperationSuccess and "AS_TOLERANCE_EXCEEDED" in _codes(s)
+    s.TolG0 = 0.0
+    doc.recompute()
+    assert not s.OperationSuccess and "AS_INPUT_INVALID" in _codes(s)

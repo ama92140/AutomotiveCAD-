@@ -1687,7 +1687,8 @@ def test_sections_surface_panel(doc, gui):
     assert p.form.windowTitle() == "Surface par courbes"
     assert {n for n, (_l, ed) in p._rows.items() if not ed.isHidden()} == {
         "Sections", "ApplyAll", "FirstContinuity", "FirstFace", "LastContinuity", "LastFace", "PreserveShape", "Alignment", "Direction",
-        "Point1", "SpineCurve", "PatchType", "ClosedV", "NormalToEnds", "Construction", "BodyType", "Rebuild", "Degree"}
+        "Point1", "SpineCurve", "PatchType", "ClosedV", "NormalToEnds", "Construction", "BodyType", "Rebuild", "Degree", "TolG0", "TolG1",
+        "TolG2"}
     assert not p.editors["FirstFace"].isEnabled()
     p.editors["FirstContinuity"].write("G1 (Tangence)")
     p.editors["FirstContinuity"].changed.emit()
