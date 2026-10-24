@@ -199,6 +199,14 @@ CATALOG = [
           G_GSO, "GsoOps", "make_bump_object"),
     Entry("AdvancedSurface_Wrap", "Déformation par courbe ou surface", "Reporte une courbe ou une face d'une surface sur une autre",
           G_GSO, "GsoOps", "make_wrap_object"),
+    Entry("AdvancedSurface_Rebuild", "Reconstruire", "Courbe ou surface de degré et de nombre de points imposés (écart rapporté)",
+          G_GSO, "NurbsStructureOps", "make_rebuild_object", "Rebuild"),
+    Entry("AdvancedSurface_Fit", "Ajuster à la tolérance", "Réduit le nombre de points de contrôle tout en restant dans une tolérance",
+          G_GSO, "NurbsStructureOps", "make_fit_object", "Fit"),
+    Entry("AdvancedSurface_ChangeDegree", "Changer le degré", "Change le degré d'une courbe ou d'une surface (exact en augmentant)",
+          G_GSO, "NurbsStructureOps", "make_change_degree_object", "ChangeDegree"),
+    Entry("AdvancedSurface_Knots", "Nœuds", "Insère ou supprime des nœuds d'une courbe ou d'une surface",
+          G_GSO, "NurbsStructureOps", "make_knots_object", "Knots"),
     Entry("AdvancedSurface_Morph", "Déformation de formes", "Déformation d'espace passant par des couples de points de contrôle",
           G_GSO, "GsoOps", "make_morph_object"),
     Entry("AdvancedSurface_SeatDiabolo", "Diabolo", "Parois de dépouille de part et d'autre d'une courbe de joint",
@@ -229,7 +237,7 @@ ICONS = {
     "AdvancedSurface_ShapeFillet": "I_Fillet", "AdvancedSurface_VariableFillet": "I_FilletVariable",
     "AdvancedSurface_ChordFillet": "I_SurChordalFillet", "AdvancedSurface_TritangentFillet": "I_FilletRemoveFace", "AdvancedSurface_FaceFillet": "I_FilletFaceFace", "AdvancedSurface_EdgeFillet": "I_FilletEdge",
     "AdvancedSurface_Unfold": "I_Unfold", "AdvancedSurface_Develop": "I_Develop", "AdvancedSurface_Simplify": "I_Simplification",
-    "AdvancedSurface_Thicken": "", "AdvancedSurface_PatchOpenings": "", "AdvancedSurface_Ruled": "", "AdvancedSurface_BoundedPlane": "", "AdvancedSurface_Tube": "", "AdvancedSurface_HighlightLines": "", "AdvancedSurface_Zebra": "", "AdvancedSurface_Poles": "", "AdvancedSurface_Comb": "I_PorcupineCurvature", "AdvancedSurface_ConnectChecker": "I_ConnectChecker",
+    "AdvancedSurface_Thicken": "", "AdvancedSurface_PatchOpenings": "", "AdvancedSurface_Ruled": "", "AdvancedSurface_BoundedPlane": "", "AdvancedSurface_Tube": "", "AdvancedSurface_HighlightLines": "", "AdvancedSurface_Zebra": "", "AdvancedSurface_Rebuild": "", "AdvancedSurface_Fit": "", "AdvancedSurface_ChangeDegree": "", "AdvancedSurface_Knots": "", "AdvancedSurface_Poles": "", "AdvancedSurface_Comb": "I_PorcupineCurvature", "AdvancedSurface_ConnectChecker": "I_ConnectChecker",
     "AdvancedSurface_DraftAnalysis": "I_AutoDraft", "AdvancedSurface_DistanceAnalysis": "I_ArrMinimumDistance",
     "AdvancedSurface_CurvatureAnalysis": "I_GaussianCurvature",
     "AdvancedSurface_Junction": "I_Junction", "AdvancedSurface_MatchEdge": "", "AdvancedSurface_Bump": "I_Bump", "AdvancedSurface_Wrap": "I_Wrap",
@@ -273,7 +281,8 @@ NX_ICONS = {
 
 #: icônes de Rhino 4 (aide de Rhino, dossier icons/rhino) pour les fonctions venues de Rhino
 RHINO_ICONS = {
-    "AdvancedSurface_Zebra": "zebra",
+    "AdvancedSurface_Zebra": "zebra", "AdvancedSurface_Rebuild": "rebuild", "AdvancedSurface_Fit": "fitsrf",
+    "AdvancedSurface_ChangeDegree": "changedegree", "AdvancedSurface_Knots": "insertknot", "AdvancedSurface_GrpNurbs": "rebuild",
 }
 
 
@@ -372,6 +381,8 @@ LAYOUT = [
     ]),
     ("Édition de surface", [
         _A + "MatchEdge", _A + "Bump", _A + "Wrap", _A + "Morph",
+        Group(_A + "GrpNurbs", "Structure NURBS", "Reconstruire, ajuster à la tolérance, changer le degré et éditer les nœuds",
+              (_A + "Rebuild", _A + "Fit", _A + "ChangeDegree", _A + "Knots")),
     ]),
     ("Analyse", [
         Group(_A + "GrpAnalysis", "Analyse", "Contrôle de raccord, peigne de courbure, courbure, dépouille, distance",
@@ -403,6 +414,7 @@ MENU_LAYOUT = [
     ("Analyse", [_A + "ConnectChecker", _A + "CurvatureAnalysis", _A + "DraftAnalysis", _A + "Comb", _A + "Poles", _A + "HighlightLines",
                  _A + "Zebra", _A + "DistanceAnalysis"]),
     ("Surfaces optimisées", [_A + "Bump", _A + "Wrap", _A + "Morph", _A + "MatchEdge"]),
+    ("Structure NURBS", [_A + "Rebuild", _A + "Fit", _A + "ChangeDegree", _A + "Knots"]),
     ("Formes développées", [_A + "Unfold", _A + "Develop"]),
     ("Gabarits BiW", [_A + "Junction", _A + "SeatDiabolo"]),
 ]

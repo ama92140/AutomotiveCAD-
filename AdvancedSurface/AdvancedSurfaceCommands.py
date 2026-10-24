@@ -300,7 +300,7 @@ class CmdConstructionLine(_BaseCommand):
 
 def _pinned_groups_of(command):
     """Menus déroulants contenant ``command`` et dont l'icône est fixée par le catalogue (elle ne suit pas la dernière commande)."""
-    return [g.command for g in layout_groups() if command in g.commands and (icon_for_command(g.command) or nx_icon_for_command(g.command))]
+    return [g.command for g in layout_groups() if command in g.commands and (icon_for_command(g.command) or nx_icon_for_command(g.command) or rhino_icon_for_command(g.command))]
 
 
 def _restore_group_icon(group_command):

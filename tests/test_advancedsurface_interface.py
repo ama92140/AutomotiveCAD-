@@ -1487,7 +1487,8 @@ def test_toolbars_follow_the_construction_curves_surfaces_organisation():
     assert [FC.BY_COMMAND[c].label for c in by["Plus"]] == ["Surface réglée", "Plan limité", "Tube", "Boucher les ouvertures", "Épaissir"]
     assert by["Multi-sections"][-1] == "AdvancedSurface_CurveMesh"
     assert [FC.BY_COMMAND[c].label for c in by["Analyse"]][:2] == ["Analyse de connexion", "Analyse de courbure"]
-    assert [label(i) for i in toolbars["Édition de surface"]] == ["Raccord d'arête", "Bombage", "Enveloppe", "Déformation de formes"] or         len(toolbars["Édition de surface"]) == 4
+    assert len(toolbars["Édition de surface"]) == 5 and label(toolbars["Édition de surface"][-1]) == "Structure NURBS"
+    assert [FC.BY_COMMAND[c].label for c in by["Structure NURBS"]] == ["Reconstruire", "Ajuster à la tolérance", "Changer le degré", "Nœuds"]
     assert dict(FC.LAYOUT)["Gabarits BiW"] == ["AdvancedSurface_Junction", "AdvancedSurface_SeatDiabolo"]
 
 
@@ -1498,7 +1499,7 @@ def test_insertion_menu_lists_every_command_once_in_catia_submenus():
     assert sorted(listed) == sorted(legacy + FC.command_names())
     assert FC.MENU_TITLE == "Insertion"
     assert [t for t, _ in FC.MENU_LAYOUT] == ["Fil de fer", "Surfaces", "Opérations", "Analyse", "Surfaces optimisées",
-                                              "Formes développées", "Gabarits BiW"]
+                                              "Structure NURBS", "Formes développées", "Gabarits BiW"]
 
 
 def test_labels_use_the_french_names_of_the_catia_command_headers():

@@ -186,6 +186,10 @@ FIELD_ORDER = {
     "Tube": ("Path", "OuterDiameter", "InnerDiameter", "Output"),
     "HighlightLines": ("Elements", "Direction", "Count", "Spacing", "Offset", "Direction2", "Grid"),
     "SurfaceCurvature": ("Elements", "Mode", "AutoRange", "BlueValue", "RedValue", "Precision"),
+    "Rebuild": ("Elements", "DegreeU", "DegreeV", "PointsU", "PointsV"),
+    "Fit": ("Elements", "Tolerance", "DegreeU", "DegreeV", "MaxPoints"),
+    "ChangeDegree": ("Elements", "DegreeU", "DegreeV"),
+    "Knots": ("Elements", "Mode", "Direction", "Automatic", "Parameter", "Tolerance"),
     "Zebra": ("Elements", "Mode", "Angle", "StripeWidth", "DarkShare", "ImageFile", "Precision"),
     "Sections": ("Sections", "ApplyAll", "FirstContinuity", "FirstFace", "LastContinuity", "LastFace", "PreserveShape", "Alignment",
                  "Direction", "Point1", "SpineCurve", "AlignPoints", "PatchType", "ClosedV", "NormalToEnds", "Construction", "BodyType", "Rebuild",
@@ -405,6 +409,14 @@ LABELS = {
     ("SurfaceCurvature", "Elements"): {"*": "Faces :"}, ("SurfaceCurvature", "Mode"): {"*": "Grandeur :"},
     ("SurfaceCurvature", "AutoRange"): {"*": "Intervalle automatique"}, ("SurfaceCurvature", "BlueValue"): {"*": "Valeur en bleu :"},
     ("SurfaceCurvature", "RedValue"): {"*": "Valeur en rouge :"}, ("SurfaceCurvature", "Precision"): {"*": "Précision du maillage :"},
+    **{(k, "Elements"): {"*": "Courbes ou faces :"} for k in ("Rebuild", "Fit", "ChangeDegree", "Knots")},
+    **{(k, "DegreeU"): {"*": "Degré U :"} for k in ("Rebuild", "Fit", "ChangeDegree")},
+    **{(k, "DegreeV"): {"*": "Degré V :"} for k in ("Rebuild", "Fit", "ChangeDegree")},
+    ("Rebuild", "PointsU"): {"*": "Points U (0 = original) :"}, ("Rebuild", "PointsV"): {"*": "Points V (0 = original) :"},
+    ("Fit", "Tolerance"): {"*": "Tolérance :"}, ("Fit", "MaxPoints"): {"*": "Points au plus :"},
+    ("Knots", "Mode"): {"*": "Opération :"}, ("Knots", "Direction"): {"*": "Direction :"},
+    ("Knots", "Automatic"): {"*": "Un nœud au milieu de chaque intervalle"}, ("Knots", "Parameter"): {"*": "Position (0 à 1) :"},
+    ("Knots", "Tolerance"): {"*": "Tolérance de suppression :"},
     ("Zebra", "Elements"): {"*": "Faces :"}, ("Zebra", "Mode"): {"*": "Analyse :"}, ("Zebra", "Angle"): {"*": "Direction des bandes (°) :"},
     ("Zebra", "StripeWidth"): {"*": "Période des bandes (°) :"}, ("Zebra", "DarkShare"): {"*": "Part sombre (%) :"},
     ("Zebra", "ImageFile"): {"*": "Image d'environnement :"}, ("Zebra", "Precision"): {"*": "Précision du maillage :"},
@@ -613,6 +625,10 @@ SECTIONS = {"Référence": ("RefPoint", "RefAxes"), "Projection": ("ProjSurface"
 SECTIONS_BY_KIND = {
     "SurfaceCurvature": {"Faces à analyser": ("Elements",), "Carte de couleur": ("Mode", "AutoRange", "BlueValue", "RedValue"),
                          "Affichage": ("Precision",)},
+    "Rebuild": {"Éléments": ("Elements",), "Structure": ("DegreeU", "DegreeV", "PointsU", "PointsV")},
+    "Fit": {"Éléments": ("Elements",), "Ajustement": ("Tolerance", "DegreeU", "DegreeV", "MaxPoints")},
+    "ChangeDegree": {"Éléments": ("Elements",), "Degré": ("DegreeU", "DegreeV")},
+    "Knots": {"Éléments": ("Elements",), "Nœuds": ("Mode", "Direction", "Automatic", "Parameter", "Tolerance")},
     "Zebra": {"Faces à analyser": ("Elements",), "Analyse": ("Mode", "Angle", "StripeWidth", "DarkShare", "ImageFile"),
               "Affichage": ("Precision",)},
     "HighlightLines": {"Faces à analyser": ("Elements",), "Lignes lumineuses": ("Direction", "Count", "Spacing", "Offset"),
@@ -676,6 +692,7 @@ HIDDEN = {
 #: champs grisés tant qu'une autre propriété n'a pas la bonne valeur : (feature, champ) -> (propriété, valeurs)
 ENABLED_WHEN = {
     ("SurfaceCurvature", "BlueValue"): ("AutoRange", (False,)), ("SurfaceCurvature", "RedValue"): ("AutoRange", (False,)),
+    ("Knots", "Parameter"): ("Automatic", (False,)), ("Knots", "Tolerance"): ("Mode", ("Supprimer",)),
     ("Zebra", "Angle"): ("Mode", ("Rayures",)), ("Zebra", "StripeWidth"): ("Mode", ("Rayures",)),
     ("Zebra", "DarkShare"): ("Mode", ("Rayures",)), ("Zebra", "ImageFile"): ("Mode", ("Environnement",)),
     ("Sections", "FirstFace"): ("FirstContinuity", ("G1 (Tangence)", "G2 (Courbure)")),
@@ -970,7 +987,7 @@ def apply_action(entry_kind, obj, action):
         obj.RefPoint = None
         obj.FromEnd = bool((here - b).Length < (here - a).Length)
 
-DIALOG_TITLE = {"Thicken": "Épaissir", "PatchOpenings": "Boucher les ouvertures", "Ruled": "Surface réglée", "BoundedPlane": "Plan limité", "Tube": "Tube", "HighlightLines": "Lignes de brillance", "SurfaceCurvature": "Analyse de courbure surfacique", "Zebra": "Zébra et environnement", "Sections": "Surface par courbes", "CurveMesh": "Surface par maillage de courbes", "MatchEdge": "Raccord d'arête", "Poles": "Pôles et nœuds", "Blend": "Définition de la surface de raccord", "Extrude": "Définition de l'extrusion", "Revolve": "Définition de la surface de révolution",
+DIALOG_TITLE = {"Thicken": "Épaissir", "PatchOpenings": "Boucher les ouvertures", "Ruled": "Surface réglée", "BoundedPlane": "Plan limité", "Tube": "Tube", "HighlightLines": "Lignes de brillance", "SurfaceCurvature": "Analyse de courbure surfacique", "Zebra": "Zébra et environnement", "Rebuild": "Reconstruire", "Fit": "Ajuster à la tolérance", "ChangeDegree": "Changer le degré", "Knots": "Nœuds", "Sections": "Surface par courbes", "CurveMesh": "Surface par maillage de courbes", "MatchEdge": "Raccord d'arête", "Poles": "Pôles et nœuds", "Blend": "Définition de la surface de raccord", "Extrude": "Définition de l'extrusion", "Revolve": "Définition de la surface de révolution",
                 "Sphere": "Définition de la sphère", "Cylinder": "Définition du Cylindre", "Boundary": "Définition de la courbe frontière", "TritangentFillet": "Définition du congé tritangent", "ShapeFillet": "Définition du congé de raccordement", "VariableFillet": "Congé de rayon variable",
                 "ChordFillet": "Congé à longueur de corde", "EdgeFillet": "Définition du congé", "FaceFillet": "Congé face-face", "Offset": "Définition de la surface décalée", "VariableOffset": "Définition de la surface décalée variable",
                 "RoughOffset": "Définition de la surface décalée floue", "Sweep": "Définition de la surface de balayage", "Helix": "Définition de la courbe Hélice", "Spiral": "Définition de la courbe Spirale",
