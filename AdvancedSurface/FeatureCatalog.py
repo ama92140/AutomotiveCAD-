@@ -180,14 +180,16 @@ CATALOG = [
           G_ANALYSIS, "AnalysisOps", "make_poles_object", "Poles"),
     Entry("AdvancedSurface_HighlightLines", "Lignes de brillance", "Reflet de lignes lumineuses parallèles sur des faces (défauts de tangence et de courbure)",
           G_ANALYSIS, "HighlightLines", "make_highlight_lines_object", "HighlightLines"),
+    Entry("AdvancedSurface_Zebra", "Zébra et environnement", "Rayures zébrées ou image d'environnement réfléchies sur des faces (continuité G0, G1, G2)",
+          G_ANALYSIS, "ZebraAnalysis", "make_zebra_object", "Zebra"),
     Entry("AdvancedSurface_ConnectChecker", "Analyse de connexion", "Contrôle de continuité G0-G3 entre deux faces",
           G_ANALYSIS, "AnalysisOps", "make_connect_checker_object"),
     Entry("AdvancedSurface_DraftAnalysis", "Analyse de dépouille", "Dépouille des faces selon une direction de démoulage",
           G_ANALYSIS, "AnalysisOps", "make_draft_object"),
     Entry("AdvancedSurface_DistanceAnalysis", "Analyse de distances", "Distance minimale et maximale entre deux éléments",
           G_ANALYSIS, "AnalysisOps", "make_distance_object"),
-    Entry("AdvancedSurface_CurvatureAnalysis", "Analyse de courbure surfacique", "Gauss, moyenne, extrêmes de courbure d'une face",
-          G_ANALYSIS, "AnalysisOps", "make_curvature_object"),
+    Entry("AdvancedSurface_CurvatureAnalysis", "Analyse de courbure surfacique", "Courbure des faces en fausses couleurs : gaussienne, moyenne, maximale, rayon minimal ou maximal",
+          G_ANALYSIS, "AnalysisOps", "make_curvature_object", "SurfaceCurvature"),
     # --- GSO ---------------------------------------------------------------------------------------------------
     Entry("AdvancedSurface_Junction", "Jonction", "Jonction entre deux courbes avec points de couplage et tangence",
           G_GSO, "GsoOps", "make_junction_object"),
@@ -227,7 +229,7 @@ ICONS = {
     "AdvancedSurface_ShapeFillet": "I_Fillet", "AdvancedSurface_VariableFillet": "I_FilletVariable",
     "AdvancedSurface_ChordFillet": "I_SurChordalFillet", "AdvancedSurface_TritangentFillet": "I_FilletRemoveFace", "AdvancedSurface_FaceFillet": "I_FilletFaceFace", "AdvancedSurface_EdgeFillet": "I_FilletEdge",
     "AdvancedSurface_Unfold": "I_Unfold", "AdvancedSurface_Develop": "I_Develop", "AdvancedSurface_Simplify": "I_Simplification",
-    "AdvancedSurface_Thicken": "", "AdvancedSurface_PatchOpenings": "", "AdvancedSurface_Ruled": "", "AdvancedSurface_BoundedPlane": "", "AdvancedSurface_Tube": "", "AdvancedSurface_HighlightLines": "", "AdvancedSurface_Poles": "", "AdvancedSurface_Comb": "I_PorcupineCurvature", "AdvancedSurface_ConnectChecker": "I_ConnectChecker",
+    "AdvancedSurface_Thicken": "", "AdvancedSurface_PatchOpenings": "", "AdvancedSurface_Ruled": "", "AdvancedSurface_BoundedPlane": "", "AdvancedSurface_Tube": "", "AdvancedSurface_HighlightLines": "", "AdvancedSurface_Zebra": "", "AdvancedSurface_Poles": "", "AdvancedSurface_Comb": "I_PorcupineCurvature", "AdvancedSurface_ConnectChecker": "I_ConnectChecker",
     "AdvancedSurface_DraftAnalysis": "I_AutoDraft", "AdvancedSurface_DistanceAnalysis": "I_ArrMinimumDistance",
     "AdvancedSurface_CurvatureAnalysis": "I_GaussianCurvature",
     "AdvancedSurface_Junction": "I_Junction", "AdvancedSurface_MatchEdge": "", "AdvancedSurface_Bump": "I_Bump", "AdvancedSurface_Wrap": "I_Wrap",
@@ -267,6 +269,17 @@ NX_ICONS = {
     "AdvancedSurface_Poles": "spline_poles",
     "AdvancedSurface_Untrim": "restore", "AdvancedSurface_GrpMoreSurfaces": "ruled",
 }
+
+
+#: icônes de Rhino 4 (aide de Rhino, dossier icons/rhino) pour les fonctions venues de Rhino
+RHINO_ICONS = {
+    "AdvancedSurface_Zebra": "zebra",
+}
+
+
+def rhino_icon_for_command(command):
+    """Nom de l'icône Rhino d'une commande sans icône CATIA ni NX, '' si aucune."""
+    return RHINO_ICONS.get(command, "")
 
 
 def nx_icon_for_command(command):
@@ -363,7 +376,7 @@ LAYOUT = [
     ("Analyse", [
         Group(_A + "GrpAnalysis", "Analyse", "Contrôle de raccord, peigne de courbure, courbure, dépouille, distance",
               (_A + "ConnectChecker", _A + "Comb", _A + "CurvatureAnalysis", _A + "DraftAnalysis", _A + "DistanceAnalysis",
-               _A + "Poles", _A + "HighlightLines")),
+               _A + "Poles", _A + "HighlightLines", _A + "Zebra")),
     ]),
     ("Formes développées", [
         _A + "Unfold", _A + "Develop",
@@ -388,7 +401,7 @@ MENU_LAYOUT = [
                     _A + "Symmetry", _A + "Scaling", _A + "Affinity", _A + "AxisToAxis", _A + "Extrapolate", _A + "Invert",
                     _A + "Near", _A + "Simplify", _A + "ObjectRepetition", _A + "Law"]),
     ("Analyse", [_A + "ConnectChecker", _A + "CurvatureAnalysis", _A + "DraftAnalysis", _A + "Comb", _A + "Poles", _A + "HighlightLines",
-                 _A + "DistanceAnalysis"]),
+                 _A + "Zebra", _A + "DistanceAnalysis"]),
     ("Surfaces optimisées", [_A + "Bump", _A + "Wrap", _A + "Morph", _A + "MatchEdge"]),
     ("Formes développées", [_A + "Unfold", _A + "Develop"]),
     ("Gabarits BiW", [_A + "Junction", _A + "SeatDiabolo"]),

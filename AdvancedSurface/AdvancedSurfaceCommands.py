@@ -38,7 +38,7 @@ CONSTRUCTION_COMMAND_NAMES = [
 
 # Features du catalogue déclaratif (fil de fer, hybride, filets, analyse, GSO) : un panneau générique pour toutes.
 from FeatureCatalog import (CATALOG, GROUPS, LAYOUT, by_group, icon_for_command, icon_name, nx_icon_for_command,  # noqa: E402
-                            layout_groups)
+                            layout_groups, rhino_icon_for_command)
 
 FEATURE_COMMAND_NAMES = [entry.command for entry in CATALOG]
 FEATURE_GROUPS = GROUPS
@@ -53,7 +53,11 @@ def _command_icon(command, fallback):
         return path
     nx_name = nx_icon_for_command(command)                                    # à défaut, l'icône NX éventuelle
     nx_path = os.path.join(ICON_DIR, "nx", nx_name + ".png") if nx_name else ""
-    return nx_path if nx_path and os.path.isfile(nx_path) else os.path.join(ICON_DIR, fallback)
+    if nx_path and os.path.isfile(nx_path):
+        return nx_path
+    rh_name = rhino_icon_for_command(command)                                 # puis l'icône Rhino éventuelle
+    rh_path = os.path.join(ICON_DIR, "rhino", rh_name + ".png") if rh_name else ""
+    return rh_path if rh_path and os.path.isfile(rh_path) else os.path.join(ICON_DIR, fallback)
 
 
 class _BaseCommand:

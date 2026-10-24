@@ -1718,3 +1718,21 @@ def test_thicken_and_patch_panels(doc, gui):
     shown = lambda panel: {n for n, (_l, ed) in panel._rows.items() if not ed.isHidden()}       # noqa: E731
     assert shown(_panel(doc, "AdvancedSurface_Thicken")[1]) == {"Elements", "Offset1", "Offset2", "Reverse"}
     assert shown(_panel(doc, "AdvancedSurface_PatchOpenings")[1]) == {"Elements", "Edges", "Tolerance", "Assemble", "MakeSolid"}
+
+
+def test_color_map_panels_enable_their_fields_by_mode(doc, gui):
+    shown = lambda panel: {n for n, (_l, ed) in panel._rows.items() if not ed.isHidden()}       # noqa: E731
+    o, p = _panel(doc, "AdvancedSurface_CurvatureAnalysis")
+    assert p.form.windowTitle() == "Analyse de courbure surfacique"
+    assert shown(p) == {"Elements", "Mode", "AutoRange", "BlueValue", "RedValue", "Precision"}
+    assert not p.editors["BlueValue"].isEnabled() and not p.editors["RedValue"].isEnabled()
+    p.editors["AutoRange"].write(False)
+    p.editors["AutoRange"].changed.emit()
+    assert p.editors["BlueValue"].isEnabled()
+    o, z = _panel(doc, "AdvancedSurface_Zebra")
+    assert z.form.windowTitle() == "Zébra et environnement"
+    assert shown(z) == {"Elements", "Mode", "Angle", "StripeWidth", "DarkShare", "ImageFile", "Precision"}
+    assert z.editors["Angle"].isEnabled() and not z.editors["ImageFile"].isEnabled()
+    z.editors["Mode"].write("Environnement")
+    z.editors["Mode"].changed.emit()
+    assert z.editors["ImageFile"].isEnabled() and not z.editors["Angle"].isEnabled()

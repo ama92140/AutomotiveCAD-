@@ -149,6 +149,36 @@ class _BoolEditor(_Editor):
         self.box.blockSignals(False)
 
 
+class _FileEditor(_Editor):
+    """Nom d'un fichier, avec un bouton pour le choisir."""
+
+    def __init__(self):
+        super().__init__()
+        lay = QtWidgets.QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        self.edit = QtWidgets.QLineEdit()
+        self.button = QtWidgets.QPushButton("Parcourir…")
+        lay.addWidget(self.edit)
+        lay.addWidget(self.button)
+        self.edit.editingFinished.connect(lambda: self.changed.emit())
+        self.button.clicked.connect(self._browse)
+
+    def _browse(self):
+        path, _filter = QtWidgets.QFileDialog.getOpenFileName(self, "Choisir un fichier", self.edit.text(),
+                                                              "Images (*.png *.jpg *.jpeg *.bmp);;Tous les fichiers (*)")
+        if path:
+            self.edit.setText(path)
+            self.changed.emit()
+
+    def read(self):
+        return str(self.edit.text()).strip()
+
+    def write(self, value):
+        self.edit.blockSignals(True)
+        self.edit.setText(str(value or ""))
+        self.edit.blockSignals(False)
+
+
 class _EnumEditor(_Editor):
     def __init__(self, choices):
         super().__init__()
@@ -596,6 +626,8 @@ def make_editor(spec, radio_columns=0, table=None):
         return _BoolEditor()
     if kind == "enum":
         return _EnumEditor(spec.choices)
+    if kind == "file":
+        return _FileEditor()
     if kind == "vector":
         return _VectorEditor()
     if kind == "vectorlist":

@@ -17,12 +17,13 @@ import FreeCAD as App
 import Part
 
 from advanced_surface_core import analysis as AN
+from advanced_surface_core import colormap as CM
 from advanced_surface_core.diagnostic import AsInputError
 from advanced_surface_core.mathkit import direct as _direct
 from advanced_surface_core.results import ensure_result_properties
 from advanced_surface_core.tolerance import default_tolerance
 from WireframeFeatures import _is_unset, _journal, _prop, _v
-from WireframeCurves import _proxy
+from WireframeCurves import _Proxy, _proxy
 from HybridOps import _ANY, _shape, _shapes
 
 _LEVELS = ["G0", "G1", "G2", "G3"]
@@ -351,39 +352,34 @@ def _compute_distance(spec, topdata):
 # ---------------------------------------------------------------------------
 
 def _read_curvature(obj):
-    face = _need_face(_shape(obj, "Line1"), "Line1")
-    grid = int(obj.Grid)
-    if grid < 3:
-        raise AsInputError("AS_INPUT_INVALID", "Grille : au moins 3 points par direction.", location="Analysis", data={"field": "Grid"})
-    return {"face": face, "grid": grid}
+    faces = []
+    for shape in _shapes(obj, "Elements"):
+        faces.extend(shape.Faces)
+    if not faces:
+        raise AsInputError("AS_INPUT_INVALID", "Courbure : choisissez au moins une face.", location="Analysis", data={"field": "Elements"})
+    return {"faces": faces, "mode": str(obj.Mode), "auto": bool(obj.AutoRange), "blue": float(obj.BlueValue), "red": float(obj.RedValue),
+            "precision": str(obj.Precision)}
 
 
 def _compute_curvature(spec, topdata):
-    face, n = spec["face"], spec["grid"]
-    surf = face.Surface
-    u0, u1, v0, v1 = face.ParameterRange
-    kmax, kmin, pts = [], [], []
-    for i in range(n):
-        for j in range(n):
-            u, v = u0 + (u1 - u0) * i / (n - 1), v0 + (v1 - v0) * j / (n - 1)
-            p = face.valueAt(u, v)
-            if not face.isInside(p, default_tolerance().resolution_length, True):
-                continue
-            try:
-                kmax.append(surf.curvature(u, v, "Max"))
-                kmin.append(surf.curvature(u, v, "Min"))
-                pts.append(p)
-            except Exception:
-                continue
-    if not pts:
+    from ColorMapView import curvature_field, deflection_for, sample_faces
+    faces = spec["faces"]
+    sample = sample_faces(faces, deflection_for(faces, spec["precision"]), True)
+    ok = None if sample is None else np.isfinite(sample["kmax"]) & np.isfinite(sample["kmin"])
+    if sample is None or not ok.any():
         raise AsInputError("AS_INPUT_INVALID", "Courbure : aucun point exploitable.", location="Analysis")
-    s = AN.surface_curvature_summary(kmax, kmin)
-    imax = int(np.argmax([max(abs(a), abs(b)) for a, b in zip(kmax, kmin)]))
+    s = AN.surface_curvature_summary(sample["kmax"][ok], sample["kmin"][ok])
+    values, blue, red = curvature_field(sample, spec["mode"], spec["auto"], spec["blue"], spec["red"])
+    s.update({"mode": spec["mode"], "blue": float(blue), "red": float(red), "vertices": int(len(ok)),
+              "out_of_range": CM.out_of_range_fraction(values[ok], blue, red)})
+    unit = "mm" if spec["mode"] in CM.RADIUS_MODES else ("1/mm²" if spec["mode"] == "Gaussienne" else "1/mm")
     topdata.diagnostics.info("AS_CURVATURE_REPORT", location="Analysis", data=s,
-                             message_fr="Courbure : |k| max %.4g /mm, Gauss de %.3g à %.3g, %.0f %% développable."
-                                        % (max(s["kmax_abs"], s["kmin_abs"]), s["gauss_min"], s["gauss_max"], 100 * s["developable_fraction"]))
-    result = Part.Compound([Part.Vertex(pts[imax])])
-    _journal(topdata, result, "vertex")
+                             message_fr="Courbure (%s) : bleu = %.4g %s, rouge = %.4g %s, %.1f %% hors intervalle ; |k| max %.4g /mm, "
+                                        "Gauss de %.3g à %.3g, %.0f %% développable."
+                                        % (spec["mode"], blue, unit, red, unit, 100 * s["out_of_range"], max(s["kmax_abs"], s["kmin_abs"]),
+                                           s["gauss_min"], s["gauss_max"], 100 * s["developable_fraction"]))
+    result = Part.Compound(list(faces))                    # same faces : the colour map is drawn on top of them by the view provider
+    _journal(topdata, result, "face")
     return result
 
 
@@ -462,12 +458,34 @@ def _compute_poles(spec, topdata):
     return result
 
 
+def _color_proxy(name, label, expected, reader, computer, kind):
+    """Proxy d'une analyse dont le résultat (les faces analysées) est dessiné en carte de couleur par ColorMapView."""
+    def init(self, obj):
+        obj.Proxy = self
+        try:
+            from ColorMapView import attach_color_map_view
+            attach_color_map_view(obj)
+        except ImportError:
+            pass
+
+    def restored(self, obj):
+        obj.Proxy = self
+        try:
+            from ColorMapView import attach_color_map_view
+            attach_color_map_view(obj)
+        except ImportError:
+            pass
+
+    return type(name, (_Proxy,), {"Type": name, "label": label, "expected": expected, "colormap": kind, "__init__": init,
+                                  "onDocumentRestored": restored, "reader": staticmethod(reader), "computer": staticmethod(computer)})
+
+
 PolesProxy = _proxy("AdvancedPoles", "Poles", ("Compound",), _read_poles, _compute_poles)
 CombProxy = _proxy("AdvancedCurveComb", "CurveComb", ("Compound",), _read_comb, _compute_comb)
 CheckerProxy = _proxy("AdvancedConnectChecker", "ConnectChecker", ("Compound",), _read_checker, _compute_checker)
 DraftProxy = _proxy("AdvancedDraftAnalysis", "DraftAnalysis", ("Compound",), _read_draft, _compute_draft)
 DistanceProxy = _proxy("AdvancedDistanceAnalysis", "DistanceAnalysis", ("Compound",), _read_distance, _compute_distance)
-CurvatureProxy = _proxy("AdvancedSurfaceCurvature", "SurfaceCurvature", ("Compound",), _read_curvature, _compute_curvature)
+CurvatureProxy = _color_proxy("AdvancedSurfaceCurvature", "SurfaceCurvature", ("Compound",), _read_curvature, _compute_curvature, "curvature")
 
 
 def _finish(obj, proxy_cls):
@@ -542,10 +560,24 @@ def make_distance_object(doc, name="AdvancedDistanceAnalysis"):
     return _finish(_new(doc, name, [("Line1", "Premier élément"), ("Line2", "Second élément")]), DistanceProxy)
 
 
+def add_color_map_properties(obj):
+    """Précision du maillage d'affichage, partagée par les analyses en carte de couleur."""
+    _prop(obj, "App::PropertyEnumeration", "Precision", "Précision du maillage d'affichage")
+    obj.Precision = ["Rapide", "Normale", "Fine"]
+    obj.Precision = "Normale"
+
+
 def make_curvature_object(doc, name="AdvancedSurfaceCurvature"):
     if doc is None:
         return None
-    obj = _new(doc, name, [("Line1", "Face à analyser")])
-    _prop(obj, "App::PropertyInteger", "Grid", "Points par direction")
-    obj.Grid = 15
+    obj = doc.addObject("Part::FeaturePython", name)
+    _prop(obj, "App::PropertyLinkSubList", "Elements", "Faces à analyser")
+    _prop(obj, "App::PropertyEnumeration", "Mode", "Grandeur analysée")
+    obj.Mode = CM.CURVATURE_MODES
+    obj.Mode = "Gaussienne"
+    _prop(obj, "App::PropertyBool", "AutoRange", "Intervalle automatique")
+    _prop(obj, "App::PropertyFloat", "BlueValue", "Valeur affichée en bleu")
+    _prop(obj, "App::PropertyFloat", "RedValue", "Valeur affichée en rouge")
+    obj.AutoRange, obj.BlueValue, obj.RedValue = True, -0.01, 0.01
+    add_color_map_properties(obj)
     return _finish(obj, CurvatureProxy)

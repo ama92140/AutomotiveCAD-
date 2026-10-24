@@ -237,14 +237,14 @@ def test_curvature_of_a_sphere_and_a_plane(doc):
     face = [f for f in sph.Faces if type(f.Surface).__name__ == "Sphere"][0]
     o = _feat(doc, "S", face)
     k = AO.make_curvature_object(doc)
-    k.Line1 = (o, ["Face1"])
+    k.Elements = [(o, ["Face1"])]
     doc.recompute()
     assert k.OperationSuccess
     d = _diag(k, "AS_CURVATURE_REPORT").data
     assert abs(d["gauss_max"] - 0.01) < 1e-4 and d["developable_fraction"] == 0.0
     flat = _feat(doc, "P", _plane(0, 10))
     j = AO.make_curvature_object(doc, "J")
-    j.Line1 = (flat, ["Face1"])
+    j.Elements = [(flat, ["Face1"])]
     doc.recompute()
     assert _diag(j, "AS_CURVATURE_REPORT").data["developable_fraction"] == 1.0
 

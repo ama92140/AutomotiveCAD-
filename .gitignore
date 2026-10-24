@@ -19,3 +19,5 @@ dist/
 AdvancedSurface/Gui/Resources/icons/catia/
 # Icônes NX extraites de ugres.dll (actifs de l'installation NX, non versionnés) : voir AdvancedSurface/tools/import_nx_icons.py
 AdvancedSurface/Gui/Resources/icons/nx/
+# Icônes Rhino 4 extraites de l'aide de Rhino (actifs de l'installation Rhino, non versionnés)
+AdvancedSurface/Gui/Resources/icons/rhino/
