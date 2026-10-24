@@ -148,7 +148,7 @@ def test_coin_scenes_are_built_for_colours_and_for_environment_maps():
     sample = CMV.sample_faces([_sphere_face()], 0.1, True)
     colours = CMV.scene_with_colors(sample, CM.ramp(CM.curvature_scalar(sample["kmax"], sample["kmin"], "Gaussienne"), -0.01, 0.01))
     assert isinstance(colours, coin.SoSeparator) and colours.getNumChildren() >= 6
-    env = CMV.scene_with_environment(sample, CM.stripe_sphere_map(64))
+    env = CMV.scene_with_environment(sample, CM.stripe_sphere_map(512))                # the size used on screen
     kinds = [type(env.getChild(i)).__name__ for i in range(env.getNumChildren())]
     assert "SoTexture2" in kinds and "SoTextureCoordinateEnvironment" in kinds and kinds[-1] == "SoIndexedFaceSet"
 

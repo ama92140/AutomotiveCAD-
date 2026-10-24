@@ -188,9 +188,11 @@ def scene_with_environment(sample, image):
     """Overlay root with an environment-mapped texture (``image`` is (h, w) or (h, w, 3) uint8, a sphere map)."""
     coin = _coin()
     group, _coords = _mesh_nodes(coin, sample, with_normals=True)
+    text = CM.inventor_texture(image)                           # SoInput does not copy the buffer: ``text`` must outlive readAll
     reader = coin.SoInput()
-    reader.setBuffer(CM.inventor_texture(image))
+    reader.setBuffer(text)
     holder = coin.SoDB.readAll(reader)
+    del reader
     if holder is None or holder.getNumChildren() < 1:
         raise RuntimeError("texture d'environnement illisible")
     group.addChild(holder.getChild(0))

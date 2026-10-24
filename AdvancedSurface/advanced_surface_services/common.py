@@ -17,7 +17,10 @@ def style_result_view(obj: Any) -> None:
 
     Dans la vue Part, un sommet isolé n'est dessiné qu'en mode d'affichage « Points » (comme le faisait l'ancien point de
     construction) ; les points sont agrandis et colorés, les courbes épaissies. La visibilité n'est pas modifiée."""
-    view = getattr(obj, "ViewObject", None)
+    try:                                             # l'accès lève une FreeCADError (pas un AttributeError) si la vue n'existe pas
+        view = obj.ViewObject
+    except Exception:
+        return
     if view is None:
         return
     try:
