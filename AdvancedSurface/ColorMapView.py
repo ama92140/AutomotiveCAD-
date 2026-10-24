@@ -241,6 +241,14 @@ def _build_overlay(obj):
     return scene_with_environment(sample, image)
 
 
+def _view_object(obj):
+    """ViewObject de ``obj`` ou None : l'accès lève une FreeCADError (pas un AttributeError) tant que la vue n'existe pas."""
+    try:
+        return obj.ViewObject
+    except Exception:
+        return None
+
+
 class ColorMapViewProvider:
     def __init__(self, vobj):
         vobj.Proxy = self
@@ -278,10 +286,10 @@ class ColorMapViewProvider:
         pass
 
     def _rebuild(self):
-        vobj = getattr(self, "_vobj", None) or getattr(self.Object, "ViewObject", None)
-        if vobj is None:
-            return
         try:
+            vobj = getattr(self, "_vobj", None) or _view_object(self.Object)
+            if vobj is None:
+                return
             root = vobj.RootNode
             if self._overlay is not None:
                 root.removeChild(self._overlay)
@@ -302,7 +310,7 @@ class ColorMapViewProvider:
 
 def attach_color_map_view(obj):
     """Associe le fournisseur de carte de couleur à ``obj`` quand il est affiché (sans effet hors interface graphique)."""
-    vobj = getattr(obj, "ViewObject", None)
+    vobj = _view_object(obj)
     if vobj is None:
         return False
     try:
