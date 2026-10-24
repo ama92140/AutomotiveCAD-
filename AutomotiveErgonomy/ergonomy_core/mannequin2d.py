@@ -42,6 +42,38 @@ TYPES = ("H50", "H95", "H05", "F05", "SAE")
 KINEMATICS = ("Point_HX_fixe", "Point_Talon_fixe", "Xpedale_Ztalon_fixes", "Libre_Talon_cheville", "Libre_Talon_semelle",
               "Libre_Pedale_cheville", "Libre_Pedale_semelle", "Libre_Direction_pedale")
 
+#: contraintes de pilotage du modèle CATIA (paramètres booléens « activite_* » du dossier Activite_des_contraintes) et leur sens
+ACTIVITY_LABELS = {
+    "X_HX": "abscisse du point H", "Z_HX": "hauteur du point H", "X_talon": "abscisse du point talon", "Z_talon": "hauteur du point talon",
+    "X_pedale": "abscisse du point pédale", "Z_pedale": "hauteur du point pédale", "angle_semelle_tibia": "angle semelle - tibia",
+    "angle_semelle_horizontale": "angle de la semelle avec l'horizontale", "hauteur_assise": "hauteur d'assise (H par rapport au talon)",
+    "distance_talon_pedale": "distance talon - pédale", "profondeur_assise": "profondeur d'assise (distance horizontale H - talon)",
+}
+#: contraintes qui PILOTENT la géométrie selon la cinématique (les autres sont mesurées et renvoyées dans les paramètres de sortie) ;
+#: lues dans la règle « Regle_cinematique » du modèle CATIA ERGOMAN2D POSITIONNEMENT V1.8
+KINEMATICS_ACTIVE = {
+    "Point_HX_fixe": ("X_HX", "Z_HX", "angle_semelle_tibia", "distance_talon_pedale", "hauteur_assise", "profondeur_assise"),
+    "Point_Talon_fixe": ("X_talon", "Z_talon", "angle_semelle_tibia", "distance_talon_pedale", "hauteur_assise", "profondeur_assise"),
+    "Xpedale_Ztalon_fixes": ("X_pedale", "Z_talon", "angle_semelle_tibia", "distance_talon_pedale", "hauteur_assise", "profondeur_assise"),
+    "Libre_Talon_cheville": ("X_HX", "X_talon", "Z_HX", "Z_talon", "angle_semelle_tibia", "distance_talon_pedale"),
+    "Libre_Talon_semelle": ("X_HX", "X_talon", "Z_HX", "Z_talon", "angle_semelle_horizontale", "distance_talon_pedale"),
+    "Libre_Pedale_cheville": ("X_HX", "X_pedale", "Z_HX", "Z_pedale", "angle_semelle_tibia", "distance_talon_pedale"),
+    "Libre_Pedale_semelle": ("X_HX", "X_pedale", "Z_HX", "Z_pedale", "angle_semelle_horizontale", "distance_talon_pedale"),
+    "Libre_Direction_pedale": ("X_HX", "X_talon", "Z_HX", "Z_talon", "angle_semelle_horizontale", "distance_talon_pedale"),
+}
+
+
+def active_constraints(kinematics):
+    """{contrainte: pilote (True) ou mesurée (False)} pour une cinématique ; KeyError si la valeur est inconnue."""
+    driving = KINEMATICS_ACTIVE[kinematics]
+    return {name: name in driving for name in ACTIVITY_LABELS}
+
+
+def _kinematics_help():
+    return tuple((mode, "pilotent la géométrie : " + ", ".join(ACTIVITY_LABELS[a] for a in driving) + " ; les autres contraintes sont mesurées et renvoyées en sortie")
+                 for mode, driving in KINEMATICS_ACTIVE.items())
+
+
 PARAMETERS = (
     Param("type_de_mannequin", "Type de mannequin", TYPES, "H50",
           "Mannequin 2D à construire : H = homme, F = femme, 05 / 50 / 95 = percentile de la population, SAE = gabarit SAE. "
@@ -49,8 +81,9 @@ PARAMETERS = (
           value_help=(("H50", "homme, percentile 50"), ("H95", "homme, percentile 95"), ("H05", "homme, percentile 5"),
                       ("F05", "femme, percentile 5"), ("SAE", "gabarit SAE"))),
     Param("Cinematique", "Cinématique", KINEMATICS, "Libre_Talon_cheville",
-          "Quels points du mannequin sont imposés et lesquels restent libres (point H, talon, pédale, cheville, semelle). "
-          "Le sens précis de chaque valeur est à fournir."),
+          "Quelles contraintes pilotent la géométrie du mannequin (point H, talon, pédale, angles de la semelle, assise) ; les autres sont mesurées. "
+          "Le détail de chaque valeur est dans value_help_fr (tiré de la règle Regle_cinematique du modèle CATIA).",
+          value_help=_kinematics_help()),
     Param("Controle_des_mains", "Contrôle des mains", ("automatique", "utilisateur"), "automatique",
           "automatique : les mains suivent le volant ; utilisateur : leur position est pilotée à la main."),
     Param("Extrusion", "Extrusion", ("faux", "vrai"), "vrai",
@@ -61,19 +94,11 @@ BY_NAME = {p.name: p for p in PARAMETERS}
 
 #: paramètres vus dans l'arbre du modèle CATIA, dont les valeurs, unités ou formules sont à fournir
 PENDING = (
-    {"name": "Numero_piece", "seen_value": "noname", "kind": "texte", "note": "numéro de la pièce"},
-    {"name": "placement_origine", "seen_value": "6000mm", "kind": "longueur", "note": "position de l'origine du mannequin"},
-    {"name": "DV_Oeil_Tete", "seen_value": "114mm", "kind": "longueur", "note": "distance verticale de l'œil au sommet de la tête (selon le percentile)"},
-    {"name": "DH_Oeil_Tete", "seen_value": "95mm", "kind": "longueur", "note": "distance horizontale de l'œil à la tête (selon le percentile)"},
-    {"name": "param_indicateur", "seen_value": "100mm", "kind": "longueur", "note": "formule : distance(entre Plan_du_mannequin et Reference\\plan_zx)"},
-    {"name": "Angle_horizontale_semelle", "seen_value": "40.4deg", "kind": "angle",
-     "note": "formule : 180deg - angle(axe X, Ligne_semelle du pilotage par pédale/talon)"},
-    {"name": "Parametres_de_controle", "kind": "dossier", "note": "paramètres de contrôle (contenu à fournir)"},
-    {"name": "Dimensions_mannequin", "kind": "dossier", "note": "dimensions du mannequin par percentile (à fournir)"},
-    {"name": "Activite_des_contraintes", "kind": "dossier", "note": "activation des contraintes (à fournir)"},
-    {"name": "Relations_de_confort", "kind": "relations", "note": "relations de confort (à fournir)"},
-    {"name": "Controle_de_la_geometrie", "kind": "relations", "note": "contrôle de la géométrie (à fournir)"},
-    {"name": "controle_des_parametres_de_sortie_variables", "kind": "relations", "note": "contrôle des paramètres de sortie variables (à fournir)"},
+    {"name": "Dimensions_mannequin", "kind": "table de conception", "note": "dimensions de chaque percentile (H05, H50, H95, F05, SAE) : l'export CATIA ne contient que "
+     "les valeurs du percentile courant (H95 pour le fichier exporté) ; le contenu de la table de conception est à fournir"},
+    {"name": "constructions", "kind": "géométrie", "note": "contours et squelette du mannequin par percentile : à lire avec l'export des constructions de la macro CATIA"},
+    {"name": "Courbe_confort", "kind": "géométrie", "note": "courbe de confort (distance HX - talon) citée par la formule Formule.159 : à fournir"},
+    {"name": "Sorties", "kind": "géométrie", "note": "points 3D de sortie (PT_HX, PT_TALON, PT_PEDAL, PT_OEIL, PT_TETE) : à construire avec la géométrie"},
 )
 
 
@@ -112,6 +137,10 @@ def schema():
         "parameters": [{"name": p.name, "label_fr": p.label, "type": "enumeration", "values": list(p.values), "default": p.default,
                         "group": p.group, "role": p.role, "description_fr": p.description,
                         "value_help_fr": {v: h for v, h in p.value_help}} for p in PARAMETERS],
+        "kinematics": {mode: {"driving_constraints": list(driving), "measured_constraints": [a for a in ACTIVITY_LABELS if a not in driving]}
+                       for mode, driving in KINEMATICS_ACTIVE.items()},
+        "constraint_labels_fr": ACTIVITY_LABELS,
+        "catia_parameters_reference": "catia_parameters_reference.json",
         "pending_parameters": [dict(item, status="à fournir") for item in PENDING],
     }
 

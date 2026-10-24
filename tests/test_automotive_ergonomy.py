@@ -195,7 +195,7 @@ def test_the_agent_schema_file_matches_the_code_and_the_example_file_is_valid():
     schema = M.schema()
     assert [p["name"] for p in schema["parameters"]] == [p.name for p in M.PARAMETERS]
     assert all(p["type"] == "enumeration" and p["default"] in p["values"] for p in schema["parameters"])
-    assert {i["name"] for i in schema["pending_parameters"]} >= {"DV_Oeil_Tete", "DH_Oeil_Tete", "placement_origine", "Angle_horizontale_semelle"}
+    assert {i["name"] for i in schema["pending_parameters"]} >= {"Dimensions_mannequin", "constructions"}
     assert all(i["status"] == "à fournir" for i in schema["pending_parameters"])
     values, errors = M.read_parameters(str(WB / "data" / "mannequin2d" / "parameters.json"))
     assert errors == [] and values == M.defaults()
@@ -293,7 +293,7 @@ def mock_export(tmp_path):
 
 def test_the_catia_macro_writes_parameters_and_relations_as_json(mock_export):
     data = X.load(str(mock_export))
-    assert data["format"] == X.FORMAT and data["catia_release"] == "5.21 SP3" and data["counts"] == {"parameters": 7, "relations": 4, "errors": 0}
+    assert data["format"] == X.FORMAT and data["catia_release"] == "5.21 SP3" and data["counts"] == {"parameters": 7, "relations": 5, "construction_elements": 7, "sketches": 1, "errors": 0}
     names = [p["name"] for _d, p in X.all_parameters(data)]
     assert names == ["Numero_piece", "type_de_mannequin", "Cinematique", "Controle_des_mains", "Extrusion", "DV_Oeil_Tete", "placement_origine"]
     assert X.find_parameter(data, "TYPE_DE_MANNEQUIN")["values"] == ["H50", "H95", "H05", "F05", "SAE"]
@@ -310,7 +310,8 @@ def test_the_export_gives_the_mannequin_2d_values_and_a_summary(mock_export):
     found, missing, errors = X.mannequin2d_values(data)
     assert errors == [] and missing == [] and found == M.defaults()
     text = X.summary(data)
-    assert "1 pièce(s), 7 paramètre(s), 4 relation(s)" in text and "Formula 1" in text and "Rule 1" in text and "n'a pas donnés : 0" in text
+    assert "1 pièce(s), 7 paramètre(s), 5 relation(s)" in text and "Formula 1" in text and "Rule 1" in text and "n'a pas donnés : 0" in text
+    assert "Constructions : 7 élément(s)" in text and "1 esquisse(s)" in text
 
 
 def test_reading_an_export_reports_what_is_wrong(tmp_path):
@@ -331,3 +332,83 @@ def test_reading_an_export_reports_what_is_wrong(tmp_path):
     found, missing, errors = X.mannequin2d_values(X.load(str(partial)))
     assert found == {"type_de_mannequin": "H70", "Extrusion": "vrai"} and set(missing) == {"Cinematique", "Controle_des_mains"}
     assert len(errors) == 1 and "H70" in errors[0]
+
+
+# ------------------------------------------------------------------------- export CATIA : constructions, table de conception, cinématique
+def test_the_macro_exports_the_construction_tree_with_the_creation_command_of_each_element(mock_export):
+    data = X.load(str(mock_export))
+    nodes = {n["path"]: n for _d, n in X.construction_nodes(data)}
+    assert list(nodes)[:2] == ["constructions", "constructions\\H50"] and nodes["constructions\\H50"]["parent"] == "constructions"
+    assert nodes["constructions"]["kind"] == "HybridBody" and nodes["constructions"]["parent"] == ""
+    point, line = nodes["constructions\\H50\\PT_HX"], nodes["constructions\\H50\\Ligne_buste"]
+    assert point["type"] == "HybridShapePointCoord" and point["index"] == 1 and point["comment"] == "point H" and point["activity"] is True
+    assert line["type"] == "HybridShapeLinePtPt" and line["index"] == 2 and line["inputs"] == [{"role": "Point1", "name": "Point.1"}]
+    pad = nodes["PartBody\\Pad.1"]
+    assert pad["kind"] == "Shape" and pad["type"] == "Pad" and pad["inputs"] == [{"role": "Sketch", "name": "Esquisse.1"}]
+    assert pad["parameters"] == [{"name": "Longueur", "type": "Length", "value_text": "20mm", "value": 20}]
+    assert X.creation_commands(data) == {"HybridShapeLinePtPt": 1, "HybridShapePointCoord": 1, "Pad": 1, "Sketch": 1}
+    assert [n["name"] for n in X.children_of(data, "constructions\\H50")] == ["PT_HX", "Ligne_buste"]
+
+
+def test_the_construction_tree_is_nested_and_printed(mock_export):
+    data = X.load(str(mock_export))
+    roots = X.construction_tree(data)
+    assert [r["name"] for r in roots] == ["constructions", "PartBody"]
+    assert [c["name"] for c in roots[0]["children"]] == ["H50"] and [c["name"] for c in roots[0]["children"][0]["children"]] == ["PT_HX", "Ligne_buste"]
+    text = X.tree_text(data)
+    assert text.splitlines() == ["constructions", "  H50", "    PT_HX [HybridShapePointCoord]", "    Ligne_buste [HybridShapeLinePtPt]",
+                                 "PartBody", "  Pad.1 [Pad]", "  Esquisse.1 [Sketch]"]
+
+
+def test_the_sketch_geometry_and_constraints_are_exported(mock_export):
+    data = X.load(str(mock_export))
+    (_doc, sketch), = X.sketches(data)
+    assert sketch["path"] == "PartBody\\Esquisse.1" and sketch["parent"] == "PartBody" and sketch["support"] == "Point.1"
+    kinds = {g["name"]: g for g in sketch["geometries"]}
+    assert kinds["Point.2"]["point"] == [10.5, 20] and kinds["Ligne.1"]["start"] == [0, 0] and kinds["Ligne.1"]["end"] == [10.5, 20]
+    assert kinds["Ligne.1"]["construction"] is True and kinds["Point.1"]["type"] == "Point2D"
+    (constraint,) = sketch["constraints"]
+    assert constraint["dimension"] == {"name": "Longueur", "value_text": "20mm", "value": 20} and constraint["references"] == [{"role": "FirstElement", "name": "Point.1"}]
+
+
+def test_the_design_table_file_and_configurations_are_exported(mock_export):
+    data = X.load(str(mock_export))
+    table = next(r for _d, r in X.all_relations(data) if r["type"] == "DesignTable")
+    assert table["name"] == "Dimensions_mannequin"
+    assert table["design_table"] == {"file": "C:\\data\\Dimensions_mannequin.xls", "configurations": ["H50", "H95"], "active_configuration": "H95"}
+
+
+def test_the_real_model_values_are_read_through_prefixed_names_and_boolean_parameters(tmp_path):
+    import json
+    export = {"format": X.FORMAT, "version": 1, "parts": [{"document": {"name": "m"}, "parameters": [
+        {"name": "type_de_mannequin", "value_text": "H95", "value": "H95"},
+        {"name": "M000308158_V01_02\\Cinematique", "value_text": "Libre_Talon_cheville", "value": "Libre_Talon_cheville"},
+        {"name": "Controle_des_mains", "value_text": "automatique", "value": "automatique"},
+        {"name": "Extrusion", "type": "BoolParam", "value_text": "true", "value": True}]}]}
+    path = tmp_path / "e.json"
+    path.write_text(json.dumps(export), encoding="utf-8")
+    found, missing, errors = X.mannequin2d_values(X.load(str(path)))
+    assert (missing, errors) == ([], []) and found == {"type_de_mannequin": "H95", "Cinematique": "Libre_Talon_cheville", "Controle_des_mains": "automatique", "Extrusion": "vrai"}
+
+
+def test_each_kinematics_value_has_its_driving_and_measured_constraints():
+    assert set(M.KINEMATICS_ACTIVE) == set(M.KINEMATICS) and all(set(v) <= set(M.ACTIVITY_LABELS) for v in M.KINEMATICS_ACTIVE.values())
+    talon = M.active_constraints("Point_Talon_fixe")
+    assert talon["X_talon"] and talon["Z_talon"] and not talon["X_HX"] and not talon["Z_HX"] and talon["hauteur_assise"] and talon["profondeur_assise"]
+    free = M.active_constraints("Libre_Talon_cheville")
+    assert free["X_HX"] and free["Z_HX"] and free["X_talon"] and free["angle_semelle_tibia"] and not free["hauteur_assise"] and not free["angle_semelle_horizontale"]
+    assert sum(M.active_constraints("Libre_Pedale_semelle").values()) == 6 and all(len(v) == 6 for v in M.KINEMATICS_ACTIVE.values())
+    schema = M.schema()
+    assert schema["kinematics"]["Point_HX_fixe"]["driving_constraints"] == ["X_HX", "Z_HX", "angle_semelle_tibia", "distance_talon_pedale", "hauteur_assise", "profondeur_assise"]
+    assert "X_talon" in schema["kinematics"]["Point_HX_fixe"]["measured_constraints"] and schema["constraint_labels_fr"]["Z_HX"] == "hauteur du point H"
+    help_text = next(p for p in schema["parameters"] if p["name"] == "Cinematique")["value_help_fr"]
+    assert set(help_text) == set(M.KINEMATICS) and "hauteur du point H" in help_text["Point_HX_fixe"]
+
+
+def test_the_catia_parameter_reference_lists_the_model_parameters():
+    import json
+    ref = json.loads((WB / "data" / "mannequin2d" / "catia_parameters_reference.json").read_text(encoding="utf-8"))
+    by_name = {p["name"]: p for p in ref["parameters"]}
+    assert len(ref["parameters"]) == 61 and by_name["Longueur_cuisse"]["unit"] == "mm" and by_name["Angle_buste"]["unit"] == "deg"
+    assert {"X_HX", "Z_talon", "activite_X_HX", "type_de_mannequin", "Cinematique", "Extrusion", "DV_Oeil_Tete"} <= set(by_name)
+    assert by_name["Extrusion"]["type"] == "BoolParam" and by_name["Cinematique"]["type"] == "StrParam"

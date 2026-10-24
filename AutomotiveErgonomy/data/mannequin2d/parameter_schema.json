@@ -49,8 +49,17 @@
       "default": "Libre_Talon_cheville",
       "group": "Parametres",
       "role": "entree",
-      "description_fr": "Quels points du mannequin sont imposés et lesquels restent libres (point H, talon, pédale, cheville, semelle). Le sens précis de chaque valeur est à fournir.",
-      "value_help_fr": {}
+      "description_fr": "Quelles contraintes pilotent la géométrie du mannequin (point H, talon, pédale, angles de la semelle, assise) ; les autres sont mesurées. Le détail de chaque valeur est dans value_help_fr (tiré de la règle Regle_cinematique du modèle CATIA).",
+      "value_help_fr": {
+        "Point_HX_fixe": "pilotent la géométrie : abscisse du point H, hauteur du point H, angle semelle - tibia, distance talon - pédale, hauteur d'assise (H par rapport au talon), profondeur d'assise (distance horizontale H - talon) ; les autres contraintes sont mesurées et renvoyées en sortie",
+        "Point_Talon_fixe": "pilotent la géométrie : abscisse du point talon, hauteur du point talon, angle semelle - tibia, distance talon - pédale, hauteur d'assise (H par rapport au talon), profondeur d'assise (distance horizontale H - talon) ; les autres contraintes sont mesurées et renvoyées en sortie",
+        "Xpedale_Ztalon_fixes": "pilotent la géométrie : abscisse du point pédale, hauteur du point talon, angle semelle - tibia, distance talon - pédale, hauteur d'assise (H par rapport au talon), profondeur d'assise (distance horizontale H - talon) ; les autres contraintes sont mesurées et renvoyées en sortie",
+        "Libre_Talon_cheville": "pilotent la géométrie : abscisse du point H, abscisse du point talon, hauteur du point H, hauteur du point talon, angle semelle - tibia, distance talon - pédale ; les autres contraintes sont mesurées et renvoyées en sortie",
+        "Libre_Talon_semelle": "pilotent la géométrie : abscisse du point H, abscisse du point talon, hauteur du point H, hauteur du point talon, angle de la semelle avec l'horizontale, distance talon - pédale ; les autres contraintes sont mesurées et renvoyées en sortie",
+        "Libre_Pedale_cheville": "pilotent la géométrie : abscisse du point H, abscisse du point pédale, hauteur du point H, hauteur du point pédale, angle semelle - tibia, distance talon - pédale ; les autres contraintes sont mesurées et renvoyées en sortie",
+        "Libre_Pedale_semelle": "pilotent la géométrie : abscisse du point H, abscisse du point pédale, hauteur du point H, hauteur du point pédale, angle de la semelle avec l'horizontale, distance talon - pédale ; les autres contraintes sont mesurées et renvoyées en sortie",
+        "Libre_Direction_pedale": "pilotent la géométrie : abscisse du point H, abscisse du point talon, hauteur du point H, hauteur du point talon, angle de la semelle avec l'horizontale, distance talon - pédale ; les autres contraintes sont mesurées et renvoyées en sortie"
+      }
     },
     {
       "name": "Controle_des_mains",
@@ -81,83 +90,181 @@
       "value_help_fr": {}
     }
   ],
+  "kinematics": {
+    "Point_HX_fixe": {
+      "driving_constraints": [
+        "X_HX",
+        "Z_HX",
+        "angle_semelle_tibia",
+        "distance_talon_pedale",
+        "hauteur_assise",
+        "profondeur_assise"
+      ],
+      "measured_constraints": [
+        "X_talon",
+        "Z_talon",
+        "X_pedale",
+        "Z_pedale",
+        "angle_semelle_horizontale"
+      ]
+    },
+    "Point_Talon_fixe": {
+      "driving_constraints": [
+        "X_talon",
+        "Z_talon",
+        "angle_semelle_tibia",
+        "distance_talon_pedale",
+        "hauteur_assise",
+        "profondeur_assise"
+      ],
+      "measured_constraints": [
+        "X_HX",
+        "Z_HX",
+        "X_pedale",
+        "Z_pedale",
+        "angle_semelle_horizontale"
+      ]
+    },
+    "Xpedale_Ztalon_fixes": {
+      "driving_constraints": [
+        "X_pedale",
+        "Z_talon",
+        "angle_semelle_tibia",
+        "distance_talon_pedale",
+        "hauteur_assise",
+        "profondeur_assise"
+      ],
+      "measured_constraints": [
+        "X_HX",
+        "Z_HX",
+        "X_talon",
+        "Z_pedale",
+        "angle_semelle_horizontale"
+      ]
+    },
+    "Libre_Talon_cheville": {
+      "driving_constraints": [
+        "X_HX",
+        "X_talon",
+        "Z_HX",
+        "Z_talon",
+        "angle_semelle_tibia",
+        "distance_talon_pedale"
+      ],
+      "measured_constraints": [
+        "X_pedale",
+        "Z_pedale",
+        "angle_semelle_horizontale",
+        "hauteur_assise",
+        "profondeur_assise"
+      ]
+    },
+    "Libre_Talon_semelle": {
+      "driving_constraints": [
+        "X_HX",
+        "X_talon",
+        "Z_HX",
+        "Z_talon",
+        "angle_semelle_horizontale",
+        "distance_talon_pedale"
+      ],
+      "measured_constraints": [
+        "X_pedale",
+        "Z_pedale",
+        "angle_semelle_tibia",
+        "hauteur_assise",
+        "profondeur_assise"
+      ]
+    },
+    "Libre_Pedale_cheville": {
+      "driving_constraints": [
+        "X_HX",
+        "X_pedale",
+        "Z_HX",
+        "Z_pedale",
+        "angle_semelle_tibia",
+        "distance_talon_pedale"
+      ],
+      "measured_constraints": [
+        "X_talon",
+        "Z_talon",
+        "angle_semelle_horizontale",
+        "hauteur_assise",
+        "profondeur_assise"
+      ]
+    },
+    "Libre_Pedale_semelle": {
+      "driving_constraints": [
+        "X_HX",
+        "X_pedale",
+        "Z_HX",
+        "Z_pedale",
+        "angle_semelle_horizontale",
+        "distance_talon_pedale"
+      ],
+      "measured_constraints": [
+        "X_talon",
+        "Z_talon",
+        "angle_semelle_tibia",
+        "hauteur_assise",
+        "profondeur_assise"
+      ]
+    },
+    "Libre_Direction_pedale": {
+      "driving_constraints": [
+        "X_HX",
+        "X_talon",
+        "Z_HX",
+        "Z_talon",
+        "angle_semelle_horizontale",
+        "distance_talon_pedale"
+      ],
+      "measured_constraints": [
+        "X_pedale",
+        "Z_pedale",
+        "angle_semelle_tibia",
+        "hauteur_assise",
+        "profondeur_assise"
+      ]
+    }
+  },
+  "constraint_labels_fr": {
+    "X_HX": "abscisse du point H",
+    "Z_HX": "hauteur du point H",
+    "X_talon": "abscisse du point talon",
+    "Z_talon": "hauteur du point talon",
+    "X_pedale": "abscisse du point pédale",
+    "Z_pedale": "hauteur du point pédale",
+    "angle_semelle_tibia": "angle semelle - tibia",
+    "angle_semelle_horizontale": "angle de la semelle avec l'horizontale",
+    "hauteur_assise": "hauteur d'assise (H par rapport au talon)",
+    "distance_talon_pedale": "distance talon - pédale",
+    "profondeur_assise": "profondeur d'assise (distance horizontale H - talon)"
+  },
+  "catia_parameters_reference": "catia_parameters_reference.json",
   "pending_parameters": [
     {
-      "name": "Numero_piece",
-      "seen_value": "noname",
-      "kind": "texte",
-      "note": "numéro de la pièce",
-      "status": "à fournir"
-    },
-    {
-      "name": "placement_origine",
-      "seen_value": "6000mm",
-      "kind": "longueur",
-      "note": "position de l'origine du mannequin",
-      "status": "à fournir"
-    },
-    {
-      "name": "DV_Oeil_Tete",
-      "seen_value": "114mm",
-      "kind": "longueur",
-      "note": "distance verticale de l'œil au sommet de la tête (selon le percentile)",
-      "status": "à fournir"
-    },
-    {
-      "name": "DH_Oeil_Tete",
-      "seen_value": "95mm",
-      "kind": "longueur",
-      "note": "distance horizontale de l'œil à la tête (selon le percentile)",
-      "status": "à fournir"
-    },
-    {
-      "name": "param_indicateur",
-      "seen_value": "100mm",
-      "kind": "longueur",
-      "note": "formule : distance(entre Plan_du_mannequin et Reference\\plan_zx)",
-      "status": "à fournir"
-    },
-    {
-      "name": "Angle_horizontale_semelle",
-      "seen_value": "40.4deg",
-      "kind": "angle",
-      "note": "formule : 180deg - angle(axe X, Ligne_semelle du pilotage par pédale/talon)",
-      "status": "à fournir"
-    },
-    {
-      "name": "Parametres_de_controle",
-      "kind": "dossier",
-      "note": "paramètres de contrôle (contenu à fournir)",
-      "status": "à fournir"
-    },
-    {
       "name": "Dimensions_mannequin",
-      "kind": "dossier",
-      "note": "dimensions du mannequin par percentile (à fournir)",
+      "kind": "table de conception",
+      "note": "dimensions de chaque percentile (H05, H50, H95, F05, SAE) : l'export CATIA ne contient que les valeurs du percentile courant (H95 pour le fichier exporté) ; le contenu de la table de conception est à fournir",
       "status": "à fournir"
     },
     {
-      "name": "Activite_des_contraintes",
-      "kind": "dossier",
-      "note": "activation des contraintes (à fournir)",
+      "name": "constructions",
+      "kind": "géométrie",
+      "note": "contours et squelette du mannequin par percentile : à lire avec l'export des constructions de la macro CATIA",
       "status": "à fournir"
     },
     {
-      "name": "Relations_de_confort",
-      "kind": "relations",
-      "note": "relations de confort (à fournir)",
+      "name": "Courbe_confort",
+      "kind": "géométrie",
+      "note": "courbe de confort (distance HX - talon) citée par la formule Formule.159 : à fournir",
       "status": "à fournir"
     },
     {
-      "name": "Controle_de_la_geometrie",
-      "kind": "relations",
-      "note": "contrôle de la géométrie (à fournir)",
-      "status": "à fournir"
-    },
-    {
-      "name": "controle_des_parametres_de_sortie_variables",
-      "kind": "relations",
-      "note": "contrôle des paramètres de sortie variables (à fournir)",
+      "name": "Sorties",
+      "kind": "géométrie",
+      "note": "points 3D de sortie (PT_HX, PT_TALON, PT_PEDAL, PT_OEIL, PT_TETE) : à construire avec la géométrie",
       "status": "à fournir"
     }
   ]

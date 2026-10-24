@@ -1,0 +1,496 @@
+{
+ "format": "automotive-ergonomy/catia-parameters-reference",
+ "version": 1,
+ "source": "export de la macro CATIA sur ERGOMAN2D POSITIONNEMENT (valeurs d'exemple : mannequin H95)",
+ "note": "Noms exacts des paramètres du modèle CATIA, avec type, unité et une valeur d'exemple. Les valeurs dépendent du percentile (table de conception Dimensions_mannequin).",
+ "parameters": [
+  {
+   "name": "Numero_piece",
+   "path": "",
+   "type": "StrParam",
+   "unit": "",
+   "sample_value_text": "noname",
+   "sample_value": "noname"
+  },
+  {
+   "name": "type_de_mannequin",
+   "path": "",
+   "type": "StrParam",
+   "unit": "",
+   "sample_value_text": "H95",
+   "sample_value": "H95"
+  },
+  {
+   "name": "Cinematique",
+   "path": "",
+   "type": "StrParam",
+   "unit": "",
+   "sample_value_text": "Libre_Talon_cheville",
+   "sample_value": "Libre_Talon_cheville"
+  },
+  {
+   "name": "Controle_des_mains",
+   "path": "",
+   "type": "StrParam",
+   "unit": "",
+   "sample_value_text": "automatique",
+   "sample_value": "automatique"
+  },
+  {
+   "name": "Extrusion",
+   "path": "",
+   "type": "BoolParam",
+   "unit": "",
+   "sample_value_text": "true",
+   "sample_value": true
+  },
+  {
+   "name": "placement_origine",
+   "path": "",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "6000mm",
+   "sample_value": 6000
+  },
+  {
+   "name": "DV_Oeil_Tete",
+   "path": "",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "114mm",
+   "sample_value": 114
+  },
+  {
+   "name": "DH_Oeil_Tete",
+   "path": "",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "95mm",
+   "sample_value": 95
+  },
+  {
+   "name": "param_indicateur",
+   "path": "",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "100mm",
+   "sample_value": 100
+  },
+  {
+   "name": "Angle_horizontale_semelle",
+   "path": "",
+   "type": "Angle",
+   "unit": "deg",
+   "sample_value_text": "40,4deg",
+   "sample_value": 40.3997734639711
+  },
+  {
+   "name": "X_HX",
+   "path": "\\Parametres_de_controle\\Point_HX",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "0mm",
+   "sample_value": 0
+  },
+  {
+   "name": "Z_HX",
+   "path": "\\Parametres_de_controle\\Point_HX",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "0mm",
+   "sample_value": 0
+  },
+  {
+   "name": "X_main",
+   "path": "\\Parametres_de_controle\\Point_main",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "-330mm",
+   "sample_value": -330
+  },
+  {
+   "name": "Z_main",
+   "path": "\\Parametres_de_controle\\Point_main",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "360mm",
+   "sample_value": 360
+  },
+  {
+   "name": "X_talon",
+   "path": "\\Parametres_de_controle\\Point_talon",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "-710,016mm",
+   "sample_value": -710.016449118288
+  },
+  {
+   "name": "Z_talon",
+   "path": "\\Parametres_de_controle\\Point_talon",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "-298,866mm",
+   "sample_value": -298.866
+  },
+  {
+   "name": "X_pedale",
+   "path": "\\Parametres_de_controle\\Point_pedale",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "-854,709mm",
+   "sample_value": -854.709214431447
+  },
+  {
+   "name": "Z_pedale",
+   "path": "\\Parametres_de_controle\\Point_pedale",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "-175,724mm",
+   "sample_value": -175.723790883749
+  },
+  {
+   "name": "X_oeil",
+   "path": "\\Parametres_de_controle\\Point_oeil",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "84,993mm",
+   "sample_value": 84.9926462614358
+  },
+  {
+   "name": "Z_oeil",
+   "path": "\\Parametres_de_controle\\Point_oeil",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "635,001mm",
+   "sample_value": 635.001200078352
+  },
+  {
+   "name": "X_tete",
+   "path": "\\Parametres_de_controle\\Point_tete",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "179,993mm",
+   "sample_value": 179.992646261408
+  },
+  {
+   "name": "Z_tete",
+   "path": "\\Parametres_de_controle\\Point_tete",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "749,001mm",
+   "sample_value": 749.001200078352
+  },
+  {
+   "name": "X_P1",
+   "path": "\\Parametres_de_controle\\Point_P1",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "-832,221mm",
+   "sample_value": -832.221170116885
+  },
+  {
+   "name": "Z_P1",
+   "path": "\\Parametres_de_controle\\Point_P1",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "-174,899mm",
+   "sample_value": -174.898706674243
+  },
+  {
+   "name": "X_P2",
+   "path": "\\Parametres_de_controle\\Point_P2",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "-905,023mm",
+   "sample_value": -905.02290992157
+  },
+  {
+   "name": "Z_P2",
+   "path": "\\Parametres_de_controle\\Point_P2",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "-104,363mm",
+   "sample_value": -104.363063222053
+  },
+  {
+   "name": "Angle_buste",
+   "path": "\\Parametres_de_controle\\Angles",
+   "type": "Angle",
+   "unit": "deg",
+   "sample_value_text": "25deg",
+   "sample_value": 25
+  },
+  {
+   "name": "Angle_semelle_tibia",
+   "path": "\\Parametres_de_controle\\Angles",
+   "type": "Angle",
+   "unit": "deg",
+   "sample_value_text": "93,944deg",
+   "sample_value": 93.944
+  },
+  {
+   "name": "Angle_semelle_horizontale",
+   "path": "\\Parametres_de_controle\\Angles",
+   "type": "Angle",
+   "unit": "deg",
+   "sample_value_text": "40,4deg",
+   "sample_value": 40.3997734637685
+  },
+  {
+   "name": "Distance_pt_TALON_pt_PT1",
+   "path": "\\Parametres_de_controle\\Autres",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "151mm",
+   "sample_value": 151
+  },
+  {
+   "name": "Distance_pt_TALON_pt_PT2",
+   "path": "\\Parametres_de_controle\\Autres",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "238mm",
+   "sample_value": 238
+  },
+  {
+   "name": "Hauteur_assise",
+   "path": "\\Parametres_de_controle\\Autres",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "298,866mm",
+   "sample_value": 298.866
+  },
+  {
+   "name": "Distance_talon_pedale",
+   "path": "\\Parametres_de_controle\\Autres",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "190mm",
+   "sample_value": 190
+  },
+  {
+   "name": "Y_mannequin",
+   "path": "\\Parametres_de_controle\\Autres",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "100mm",
+   "sample_value": 100
+  },
+  {
+   "name": "distance_HX_talon_X",
+   "path": "\\Parametres_de_controle\\Autres",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "710,016mm",
+   "sample_value": 710.016449118455
+  },
+  {
+   "name": "angle_buste_cou",
+   "path": "\\Dimensions_mannequin",
+   "type": "Angle",
+   "unit": "deg",
+   "sample_value_text": "149,76deg",
+   "sample_value": 149.76
+  },
+  {
+   "name": "Longueur_pied",
+   "path": "\\Dimensions_mannequin",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "282mm",
+   "sample_value": 282
+  },
+  {
+   "name": "Longueur_tibia",
+   "path": "\\Dimensions_mannequin",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "405mm",
+   "sample_value": 405
+  },
+  {
+   "name": "Longueur_cuisse",
+   "path": "\\Dimensions_mannequin",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "415mm",
+   "sample_value": 415
+  },
+  {
+   "name": "Longueur_buste",
+   "path": "\\Dimensions_mannequin",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "457mm",
+   "sample_value": 457
+  },
+  {
+   "name": "Longueur_bras",
+   "path": "\\Dimensions_mannequin",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "290mm",
+   "sample_value": 290
+  },
+  {
+   "name": "Longueur_avant_bras",
+   "path": "\\Dimensions_mannequin",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "260mm",
+   "sample_value": 260
+  },
+  {
+   "name": "Longueur_main",
+   "path": "\\Dimensions_mannequin",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "90mm",
+   "sample_value": 90
+  },
+  {
+   "name": "DV_Cheville",
+   "path": "\\Dimensions_mannequin",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "115mm",
+   "sample_value": 115
+  },
+  {
+   "name": "DH_Cheville",
+   "path": "\\Dimensions_mannequin",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "60mm",
+   "sample_value": 60
+  },
+  {
+   "name": "DH_Oeil_Tete",
+   "path": "\\Dimensions_mannequin",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "95mm",
+   "sample_value": 95
+  },
+  {
+   "name": "DV_Oeil_Cou",
+   "path": "\\Dimensions_mannequin",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "77,5mm",
+   "sample_value": 77.5
+  },
+  {
+   "name": "DV_Oeil_Tete",
+   "path": "\\Dimensions_mannequin",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "114mm",
+   "sample_value": 114
+  },
+  {
+   "name": "Longueur_cou",
+   "path": "\\Dimensions_mannequin",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "143,92mm",
+   "sample_value": 143.92
+  },
+  {
+   "name": "activite_X_HX",
+   "path": "\\Activite_des_contraintes",
+   "type": "BoolParam",
+   "unit": "",
+   "sample_value_text": "true",
+   "sample_value": true
+  },
+  {
+   "name": "activite_Z_HX",
+   "path": "\\Activite_des_contraintes",
+   "type": "BoolParam",
+   "unit": "",
+   "sample_value_text": "true",
+   "sample_value": true
+  },
+  {
+   "name": "activite_X_talon",
+   "path": "\\Activite_des_contraintes",
+   "type": "BoolParam",
+   "unit": "",
+   "sample_value_text": "true",
+   "sample_value": true
+  },
+  {
+   "name": "activite_Z_talon",
+   "path": "\\Activite_des_contraintes",
+   "type": "BoolParam",
+   "unit": "",
+   "sample_value_text": "true",
+   "sample_value": true
+  },
+  {
+   "name": "activite_X_pedale",
+   "path": "\\Activite_des_contraintes",
+   "type": "BoolParam",
+   "unit": "",
+   "sample_value_text": "false",
+   "sample_value": false
+  },
+  {
+   "name": "activite_Z_pedale",
+   "path": "\\Activite_des_contraintes",
+   "type": "BoolParam",
+   "unit": "",
+   "sample_value_text": "false",
+   "sample_value": false
+  },
+  {
+   "name": "activite_angle_semelle_tibia",
+   "path": "\\Activite_des_contraintes",
+   "type": "BoolParam",
+   "unit": "",
+   "sample_value_text": "true",
+   "sample_value": true
+  },
+  {
+   "name": "activite_angle_semelle_horizontale",
+   "path": "\\Activite_des_contraintes",
+   "type": "BoolParam",
+   "unit": "",
+   "sample_value_text": "false",
+   "sample_value": false
+  },
+  {
+   "name": "activite_hauteur_assise",
+   "path": "\\Activite_des_contraintes",
+   "type": "BoolParam",
+   "unit": "",
+   "sample_value_text": "false",
+   "sample_value": false
+  },
+  {
+   "name": "activite_distance_talon_pedale",
+   "path": "\\Activite_des_contraintes",
+   "type": "BoolParam",
+   "unit": "",
+   "sample_value_text": "true",
+   "sample_value": true
+  },
+  {
+   "name": "activite_profondeur_assise",
+   "path": "\\Activite_des_contraintes",
+   "type": "BoolParam",
+   "unit": "",
+   "sample_value_text": "false",
+   "sample_value": false
+  },
+  {
+   "name": "Profondeur",
+   "path": "\\Extrusion",
+   "type": "Length",
+   "unit": "mm",
+   "sample_value_text": "0,5mm",
+   "sample_value": 0.5
+  }
+ ]
+}

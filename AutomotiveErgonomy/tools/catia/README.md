@@ -20,3 +20,15 @@ Dans FreeCAD : barre **Ergonomie PDC** > **Importer un export CATIA (JSON)** app
   essai, envoyez-moi le JSON** : j'ajuste la macro d'après ce qu'il contient.
 - Les **réactions** (événements du Knowledge Advisor) ne sont peut-être pas exposées par l'automatisation : si elles manquent du JSON, il faudra les recopier à la main
   ou passer par un autre export.
+
+## Arbre de construction (deuxième version de la macro)
+Chaque pièce porte en plus `constructions` : `nodes` (ensembles géométriques, corps, éléments de surface/fil, fonctions de forme) et `sketches`.
+- `kind` / `type` : le type d'automatisation de l'élément (`HybridShapeLinePtPt`, `HybridShapePointCoord`, `Pad`, `Sketch`…) = la **commande qui l'a créé**.
+- `path` / `parent` / `index` : place dans l'arbre et ordre de création.
+- `inputs` : objets dont l'élément est issu (dépendances parent → enfant), quand CATIA les expose ; `parameters` : paramètres appartenant à l'élément.
+- `sketches` : géométries (points, droites, cercles, mode construction), contraintes et cotes de chaque esquisse.
+- Les tables de conception donnent leur fichier, leurs configurations et la configuration active (`design_table`).
+
+Dans FreeCAD, `ergonomy_core.catia_export` fournit `construction_tree`, `tree_text`, `creation_commands`, `children_of` et `sketches`.
+Ce volet n'est essayé que sur le faux modèle : les noms de propriétés réels peuvent différer. Relancer la macro sur ERGOMAN2D et renvoyer le JSON, avec le fichier
+Excel de la table `Dimensions_mannequin` (dimensions par percentile).

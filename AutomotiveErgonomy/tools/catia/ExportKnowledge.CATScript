@@ -22,6 +22,8 @@ Dim gParamCount
 Dim gRelCount
 Dim gSeen         ' documents deja exportes (dictionnaire)
 Dim gQuiet        ' vrai : aucune boite de message (essais automatiques)
+Dim gAllNodes     ' elements de l'arbre de construction, toutes pieces
+Dim gAllSketches
 
 '--- utilitaires --------------------------------------------------------------------------------------------------------
 
@@ -180,6 +182,41 @@ End Sub
 
 '--- relations ----------------------------------------------------------------------------------------------------------
 
+' table de conception : fichier source (Excel ou texte) et configurations, tels que l'automatisation les donne ; rien n'est modifie
+' (la configuration active n'est jamais changee). Le fichier source lui-meme contient les valeurs de tous les percentiles.
+Sub EmitDesignTable(r)
+    Dim cfgs, i, n, c, names, file, cand, k, v
+    On Error Resume Next
+    file = ""
+    cand = Array("FilePath", "PathName", "Path", "FileName", "Source", "Name")
+    For k = 0 To UBound(cand)
+        v = TryProp(r, cand(k))
+        If Not IsEmpty(v) Then
+            If VarType(v) = 8 Then
+                If Len(v) > 0 And InStr(v, ".") > 0 Then
+                    file = v
+                    Exit For
+                End If
+            End If
+        End If
+    Next
+    names = ""
+    Set cfgs = TryObj(r, "Configurations")
+    If Not cfgs Is Nothing Then
+        n = cfgs.Count
+        For i = 1 To n
+            Set c = TryItem(cfgs, i)
+            If Len(names) > 0 Then names = names & ", "
+            If c Is Nothing Then
+                names = names & "null"
+            Else
+                names = names & J(TryProp(c, "Name"))
+            End If
+        Next
+    End If
+    gOut = gOut & ", ""design_table"": {""file"": " & J(file) & ", ""configurations"": [" & names & "], ""active_configuration"": " & V2J(TryProp(r, "ActiveConfiguration")) & "}"
+End Sub
+
 Sub EmitRelation(r, path, first)
     Dim body, outp, outname, tn
     If Not first Then gOut = gOut & "," & vbLf
@@ -194,6 +231,7 @@ Sub EmitRelation(r, path, first)
     gOut = gOut & ", ""output_parameter"": " & J(outname)
     gOut = gOut & ", ""rank"": " & V2J(TryProp(r, "Rank"))
     gOut = gOut & ", ""activated"": " & V2J(TryProp(r, "Activated"))
+    If tn = "DesignTable" Then EmitDesignTable r
     gOut = gOut & "}"
     gRelCount = gRelCount + 1
 End Sub
@@ -231,6 +269,269 @@ Sub WalkRelations(rels, path, firstRef, depth)
     Next
 End Sub
 
+'--- constructions : arbre des ensembles, corps, esquisses et elements (type = commande de creation) -----------------------------------
+
+Dim gPart         ' CATPart en cours d'export
+Dim gNodes        ' JSON des noeuds de l'arbre de construction
+Dim gNodeCount
+Dim gSketches     ' JSON du detail des esquisses
+Dim gSketchCount
+
+' nom lisible d'un objet ou d'une reference (DisplayName pour une reference, Name sinon)
+Function RefName(o)
+    Dim n
+    If o Is Nothing Then
+        RefName = ""
+        Exit Function
+    End If
+    n = TryProp(o, "DisplayName")
+    If IsEmpty(n) Then n = TryProp(o, "Name")
+    If IsEmpty(n) Then n = ""
+    RefName = CStr(n)
+End Function
+
+' objets dont l'element est issu : proprietes d'entree courantes de l'automatisation (esquisse, profil, support, direction...)
+Function InputsJson(feature)
+    Dim cand, i, o, nm, out
+    cand = Array("Sketch", "Profile", "Profil", "Support", "Reference", "Direction", "Plane", "Origin", "Curve", "Surface", "Element", "Point1", "Point2", "FirstElement", "SecondElement")
+    out = ""
+    For i = 0 To UBound(cand)
+        Set o = TryObj(feature, cand(i))
+        If Not o Is Nothing Then
+            nm = RefName(o)
+            If Len(nm) > 0 Then
+                If Len(out) > 0 Then out = out & ", "
+                out = out & "{""role"": " & J(cand(i)) & ", ""name"": " & J(nm) & "}"
+            End If
+        End If
+    Next
+    InputsJson = "[" & out & "]"
+End Function
+
+' parametres propres a l'element (limites d'une extrusion, decalages, rayons...)
+Function OwnedParametersJson(feature)
+    Dim lst, i, n, p, out
+    On Error Resume Next
+    out = ""
+    Set lst = Nothing
+    Set lst = gPart.Parameters.SubList(feature, False)
+    If Err.Number <> 0 Then
+        Err.Clear
+        OwnedParametersJson = "[]"
+        Exit Function
+    End If
+    If lst Is Nothing Then
+        OwnedParametersJson = "[]"
+        Exit Function
+    End If
+    n = lst.Count
+    For i = 1 To n
+        Set p = lst.Item(i)
+        If Len(out) > 0 Then out = out & ", "
+        out = out & "{""name"": " & J(TryProp(p, "Name")) & ", ""type"": " & J(TypeName(p)) & ", ""value_text"": " & V2J(TryProp(p, "ValueAsString()")) & ", ""value"": " & V2J(TryProp(p, "Value")) & "}"
+    Next
+    OwnedParametersJson = "[" & out & "]"
+End Function
+
+Sub EmitNode(kind, name, path, parentPath, typ, idx, feature)
+    Dim inputs, params
+    If gNodeCount >= 6000 Then
+        If gNodeCount = 6000 Then NoteError path, "arbre de construction tronque a 6000 elements"
+        gNodeCount = gNodeCount + 1
+        Exit Sub
+    End If
+    inputs = "[]"
+    params = "[]"
+    If Not feature Is Nothing Then
+        inputs = InputsJson(feature)
+        params = OwnedParametersJson(feature)
+    End If
+    If gNodeCount > 0 Then gNodes = gNodes & "," & vbLf
+    gNodes = gNodes & "      {""kind"": " & J(kind) & ", ""name"": " & J(name) & ", ""path"": " & J(path) & ", ""parent"": " & J(parentPath)
+    gNodes = gNodes & ", ""type"": " & J(typ) & ", ""index"": " & idx
+    If Not feature Is Nothing Then
+        gNodes = gNodes & ", ""activity"": " & V2J(TryProp(feature, "Activity")) & ", ""comment"": " & V2J(TryProp(feature, "Comment"))
+    End If
+    gNodes = gNodes & ", ""inputs"": " & inputs & ", ""parameters"": " & params & "}"
+    gNodeCount = gNodeCount + 1
+End Sub
+
+' coordonnees d'un point d'esquisse sous forme [x, y] ; null si l'automatisation refuse
+Function PointXY(pt)
+    Dim a(1)
+    On Error Resume Next
+    If pt Is Nothing Then
+        PointXY = "null"
+        Exit Function
+    End If
+    Err.Clear
+    pt.GetCoordinates a
+    If Err.Number <> 0 Then
+        Err.Clear
+        PointXY = "null"
+    Else
+        PointXY = "[" & V2J(a(0)) & ", " & V2J(a(1)) & "]"
+    End If
+End Function
+
+Sub EmitSketch(sk, path, parentPath)
+    Dim ge, cs, i, n, e, c, geoms, cons, tn, pts, dimObj, refs, rn, cand, k, o
+    On Error Resume Next
+    geoms = ""
+    cons = ""
+    Set ge = TryObj(sk, "GeometricElements")
+    If Not ge Is Nothing Then
+        n = ge.Count
+        For i = 1 To n
+            Set e = TryItem(ge, i)
+            If Not e Is Nothing Then
+                tn = TypeName(e)
+                If Len(geoms) > 0 Then geoms = geoms & "," & vbLf
+                geoms = geoms & "        {""name"": " & J(TryProp(e, "Name")) & ", ""type"": " & J(tn) & ", ""construction"": " & V2J(TryProp(e, "Construction"))
+                If tn = "Point2D" Then
+                    geoms = geoms & ", ""point"": " & PointXY(e)
+                ElseIf tn = "Line2D" Then
+                    geoms = geoms & ", ""start"": " & PointXY(TryObj(e, "StartPoint")) & ", ""end"": " & PointXY(TryObj(e, "EndPoint"))
+                ElseIf tn = "Circle2D" Then
+                    geoms = geoms & ", ""center"": " & PointXY(TryObj(e, "CenterPoint")) & ", ""radius"": " & V2J(TryProp(e, "Radius"))
+                Else
+                    geoms = geoms & ", ""start"": " & PointXY(TryObj(e, "StartPoint")) & ", ""end"": " & PointXY(TryObj(e, "EndPoint"))
+                End If
+                geoms = geoms & "}"
+            End If
+        Next
+    End If
+    Set cs = TryObj(sk, "Constraints")
+    If Not cs Is Nothing Then
+        n = cs.Count
+        cand = Array("FirstElement", "SecondElement", "ThirdElement", "Reference1", "Reference2")
+        For i = 1 To n
+            Set c = TryItem(cs, i)
+            If Not c Is Nothing Then
+                refs = ""
+                For k = 0 To UBound(cand)
+                    Set o = TryObj(c, cand(k))
+                    rn = RefName(o)
+                    If Len(rn) > 0 Then
+                        If Len(refs) > 0 Then refs = refs & ", "
+                        refs = refs & "{""role"": " & J(cand(k)) & ", ""name"": " & J(rn) & "}"
+                    End If
+                Next
+                Set dimObj = TryObj(c, "Dimension")
+                If Len(cons) > 0 Then cons = cons & "," & vbLf
+                cons = cons & "        {""name"": " & J(TryProp(c, "Name")) & ", ""type"": " & V2J(TryProp(c, "Type")) & ", ""mode"": " & V2J(TryProp(c, "Mode"))
+                If dimObj Is Nothing Then
+                    cons = cons & ", ""dimension"": null"
+                Else
+                    cons = cons & ", ""dimension"": {""name"": " & J(TryProp(dimObj, "Name")) & ", ""value_text"": " & V2J(TryProp(dimObj, "ValueAsString()")) & ", ""value"": " & V2J(TryProp(dimObj, "Value")) & "}"
+                End If
+                cons = cons & ", ""references"": [" & refs & "]}"
+            End If
+        Next
+    End If
+    If gSketchCount > 0 Then gSketches = gSketches & "," & vbLf
+    gSketches = gSketches & "      {""path"": " & J(path) & ", ""parent"": " & J(parentPath) & ", ""support"": " & J(RefName(TryObj(sk, "Support")))
+    gSketches = gSketches & ", ""geometries"": [" & vbLf & geoms & vbLf & "      ], ""constraints"": [" & vbLf & cons & vbLf & "      ]}"
+    gSketchCount = gSketchCount + 1
+End Sub
+
+' parcourt une collection d'elements (HybridShapes, Shapes, Sketches...) : un noeud par element, le type est la commande de creation
+Sub WalkFeatures(coll, path, kindLabel, isSketch)
+    Dim i, n, f, nm, tn
+    On Error Resume Next
+    If coll Is Nothing Then Exit Sub
+    n = coll.Count
+    If Err.Number <> 0 Then
+        Err.Clear
+        Exit Sub
+    End If
+    For i = 1 To n
+        Set f = TryItem(coll, i)
+        If f Is Nothing Then
+            NoteError path, kindLabel & " " & i & " illisible"
+        Else
+            nm = CStr(TryProp(f, "Name"))
+            tn = TypeName(f)
+            EmitNode kindLabel, nm, path & "\" & nm, path, tn, i, f
+            If isSketch Then EmitSketch f, path & "\" & nm, path
+        End If
+    Next
+End Sub
+
+Sub WalkHybridBody(hb, path, parentPath, depth, idx)
+    Dim subs, i, n, child, nm
+    On Error Resume Next
+    If depth > 30 Then Exit Sub
+    EmitNode "HybridBody", CStr(TryProp(hb, "Name")), path, parentPath, TypeName(hb), idx, Nothing
+    WalkFeatures TryObj(hb, "HybridShapes"), path, "HybridShape", False
+    WalkFeatures TryObj(hb, "HybridSketches"), path, "Sketch", True
+    WalkFeatures TryObj(hb, "Sketches"), path, "Sketch", True
+    Set subs = TryObj(hb, "HybridBodies")
+    If Not subs Is Nothing Then
+        n = subs.Count
+        For i = 1 To n
+            Set child = TryItem(subs, i)
+            If Not child Is Nothing Then
+                nm = CStr(TryProp(child, "Name"))
+                WalkHybridBody child, path & "\" & nm, path, depth + 1, i
+            End If
+        Next
+    End If
+End Sub
+
+Sub WalkBody(b, path, parentPath, depth, idx)
+    Dim subs, i, n, child, nm
+    On Error Resume Next
+    If depth > 30 Then Exit Sub
+    EmitNode "Body", CStr(TryProp(b, "Name")), path, parentPath, TypeName(b), idx, Nothing
+    WalkFeatures TryObj(b, "Shapes"), path, "Shape", False
+    WalkFeatures TryObj(b, "Sketches"), path, "Sketch", True
+    Set subs = TryObj(b, "HybridBodies")
+    If Not subs Is Nothing Then
+        n = subs.Count
+        For i = 1 To n
+            Set child = TryItem(subs, i)
+            If Not child Is Nothing Then
+                nm = CStr(TryProp(child, "Name"))
+                WalkHybridBody child, path & "\" & nm, path, depth + 1, i
+            End If
+        Next
+    End If
+End Sub
+
+Sub ExportConstructions(part)
+    Dim hbs, bs, i, n, c, nm
+    Set gPart = part
+    gNodes = ""
+    gSketches = ""
+    gNodeCount = 0
+    gSketchCount = 0
+    Set hbs = TryObj(part, "HybridBodies")
+    If Not hbs Is Nothing Then
+        n = hbs.Count
+        For i = 1 To n
+            Set c = TryItem(hbs, i)
+            If Not c Is Nothing Then
+                nm = CStr(TryProp(c, "Name"))
+                WalkHybridBody c, nm, "", 0, i
+            End If
+        Next
+    End If
+    Set bs = TryObj(part, "Bodies")
+    If Not bs Is Nothing Then
+        n = bs.Count
+        For i = 1 To n
+            Set c = TryItem(bs, i)
+            If Not c Is Nothing Then
+                nm = CStr(TryProp(c, "Name"))
+                WalkBody c, nm, "", 0, i
+            End If
+        Next
+    End If
+    gAllNodes = gAllNodes + gNodeCount
+    gAllSketches = gAllSketches + gSketchCount
+End Sub
+
 '--- pieces -------------------------------------------------------------------------------------------------------------
 
 Sub ExportPart(partDoc, isFirstPart)
@@ -249,7 +550,9 @@ Sub ExportPart(partDoc, isFirstPart)
     gOut = gOut & vbLf & "    ]," & vbLf & "    ""relations"": [" & vbLf
     firstR(0) = True
     WalkRelations part.Relations, "", firstR, 0
-    gOut = gOut & vbLf & "    ]" & vbLf & "  }"
+    ExportConstructions part
+    gOut = gOut & vbLf & "    ]," & vbLf & "    ""constructions"": {" & vbLf & "      ""nodes"": [" & vbLf & gNodes & vbLf & "      ]," & vbLf
+    gOut = gOut & "      ""sketches"": [" & vbLf & gSketches & vbLf & "      ]" & vbLf & "    }" & vbLf & "  }"
 End Sub
 
 Sub WalkProduct(prod, firstPartRef, depth)
@@ -312,6 +615,8 @@ Sub CATMain()
     gErrCount = 0
     gParamCount = 0
     gRelCount = 0
+    gAllNodes = 0
+    gAllSketches = 0
     Set gSeen = CreateObject("Scripting.Dictionary")
     Set doc = CATIA.ActiveDocument
     tn = TypeName(doc)
@@ -332,8 +637,8 @@ Sub CATMain()
         WalkProduct doc.Product, firstPart, 0
     End If
     gOut = gOut & vbLf & "  ]," & vbLf & "  ""errors"": [" & vbLf & gErrors & vbLf & "  ]," & vbLf
-    gOut = gOut & "  ""counts"": {""parameters"": " & gParamCount & ", ""relations"": " & gRelCount & ", ""errors"": " & gErrCount & "}" & vbLf & "}" & vbLf
+    gOut = gOut & "  ""counts"": {""parameters"": " & gParamCount & ", ""relations"": " & gRelCount & ", ""construction_elements"": " & gAllNodes & ", ""sketches"": " & gAllSketches & ", ""errors"": " & gErrCount & "}" & vbLf & "}" & vbLf
     path = OutputPath(doc)
     WriteUtf8 path, gOut
-    Notify "Export termine : " & gParamCount & " parametre(s), " & gRelCount & " relation(s), " & gErrCount & " element(s) illisible(s)." & vbCrLf & path
+    Notify "Export termine : " & gParamCount & " parametre(s), " & gRelCount & " relation(s), " & gAllNodes & " element(s) de construction, " & gAllSketches & " esquisse(s), " & gErrCount & " element(s) illisible(s)." & vbCrLf & path
 End Sub
