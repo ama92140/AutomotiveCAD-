@@ -192,6 +192,8 @@ FIELD_ORDER = {
     "Knots": ("Elements", "Mode", "Direction", "Automatic", "Parameter", "Tolerance"),
     "Fair": ("Elements", "Energy", "Tolerance", "Edges"),
     "PointDeviation": ("Points", "Surfaces", "Signed", "Good", "Bad", "Ignore", "Indicators", "MaxPoints"),
+    "Patch": ("Points", "Curves", "StartSurface", "Stiffness", "Attraction", "Spacing", "SegmentsU", "SegmentsV", "DegreeU", "DegreeV",
+              "KeepEdges", "AutoTrim"),
     "Zebra": ("Elements", "Mode", "Angle", "StripeWidth", "DarkShare", "ImageFile", "Precision"),
     "Sections": ("Sections", "ApplyAll", "FirstContinuity", "FirstFace", "LastContinuity", "LastFace", "PreserveShape", "Alignment",
                  "Direction", "Point1", "SpineCurve", "AlignPoints", "PatchType", "ClosedV", "NormalToEnds", "Construction", "BodyType", "Rebuild",
@@ -412,6 +414,12 @@ LABELS = {
     ("SurfaceCurvature", "AutoRange"): {"*": "Intervalle automatique"}, ("SurfaceCurvature", "BlueValue"): {"*": "Valeur en bleu :"},
     ("SurfaceCurvature", "RedValue"): {"*": "Valeur en rouge :"}, ("SurfaceCurvature", "Precision"): {"*": "Précision du maillage :"},
     **{(k, "Elements"): {"*": "Courbes ou faces :"} for k in ("Rebuild", "Fit", "ChangeDegree", "Knots", "Fair")},
+    ("Patch", "Points"): {"*": "Points ou nuage :"}, ("Patch", "Curves"): {"*": "Courbes et bords :"},
+    ("Patch", "StartSurface"): {"*": "Surface de départ :"}, ("Patch", "Stiffness"): {"*": "Rigidité :"},
+    ("Patch", "Attraction"): {"*": "Attraction de la surface de départ :"}, ("Patch", "Spacing"): {"*": "Espacement des échantillons :"},
+    ("Patch", "SegmentsU"): {"*": "Portées U :"}, ("Patch", "SegmentsV"): {"*": "Portées V :"}, ("Patch", "DegreeU"): {"*": "Degré U :"},
+    ("Patch", "DegreeV"): {"*": "Degré V :"}, ("Patch", "KeepEdges"): {"*": "Conserver les bords"},
+    ("Patch", "AutoTrim"): {"*": "Limiter au contour"},
     ("PointDeviation", "Points"): {"*": "Points ou maillage :"}, ("PointDeviation", "Surfaces"): {"*": "Surfaces de référence :"},
     ("PointDeviation", "Signed"): {"*": "Écarts signés"}, ("PointDeviation", "Good"): {"*": "Bon point (bleu) :"},
     ("PointDeviation", "Bad"): {"*": "Mauvais point (rouge) :"}, ("PointDeviation", "Ignore"): {"*": "Ignorer au-delà de (0 = aucun) :"},
@@ -635,6 +643,8 @@ SECTIONS_BY_KIND = {
     "Rebuild": {"Éléments": ("Elements",), "Structure": ("DegreeU", "DegreeV", "PointsU", "PointsV")},
     "Fit": {"Éléments": ("Elements",), "Ajustement": ("Tolerance", "DegreeU", "DegreeV", "MaxPoints")},
     "ChangeDegree": {"Éléments": ("Elements",), "Degré": ("DegreeU", "DegreeV")},
+    "Patch": {"Données": ("Points", "Curves", "Spacing"), "Surface de départ": ("StartSurface", "Attraction", "KeepEdges"),
+              "Forme": ("Stiffness", "SegmentsU", "SegmentsV", "DegreeU", "DegreeV"), "Contour": ("AutoTrim",)},
     "PointDeviation": {"Éléments": ("Points", "Surfaces"), "Seuils": ("Signed", "Good", "Bad", "Ignore"), "Affichage": ("Indicators", "MaxPoints")},
     "Fair": {"Éléments": ("Elements",), "Lissage": ("Energy", "Tolerance", "Edges")},
     "Knots": {"Éléments": ("Elements",), "Nœuds": ("Mode", "Direction", "Automatic", "Parameter", "Tolerance")},
@@ -811,7 +821,7 @@ DEFAULT_PLACEHOLDERS = {"AxisRef": "Défaut (axe Z)", "RefDirection": "Aucune s�
 
 #: type d'élément attendu par les champs de sélection sans ambiguïté (les autres acceptent arête, face ou objet entier) :
 #: un clic sur un autre type d'élément est refusé avec un message (sélection depuis la vue 3D)
-EXPECTED_SUB = {"FirstFace": "Face", "LastFace": "Face", "EditEdge": "Edge", "Limit1": "Vertex", "Limit2": "Vertex", "Face1": "Face", "Face2": "Face", "RefPlane": "Face", "RefSurface": "Face", "TargetSurface": "Face",
+EXPECTED_SUB = {"StartSurface": "Face", "FirstFace": "Face", "LastFace": "Face", "EditEdge": "Edge", "Limit1": "Vertex", "Limit2": "Vertex", "Face1": "Face", "Face2": "Face", "RefPlane": "Face", "RefSurface": "Face", "TargetSurface": "Face",
                 "Support1": "Face", "Support2": "Face", "RefPoint": "Vertex", "Points": "Vertex", "ProjSurface": "Face",
                 "Support": "Face", "BisectorPoint": "Vertex", "Surface": "Face", "StartPoint": "Vertex"}
 
@@ -996,7 +1006,7 @@ def apply_action(entry_kind, obj, action):
         obj.RefPoint = None
         obj.FromEnd = bool((here - b).Length < (here - a).Length)
 
-DIALOG_TITLE = {"Thicken": "Épaissir", "PatchOpenings": "Boucher les ouvertures", "Ruled": "Surface réglée", "BoundedPlane": "Plan limité", "Tube": "Tube", "HighlightLines": "Lignes de brillance", "SurfaceCurvature": "Analyse de courbure surfacique", "Zebra": "Zébra et environnement", "Rebuild": "Reconstruire", "Fit": "Ajuster à la tolérance", "ChangeDegree": "Changer le degré", "Knots": "Nœuds", "Fair": "Lissage", "PointDeviation": "Écart de points", "Sections": "Surface par courbes", "CurveMesh": "Surface par maillage de courbes", "MatchEdge": "Raccord d'arête", "Poles": "Pôles et nœuds", "Blend": "Définition de la surface de raccord", "Extrude": "Définition de l'extrusion", "Revolve": "Définition de la surface de révolution",
+DIALOG_TITLE = {"Thicken": "Épaissir", "PatchOpenings": "Boucher les ouvertures", "Ruled": "Surface réglée", "BoundedPlane": "Plan limité", "Tube": "Tube", "HighlightLines": "Lignes de brillance", "SurfaceCurvature": "Analyse de courbure surfacique", "Zebra": "Zébra et environnement", "Rebuild": "Reconstruire", "Fit": "Ajuster à la tolérance", "ChangeDegree": "Changer le degré", "Knots": "Nœuds", "Fair": "Lissage", "PointDeviation": "Écart de points", "Patch": "Patch", "Sections": "Surface par courbes", "CurveMesh": "Surface par maillage de courbes", "MatchEdge": "Raccord d'arête", "Poles": "Pôles et nœuds", "Blend": "Définition de la surface de raccord", "Extrude": "Définition de l'extrusion", "Revolve": "Définition de la surface de révolution",
                 "Sphere": "Définition de la sphère", "Cylinder": "Définition du Cylindre", "Boundary": "Définition de la courbe frontière", "TritangentFillet": "Définition du congé tritangent", "ShapeFillet": "Définition du congé de raccordement", "VariableFillet": "Congé de rayon variable",
                 "ChordFillet": "Congé à longueur de corde", "EdgeFillet": "Définition du congé", "FaceFillet": "Congé face-face", "Offset": "Définition de la surface décalée", "VariableOffset": "Définition de la surface décalée variable",
                 "RoughOffset": "Définition de la surface décalée floue", "Sweep": "Définition de la surface de balayage", "Helix": "Définition de la courbe Hélice", "Spiral": "Définition de la courbe Spirale",
