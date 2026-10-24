@@ -95,7 +95,7 @@ def test_constraint_face_is_required_and_other_ends_stay_g0(doc):
     s.LastContinuity = "G0 (Position)"
     s.Rebuild = "Manuel"
     doc.recompute()
-    assert s.OperationSuccess and "AS_OPTION_NOT_APPLIED" in _codes(s)
+    assert s.OperationSuccess and "AS_FIT_REPORT" in _codes(s)                       # the reconstruction is applied
 
 
 def test_g2_reproduces_the_curvature_of_a_cylindrical_support(doc):
@@ -249,3 +249,62 @@ def test_alignment_by_segments_matches_corners(doc):
     s.Sections = [(a, [""]), (c, [""])]
     doc.recompute()
     assert not s.OperationSuccess and "AS_INPUT_INVALID" in _codes(s)
+
+
+# ------------------------------------------------------------------------- Rhino styles and reconstruction
+def _fit(s):
+    return next(d.data for d in load_diagnostics(s).items if d.code == "AS_FIT_REPORT")
+
+
+def test_manual_and_automatic_rebuild_set_the_pole_count_along_the_sections(doc):
+    s, _floor, sections = _setup(doc)
+    s.Rebuild, s.RebuildPoints = "Manuel", 9
+    doc.recompute()
+    assert s.OperationSuccess, _codes(s)
+    surf = s.Shape.Faces[0].Surface
+    assert _fit(s)["poles"] == [9] and surf.NbUPoles == 9 and _fit(s)["max_deviation"] < 0.1
+    s.RebuildPoints = 6
+    doc.recompute()
+    assert s.Shape.Faces[0].Surface.NbUPoles == 6
+    s.Rebuild, s.TolG0 = "Automatique", 0.05
+    doc.recompute()
+    assert s.OperationSuccess and 4 <= s.Shape.Faces[0].Surface.NbUPoles <= 12
+
+
+def test_loose_construction_uses_the_section_poles_and_approaches_the_middle_section(doc):
+    s, _floor, sections = _setup(doc)
+    doc.recompute()
+    exact = s.Shape.Faces[0].Area
+    s.Construction = "Points de spline"
+    s.Rebuild, s.RebuildPoints = "Manuel", 7
+    doc.recompute()
+    assert s.OperationSuccess, _codes(s)
+    surf = s.Shape.Faces[0].Surface
+    assert surf.NbUPoles == 7 and surf.NbVPoles == 3                                    # the poles of the three sections
+    assert s.Shape.Faces[0].Area == pytest.approx(exact, rel=0.15) and s.Shape.Faces[0].Area < exact       # loose : pulled under the arches
+    assert "AS_OPTION_NOT_APPLIED" not in _codes(s)
+
+
+def test_straight_construction_is_degree_one_across_and_passes_through_every_section(doc):
+    s, _floor, sections = _setup(doc)
+    s.Construction = "Sections droites"
+    doc.recompute()
+    assert s.OperationSuccess, _codes(s)
+    surf = s.Shape.Faces[0].Surface
+    assert surf.VDegree == 1 and surf.NbVPoles == 3
+    for o in sections:
+        e = o.Shape.Edges[0]
+        for t in (0.0, 0.5, 1.0):
+            p = e.valueAt(e.FirstParameter + t * (e.LastParameter - e.FirstParameter))
+            assert s.Shape.distToShape(Part.Vertex(p))[0] < 0.05
+
+
+def test_simple_construction_uses_few_poles_and_conflicts_with_constraints_are_reported(doc):
+    s, floor, _sections = _setup(doc)
+    s.Construction = "Simple"
+    doc.recompute()
+    assert s.OperationSuccess, _codes(s)
+    assert s.Shape.Faces[0].Surface.NbUPoles < 30
+    s.FirstContinuity, s.FirstFace = "G1 (Tangence)", (floor, ["Face1"])
+    doc.recompute()
+    assert s.OperationSuccess and "AS_OPTION_NOT_APPLIED" in _codes(s)               # styles need free ends: G1 wins, with a warning

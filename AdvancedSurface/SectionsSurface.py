@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 
 """
-AdvancedSurface — Surface par courbes (NX « Through Curves »)
+AdvancedSurface — Surface par courbes (NX « Through Curves » et styles de « Surface par sections » de Rhino)
 
 Surface lissée passant par une suite de sections (courbes ordonnées), avec continuité de position, tangente ou courbure
 (G0, G1, G2) à la première et à la dernière section par rapport à une face de contrainte.
@@ -23,6 +23,7 @@ import numpy as np
 import FreeCAD as App
 import Part
 
+from advanced_surface_core import nurbs_fit as NF
 from advanced_surface_core.diagnostic import AsInputError
 from advanced_surface_core.results import ensure_result_properties
 from WireframeFeatures import _is_unset, _journal, _prop, _v
@@ -33,7 +34,7 @@ ALIGNMENTS = ["Paramètre", "Longueur d'arc", "Par points", "Distance", "Angle",
 _IMPLEMENTED = list(ALIGNMENTS)
 CONTINUITY = ["G0 (Position)", "G1 (Tangence)", "G2 (Courbure)"]
 PATCH_TYPES = ["Multiple", "Unique", "Suivre les chaînes"]
-CONSTRUCTIONS = ["Normale", "Points de spline", "Simple"]
+CONSTRUCTIONS = ["Normale", "Points de spline", "Simple", "Sections droites"]
 BODY_TYPES = ["Surface", "Solide"]
 REBUILD = ["Aucun", "Manuel", "Automatique"]
 _SAMPLES = 80
@@ -357,14 +358,14 @@ def _read(obj):
                     levels = tuple(1 if k == side else l for k, l in enumerate(levels))
                     faces[side] = ("plane", n if float(np.dot(n, toward)) >= 0 else -n)
     unapplied = []
+    construction, rebuild = str(obj.Construction), str(obj.Rebuild)
+    if construction != CONSTRUCTIONS[0] and (max(levels) > 0 or bool(obj.PreserveShape) or bool(obj.ClosedV) or str(obj.PatchType) == PATCH_TYPES[1]):
+        unapplied.append("Construction « %s » avec des contraintes G1/G2, « Conserver la forme », « Fermé en V » ou un patch unique" % construction)
+        construction = CONSTRUCTIONS[0]
     if bool(obj.PreserveShape) and mode != ALIGNMENTS[0]:
         unapplied.append("Conserver la forme (seulement avec l'alignement Paramètre)")
     if str(obj.PatchType) == PATCH_TYPES[2]:
         unapplied.append("Type de patch « %s »" % PATCH_TYPES[2])
-    if str(obj.Construction) != CONSTRUCTIONS[0]:
-        unapplied.append("Construction « %s »" % obj.Construction)
-    if str(obj.Rebuild) != REBUILD[0]:
-        unapplied.append("Reconstruction « %s »" % obj.Rebuild)
     tolerances = (float(obj.TolG0), float(obj.TolG1), float(obj.TolG2))
     if min(tolerances) <= 0.0:
         raise AsInputError("AS_INPUT_INVALID", "Tolérances : des valeurs positives sont attendues.", location="Sections",
@@ -378,7 +379,85 @@ def _read(obj):
     return {"sections": sections, "closed": closed[0], "levels": levels, "faces": faces, "unapplied": unapplied,
             "raw": [Part.Wire(Part.__sortEdges__(s.Edges)) if len(s.Edges) > 1 else Part.Wire(s.Edges) for s in shapes],
             "tolerances": tolerances, "preserve": bool(obj.PreserveShape) and mode == ALIGNMENTS[0], "degree": degree, "patch": patch,
-            "closed_v": bool(obj.ClosedV) and patch != PATCH_TYPES[0], "solid": str(obj.BodyType) == BODY_TYPES[1]}
+            "closed_v": bool(obj.ClosedV) and patch != PATCH_TYPES[0], "solid": str(obj.BodyType) == BODY_TYPES[1],
+            "construction": construction, "rebuild": rebuild, "rebuild_points": int(getattr(obj, "RebuildPoints", 12)),
+            "original_poles": [_original_pole_count(s) for s in shapes]}
+
+
+def _original_pole_count(shape):
+    """Pole count of a section made of one curve (0 when it has several edges)."""
+    try:
+        return int(shape.Edges[0].Curve.toBSpline(shape.Edges[0].FirstParameter, shape.Edges[0].LastParameter).NbPoles) if len(shape.Edges) == 1 else 0
+    except Exception:
+        return 0
+
+
+def _section_parameters(sections):
+    """Parameters in [0, 1] of the sections across the surface (cumulated mean distance between consecutive sections)."""
+    stack = np.array(sections)
+    chord = np.linalg.norm(np.diff(stack, axis=0), axis=2)
+    t = np.concatenate([[0.0], np.cumsum(chord.mean(axis=1))])
+    return t / t[-1]
+
+
+def _styled_surface(spec):
+    """Rhino-style constructions from the aligned sections: « Points de spline » (loose : the poles of the sections are the poles of
+    the surface, which only approaches the middle sections), « Sections droites » (straight : degree 1 between the sections) and
+    « Simple » (the lightest surface within the position tolerance). Sections are first rebuilt to a common pole count, so their
+    alignment is kept."""
+    sections = [np.asarray(s) for s in spec["sections"]]
+    mode = spec["construction"]
+    m = len(sections)
+    originals = [n for n in spec["original_poles"] if n > 0]
+    n = spec["rebuild_points"] if spec["rebuild"] == REBUILD[1] and spec["rebuild_points"] >= 4 else (max(originals) if originals else 12)
+    n = max(4, n)
+    if mode == CONSTRUCTIONS[2]:                                                # simple : fewest poles within the tolerance
+        n = max(NF.smallest_curve_fit(s, 3, 0.5 * spec["tolerances"][0], 120)[3] for s in sections)
+    poles = np.array([NF.fit_curve(s, n, min(3, n - 1))[0] for s in sections])        # (m, n, 3)
+    t = _section_parameters(sections)
+    uk, um = NF.uniform_knots(n, min(3, n - 1))
+    degree_v = 1 if mode == CONSTRUCTIONS[3] else min(max(1, spec["degree"]), 3, m - 1)
+    if degree_v == 1:
+        vk, vm = [float(x) for x in t], [2] + [1] * (m - 2) + [2]
+    else:
+        d, mm = NF.uniform_knots(m, degree_v)
+        vk, vm = [float(x) for x in d], [int(x) for x in mm]
+    surf = Part.BSplineSurface()
+    surf.buildFromPolesMultsKnots([[_fc(poles[s, i]) for s in range(m)] for i in range(n)], [int(x) for x in um], vm, [float(x) for x in uk], vk,
+                                  False, False, min(3, n - 1), degree_v)
+    return surf.toShape(), surf
+
+
+def _rebuild_result(face, mode, points, tol):
+    """The surface of ``face`` refitted along the sections with ``points`` poles (manual) or the fewest within ``tol`` (automatic);
+    returns (face, deviation, poles) or None when the result cannot be refitted."""
+    surface = face.Faces[0].Surface if face.Faces else None
+    if surface is None or not hasattr(surface, "NbUPoles") or surface.isUPeriodic() or surface.isVPeriodic():
+        return None
+    u0, u1, v0, v1 = face.Faces[0].ParameterRange
+    nv, pv = surface.NbVPoles, surface.VDegree
+    mu, mv = 90, max(4 * nv, 40)
+    grid = np.array([[[surface.value(u, v).x, surface.value(u, v).y, surface.value(u, v).z] for v in np.linspace(v0, v1, mv)]
+                     for u in np.linspace(u0, u1, mu)])
+    params = (np.linspace(0.0, 1.0, mu), np.linspace(0.0, 1.0, mv))              # the surface parameters themselves : no mismatch floor
+    if mode == REBUILD[1]:
+        poles, _p, dev = NF.fit_surface(grid, max(points, 4), nv, 3, pv, params)
+    else:
+        low, high = 4, 80
+        poles, _p, dev = NF.fit_surface(grid, high, nv, 3, pv, params)
+        while high - low > 1:
+            mid = (low + high) // 2
+            trial = NF.fit_surface(grid, mid, nv, 3, pv, params)
+            if trial[2] <= tol:
+                high, poles, dev = mid, trial[0], trial[2]
+            else:
+                low = mid
+    ku, mu_ = NF.uniform_knots(poles.shape[0], 3)
+    vk, vm = [float(x) for x in surface.getVKnots()], [int(x) for x in surface.getVMultiplicities()]
+    new = Part.BSplineSurface()
+    new.buildFromPolesMultsKnots([[_fc(poles[i, j]) for j in range(nv)] for i in range(poles.shape[0])], [int(x) for x in mu_],
+                                 vm, [float(x) for x in ku], vk, False, False, 3, pv)
+    return new.toShape(), float(dev), poles.shape[0]
 
 
 def _constraint_rows(pts, neighbour, face, outward):
@@ -518,7 +597,9 @@ def _cap(face_or_shell, ends, topdata):
 def _compute(spec, topdata):
     sections, closed, levels, faces = spec["sections"], spec["closed"], spec["levels"], spec["faces"]
     surf = None
-    if not spec["preserve"] and not spec["closed_v"]:                          # our own interpolation keeps the chosen alignment
+    if spec["construction"] != CONSTRUCTIONS[0]:                                # Rhino-style construction from the section poles
+        face, surf = _styled_surface(spec)
+    elif not spec["preserve"] and not spec["closed_v"]:                        # our own interpolation keeps the chosen alignment
         face, surf = _constrained_surface(spec)
     else:                                                                       # OpenCASCADE loft (may rotate the seams)
         wires = list(spec["raw"]) if spec["preserve"] else [_curve_from(r, closed) for r in sections]
@@ -528,6 +609,16 @@ def _compute(spec, topdata):
             raise AsInputError("AS_RESULT_INVALID", "Surface par courbes : construction impossible (%s)." % exc, location="Sections") from exc
         if face.isNull() or not face.Faces:
             raise AsInputError("AS_RESULT_INVALID", "Surface par courbes : surface vide.", location="Sections")
+    if spec["rebuild"] != REBUILD[0] and spec["construction"] != CONSTRUCTIONS[2]:
+        rebuilt = None if spec["solid"] else _rebuild_result(face, spec["rebuild"], spec["rebuild_points"], 0.5 * spec["tolerances"][0])
+        if rebuilt is None:
+            topdata.diagnostics.warning("AS_OPTION_NOT_APPLIED", location="Sections",
+                                        message_fr="Surface par courbes : la reconstruction demande une surface non périodique et pas de corps solide.")
+        else:
+            face, fit_dev, poles_u = rebuilt
+            surf = None
+            topdata.diagnostics.info("AS_FIT_REPORT", location="Sections", data={"max_deviation": fit_dev, "poles": [poles_u]},
+                                     message_fr="Surface par courbes : reconstruite avec %d points le long des sections, écart %.4g mm." % (poles_u, fit_dev))
     if spec["solid"] and closed and not spec["closed_v"]:
         face = _cap(face, [_curve_from(sections[0], True), _curve_from(sections[-1], True)], topdata)
     elif spec["solid"]:
@@ -597,6 +688,8 @@ def make_sections_surface_object(doc, name="AdvancedSectionsSurface"):
         _prop(obj, "App::PropertyEnumeration", pname, text)
         setattr(obj, pname, choices)
         setattr(obj, pname, choices[0])
+    _prop(obj, "App::PropertyInteger", "RebuildPoints", "Nombre de points le long des sections (reconstruction manuelle)")
+    obj.RebuildPoints = 12
     _prop(obj, "App::PropertyBool", "ClosedV", "Fermé en V")
     _prop(obj, "App::PropertyBool", "NormalToEnds", "Normale aux sections d'extrémité")
     _prop(obj, "App::PropertyInteger", "Degree", "Degré dans la direction des sections")
