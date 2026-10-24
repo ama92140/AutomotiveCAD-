@@ -237,6 +237,8 @@ ICONS = {
 
 #: commandes historiques (hors catalogue) : même principe
 LEGACY_ICONS = {
+    "AdvancedSurface_GrpConstruction": "G_Construction", "AdvancedSurface_GrpMoreElements": "I_Extremum",
+    "AdvancedSurface_GrpSpecialCurves": "I_Helix",     # icônes des menus déroulants de la barre « Éléments de construction »
     "AdvancedSurface_Loft": "I_MultiSectionCmd", "AdvancedSurface_Sweep": "I_Sweep", "AdvancedSurface_Fill": "I_Fill",
     "AdvancedSurface_ThroughCurves": "I_CldMultiSection", "AdvancedSurface_Offset": "I_Offset",
     "AdvancedSurface_Blend": "I_SurfaceBlend", "AdvancedSurface_ConstructionPoint": "I_Point",
@@ -316,10 +318,9 @@ LAYOUT = [
               (_A + "WfCorner", _A + "WfConnect", _A + "WfConic", _A + "WfHelix", _A + "WfSpiral", _A + "WfSpine", _A + "Contour")),
     ]),
     ("Opérations filaires", [
-        Group(_A + "GrpWireOps", "Opérations filaires", "Intersection, projection, courbe parallèle, combinaison, ligne de reflet et isoparamétrique",
-              (_A + "WfIntersection", _A + "WfProjection", _A + "WfParallel", _A + "WfCombine", _A + "ReflectLine",
-               _A + "Isoparametric")),
-        _A + "Offset3D",
+        Group(_A + "GrpWireOps", "Opérations filaires", "Intersection, projection, courbe parallèle, décalage de courbe 3D, combinaison, ligne de reflet et isoparamétrique",
+              (_A + "WfIntersection", _A + "WfProjection", _A + "WfParallel", _A + "Offset3D", _A + "WfCombine",
+               _A + "ReflectLine", _A + "Isoparametric")),
         Group(_A + "GrpExtract", "Extraction", "Limite, extraction et extraction multiple",
               (_A + "WfBoundary", _A + "Extract", _A + "MultipleExtract")),
     ]),

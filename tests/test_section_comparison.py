@@ -159,7 +159,11 @@ def test_command_api_exposes_step19_commands(doc):
     names = {tool["name"] for tool in CommandAPI(doc).list_tools()}
     assert {"AUTO_ExtractSection", "AUTO_CompareSections",
             "AUTO_DescribeSectionComparison",
-            "AUTO_ExportSectionComparisonReport"}.issubset(names)
+            "AUTO_ExportSectionComparisonReport",
+            "AUTO_ValidateRoofSectionContract",
+            "AUTO_ValidateSideMasterContract",
+            "AUTO_GenerateSideMasterSurface",
+            "AUTO_ValidateSemanticSplitContract"}.issubset(names)
 
 
 def test_command_api_compare_describe_and_export(doc, tmp_path):
@@ -214,6 +218,9 @@ def test_section_core_has_no_gui_or_network_imports():
     paths = [ROOT / "Automotive/core/geometry/section_extractor.py",
              ROOT / "Automotive/core/geometry/section_metrics.py",
              ROOT / "Automotive/core/geometry/section_compare.py",
+             ROOT / "Automotive/core/geometry/section_vdl_validation.py",
+             ROOT / "Automotive/core/geometry/side_master_vdl_validation.py",
+             ROOT / "Automotive/core/geometry/side_master_surface.py",
              ROOT / "Automotive/section_comparison_api.py"]
     for path in paths:
         tree = ast.parse(path.read_text(encoding="utf-8"))

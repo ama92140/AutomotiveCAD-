@@ -176,6 +176,75 @@ def test_sequence_stops_on_first_execution_failure():
     assert [entry[0] for entry in bridge.executions] == ["A"]
 
 
+def _valid_vdl_payload():
+    return {
+        "schema_version": "vdl-1.0",
+        "request_id": "runtime-vdl-001",
+        "zone": "driver_zone",
+        "frame": "vehicle.VODM",
+        "vehicle_context": {
+            "segment": "C-SUV", "architecture": "HEV", "drive_side": "left",
+        },
+        "anchors": {
+            "h_point": {
+                "value_mm": [1250.0, -355.0, 620.0],
+                "source_id": "VehicleContext.Hx", "status": "imported", "confidence": 1.0,
+            },
+            "heel_point": {
+                "value_mm": [1561.496, -355.0, 120.0],
+                "source_id": "Ergonomics.AA27", "status": "calculated", "confidence": 0.9,
+            },
+        },
+        "resources": {
+            "mannequin_resource_id": "H50/Mannequin_50_pct", "row": 1, "side": "driver",
+        },
+        "preconditions": {"anchor_tolerance_mm": 0.1},
+        "requirements": ["preserve_pedal_clearance"],
+        "operations": ["place_mannequin"],
+        "validation": ["local_ergonomics_check"],
+        "objectives": [],
+    }
+
+
+def test_vdl_runtime_dry_runs_and_requires_human_confirmation():
+    bridge = FakeBridge()
+    runtime = SafeAgentRuntime(bridge)
+    plan = runtime.propose_vdl(_valid_vdl_payload())
+    assert plan["agent"] == "spatial-vdl"
+    assert plan["status"] == "CONFIRMATION_REQUIRED"
+    assert plan["metadata"]["request_id"] == "runtime-vdl-001"
+    assert [item[0] for item in bridge.dry_runs] == [
+        "AUTO_ValidateDriverZoneContract", "AUTO_PlaceMannequin",
+        "AUTO_ValidateErgonomics"
+    ]
+    assert bridge.executions == []
+    with pytest.raises(RuntimeError, match="Confirmation"):
+        runtime.execute(plan["plan_id"])
+
+
+def test_vdl_runtime_executes_only_after_matching_digest_confirmation():
+    bridge = FakeBridge()
+    runtime = SafeAgentRuntime(bridge)
+    plan = runtime.propose_vdl(_valid_vdl_payload())
+    result = runtime.confirm_and_execute(plan["plan_id"], plan["digest"])
+    assert result["status"] == "EXECUTED"
+    assert [item[0] for item in bridge.executions] == [
+        "AUTO_ValidateDriverZoneContract", "AUTO_PlaceMannequin",
+        "AUTO_ValidateErgonomics"
+    ]
+
+
+def test_vdl_runtime_refuses_unimplemented_geometry_before_bridge():
+    bridge = FakeBridge()
+    payload = _valid_vdl_payload()
+    payload["operations"] = ["construct_steering_envelope"]
+    with pytest.raises(RuntimeError, match="NO_COMMAND_MAPPING"):
+        SafeAgentRuntime(bridge).propose_vdl(payload)
+    assert bridge.plans == []
+    assert bridge.dry_runs == []
+    assert bridge.executions == []
+
+
 def test_ergonomics_requires_explicit_mannequin_resource():
     with pytest.raises(ValueError, match="identifiant réel"):
         ErgonomicsPilotAgent().propose("Pose un mannequin et vérifie les angles")

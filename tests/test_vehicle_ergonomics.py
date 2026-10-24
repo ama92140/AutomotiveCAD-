@@ -29,7 +29,8 @@ from automotive_core.command_api import CommandAPI
 pytestmark = pytest.mark.freecad
 
 ERGO_TOOLS = (
-    "AUTO_AuditErgoData", "AUTO_CreateDriverErgonomics",
+    "AUTO_AuditErgoData", "AUTO_ValidateDriverZoneContract",
+    "AUTO_CreateDriverErgonomics",
     "AUTO_CompareErgonomicReferences", "AUTO_SyncDriverHPoint",
     "AUTO_ComputeDriverHeelPoint", "AUTO_SyncDriverHeelPoint",
     "AUTO_ListMannequins", "AUTO_PlaceMannequin",
@@ -235,6 +236,51 @@ def test_heel_fallback_is_marked_heuristic(doc, api, core_errors):
         assert get_driver_ergonomics(doc2).HeelPointSource == "USER"
     finally:
         App.closeDocument(doc2.Name)
+
+
+def test_vdl_anchor_gate_matches_document_without_mutation(doc, api, core_errors):
+    _legacy_vehicle(doc, hx=1000.0, hy=400.0, hz=280.0)
+    assert api.run_command("AUTO_CreateVehicleContext").ok
+    assert api.run_command(
+        "AUTO_SyncDriverHPoint", params={"direction": "vehicle_to_reference"}).ok
+    assert api.run_command(
+        "AUTO_SyncDriverHeelPoint", params={"x": 1350.0, "y": 400.0, "z": 80.0}).ok
+    params = {
+        "h_x": 1000.0, "h_y": 400.0, "h_z": 280.0,
+        "heel_x": 1350.0, "heel_y": 400.0, "heel_z": 80.0,
+        "tolerance_mm": 0.001,
+    }
+    before = [(o.Name, tuple(o.PropertiesList)) for o in doc.Objects]
+    undo_before = list(doc.UndoNames)
+    dry = api.run_command("AUTO_ValidateDriverZoneContract", params=params, dry_run=True)
+    assert dry.ok, dry.message
+    executed = api.run_command("AUTO_ValidateDriverZoneContract", params=params)
+    assert executed.ok, executed.message
+    summary = json.loads(executed.message)
+    assert summary["status"] == "MATCH"
+    assert summary["mutated"] is False
+    assert list(doc.UndoNames) == undo_before
+    assert [(o.Name, tuple(o.PropertiesList)) for o in doc.Objects] == before
+
+
+def test_vdl_anchor_gate_blocks_dry_run_on_divergence(doc, api, core_errors):
+    _legacy_vehicle(doc, hx=1000.0, hy=400.0, hz=280.0)
+    assert api.run_command("AUTO_CreateVehicleContext").ok
+    assert api.run_command(
+        "AUTO_SyncDriverHPoint", params={"direction": "vehicle_to_reference"}).ok
+    assert api.run_command(
+        "AUTO_SyncDriverHeelPoint", params={"x": 1350.0, "y": 400.0, "z": 80.0}).ok
+    report = api.run_command(
+        "AUTO_ValidateDriverZoneContract",
+        params={
+            "h_x": 1010.0, "h_y": 400.0, "h_z": 280.0,
+            "heel_x": 1350.0, "heel_y": 400.0, "heel_z": 80.0,
+            "tolerance_mm": 0.1,
+        },
+        dry_run=True,
+    )
+    assert not report.ok
+    assert "divergence" in report.message.lower()
 
 
 # ---------------------------------------------------------------------------

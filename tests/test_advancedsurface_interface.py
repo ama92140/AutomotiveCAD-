@@ -285,7 +285,8 @@ def test_icon_importer_converts_a_bmp_with_transparent_background(tmp_path):
 def test_legacy_commands_have_icons_too():
     legacy = {"AdvancedSurface_Loft", "AdvancedSurface_Sweep", "AdvancedSurface_Fill", "AdvancedSurface_ThroughCurves",
               "AdvancedSurface_Offset", "AdvancedSurface_Blend", "AdvancedSurface_ConstructionPoint", "AdvancedSurface_ConstructionLine"}
-    assert set(FC.LEGACY_ICONS) == legacy and all(FC.icon_for_command(c) for c in legacy)
+    assert legacy <= set(FC.LEGACY_ICONS) and all(FC.icon_for_command(c) for c in legacy)
+    assert {"AdvancedSurface_GrpConstruction", "AdvancedSurface_GrpMoreElements", "AdvancedSurface_GrpSpecialCurves"} <= set(FC.LEGACY_ICONS)
     assert not set(FC.LEGACY_ICONS) & set(FC.ICONS)
     assert set(FC.all_icon_names()) >= {"I_Sweep", "I_Point", "I_Line", "I_Join"}
 
@@ -1478,7 +1479,7 @@ def test_toolbars_follow_the_construction_curves_surfaces_organisation():
                                               "Édition de surface", "Analyse", "Formes développées", "Gabarits BiW"]
     label = lambda i: i.label if isinstance(i, FC.Group) else (FC.BY_COMMAND[i].label if i in FC.BY_COMMAND else i.split("_")[1])   # noqa: E731
     assert [label(i) for i in toolbars["Éléments de construction"]] == ["Éléments de construction", "Autres éléments", "Courbes spéciales"]
-    assert [label(i) for i in toolbars["Opérations filaires"]] == ["Opérations filaires", "Décalage de courbe 3D", "Extraction"]
+    assert [label(i) for i in toolbars["Opérations filaires"]] == ["Opérations filaires", "Extraction"]
     assert [label(i) for i in toolbars["Surfaces"]] == ["Extrusion", "Balayage", "Multi-sections", "Fill",
                                                        "Surface de raccord", "Décalage", "Plus"]
     by = {g.label: g.commands for g in FC.layout_groups()}

@@ -344,8 +344,8 @@ class _GroupCommand:
         return tuple(self.group.commands)
 
     def GetResources(self):
-        first = self.group.commands[0]
-        return {"Pixmap": _command_icon(first, "AdvancedSurface_Workbench.svg"), "MenuText": self.group.label,
+        fallback = _command_icon(self.group.commands[0], "AdvancedSurface_Workbench.svg")
+        return {"Pixmap": _command_icon(self.group.command, fallback) if icon_for_command(self.group.command) else fallback, "MenuText": self.group.label,
                 "ToolTip": self.group.tooltip}
 
     def IsActive(self):
