@@ -268,3 +268,66 @@ def test_the_parameter_dialog_edits_the_object_and_writes_the_file(doc, tmp_path
     (tmp_path / "p.mannequin2d.json").write_text(json.dumps(data), encoding="utf-8")
     assert dialog.import_json() is False and "refusé" in dialog.message.text()
     del app
+
+
+# ------------------------------------------------------------------------- export CATIA (macro + lecture)
+import shutil  # noqa: E402
+import subprocess  # noqa: E402
+
+from ergonomy_core import catia_export as X  # noqa: E402
+
+CATIA_TOOLS = WB / "tools" / "catia"
+
+
+@pytest.fixture
+def mock_export(tmp_path):
+    """JSON écrit par la vraie macro ExportKnowledge.CATScript sur un faux modèle (mock_harness.vbs) ; nécessite cscript (Windows)."""
+    cscript = shutil.which("cscript")
+    if cscript is None:
+        pytest.skip("cscript (Windows Script Host) absent")
+    done = subprocess.run([cscript, "//nologo", str(CATIA_TOOLS / "mock_harness.vbs"), str(tmp_path), str(CATIA_TOOLS / "ExportKnowledge.CATScript")],
+                          capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0 and "ok" in done.stdout, done.stdout + done.stderr
+    return tmp_path / "mannequin_test.CATPart.catia_export.json"
+
+
+def test_the_catia_macro_writes_parameters_and_relations_as_json(mock_export):
+    data = X.load(str(mock_export))
+    assert data["format"] == X.FORMAT and data["catia_release"] == "5.21 SP3" and data["counts"] == {"parameters": 7, "relations": 4, "errors": 0}
+    names = [p["name"] for _d, p in X.all_parameters(data)]
+    assert names == ["Numero_piece", "type_de_mannequin", "Cinematique", "Controle_des_mains", "Extrusion", "DV_Oeil_Tete", "placement_origine"]
+    assert X.find_parameter(data, "TYPE_DE_MANNEQUIN")["values"] == ["H50", "H95", "H05", "F05", "SAE"]
+    assert X.find_parameter(data, "DV_Oeil_Tete")["path"] == "\Dimensions_mannequin" and X.find_parameter(data, "placement_origine")["value_text"] == "6000mm"
+    kinds = {r["name"]: r for _d, r in X.all_relations(data)}
+    assert kinds["Formule.1"]["type"] == "Formula" and kinds["Formule.1"]["output_parameter"] == "DV_Oeil_Tete"
+    assert kinds["Formule.1"]["body"] == 'DV_Oeil_Tete = 114mm\navec saut de ligne et "guillemets"'          # newlines and quotes survive the JSON
+    assert kinds["Regle.1"]["type"] == "Rule" and kinds["Regle.1"]["path"] == "\Relations_de_confort" and kinds["Regle.1"]["body"].startswith("if type_de_mannequin")
+    assert kinds["Controle_geometrie"]["type"] == "Check" and kinds["\Relations_de_confort"]["type"] == "HSetOfRelations"
+
+
+def test_the_export_gives_the_mannequin_2d_values_and_a_summary(mock_export):
+    data = X.load(str(mock_export))
+    found, missing, errors = X.mannequin2d_values(data)
+    assert errors == [] and missing == [] and found == M.defaults()
+    text = X.summary(data)
+    assert "1 pièce(s), 7 paramètre(s), 4 relation(s)" in text and "Formula 1" in text and "Rule 1" in text and "n'a pas donnés : 0" in text
+
+
+def test_reading_an_export_reports_what_is_wrong(tmp_path):
+    import json
+    with pytest.raises(ValueError, match="lecture impossible"):
+        X.load(str(tmp_path / "absent.json"))
+    other = tmp_path / "other.json"
+    other.write_text('{"format": "autre"}', encoding="utf-8")
+    with pytest.raises(ValueError, match="n'est pas un export"):
+        X.load(str(other))
+    new = tmp_path / "new.json"
+    new.write_text(json.dumps({"format": X.FORMAT, "version": 9, "parts": []}), encoding="utf-8")
+    with pytest.raises(ValueError, match="plus récente"):
+        X.load(str(new))
+    partial = tmp_path / "partial.json"
+    partial.write_text(json.dumps({"format": X.FORMAT, "version": 1, "parts": [{"document": {"name": "a"}, "parameters": [
+        {"name": "type_de_mannequin", "value_text": "H70"}, {"name": "Extrusion", "value_text": "", "value": "vrai"}]}]}), encoding="utf-8")
+    found, missing, errors = X.mannequin2d_values(X.load(str(partial)))
+    assert found == {"type_de_mannequin": "H70", "Extrusion": "vrai"} and set(missing) == {"Cinematique", "Controle_des_mains"}
+    assert len(errors) == 1 and "H70" in errors[0]

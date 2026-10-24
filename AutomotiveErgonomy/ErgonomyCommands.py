@@ -268,7 +268,35 @@ def m2d_export(arg=""):
     _info("Mannequin 2D", "Paramètres écrits dans :\n%s" % path)
 
 
-HANDLERS = {"pdc_define": pdc_define, "m2d_params": m2d_params, "m2d_import": m2d_import, "m2d_export": m2d_export, "pdc_report": pdc_report, "access_reach": access_reach, "access_clearance": access_clearance}
+def catia_import(arg=""):
+    from ergonomy_core import catia_export as X
+    doc = _doc()
+    if doc is None:
+        return
+    path, _filter = QtWidgets.QFileDialog.getOpenFileName(_main_window(), "Export CATIA (JSON)", "", "Export CATIA (*.json);;Tous les fichiers (*)")
+    if not path:
+        return
+    try:
+        data = X.load(path)
+    except ValueError as exc:
+        _warn("Export CATIA", str(exc))
+        return
+    found, missing, errors = X.mannequin2d_values(data)
+    text = X.summary(data)
+    if errors:
+        _warn("Export CATIA", text + "\n\nParamètres du mannequin 2D refusés :\n- " + "\n- ".join(errors))
+        return
+    if found:
+        obj = B.find_mannequin2d(doc) or B.create_mannequin2d(doc)
+        doc.openTransaction("Mannequin 2D (export CATIA)")
+        B.apply_mannequin2d(obj, found)
+        doc.commitTransaction()
+    text += "\n\nMannequin 2D : %d paramètre(s) appliqué(s)" % len(found) + (" ; absents de l'export : %s." % ", ".join(missing) if missing else ".")
+    App.Console.PrintMessage("[Automotive Ergonomy] " + text.replace("\n", " ") + "\n")
+    _info("Export CATIA", text)
+
+
+HANDLERS = {"catia_import": catia_import, "pdc_define": pdc_define, "m2d_params": m2d_params, "m2d_import": m2d_import, "m2d_export": m2d_export, "pdc_report": pdc_report, "access_reach": access_reach, "access_clearance": access_clearance}
 for _rank in (1, 2):
     for _action in ("import", "refs", "place"):
         HANDLERS["rg%d_%s" % (_rank, _action)] = (lambda a: (lambda arg="": rg_dispatch(a)(arg)))(_action)

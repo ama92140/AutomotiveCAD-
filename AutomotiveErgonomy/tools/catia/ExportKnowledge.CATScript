@@ -1,0 +1,339 @@
+Language="VBSCRIPT"
+'------------------------------------------------------------------------------------------------------------------------
+' ExportKnowledge.CATScript - export des parametres, relations et regles d'un CATPart / CATProduct vers un fichier JSON
+'
+' Pour Automotive Ergonomy (agent IA et workbench FreeCAD). A lancer dans CATIA V5 avec le document ouvert et actif :
+'   Outils > Macro > Macros... > Bibliotheques de macros > Ajouter une bibliotheque existante (le dossier de ce fichier),
+'   puis choisir ExportKnowledge > CATMain > Executer.
+'
+' Le fichier ecrit se trouve a cote du document : <document>.catia_export.json (ou dans le dossier temporaire si le document
+' n'est pas enregistre). Il contient, pour chaque CATPart du document :
+'   - l'arbre des parametres (nom, chemin dans l'arbre, type, valeur, valeur texte, lecture seule, masque) ;
+'   - toutes les relations : formules, regles, verifications, programmes, lois, tables de conception, ensembles de relations
+'     (nom, type, commentaire, corps du texte, parametre de sortie) ;
+'   - la liste "errors" de tout ce que l'automatisation CATIA n'a pas voulu donner (rien n'est ignore en silence).
+' Les macros n'ecrivent jamais dans le modele : la lecture seule est garantie.
+'------------------------------------------------------------------------------------------------------------------------
+
+Dim gOut          ' texte JSON en construction
+Dim gErrors       ' liste des erreurs (texte JSON deja forme)
+Dim gErrCount
+Dim gParamCount
+Dim gRelCount
+Dim gSeen         ' documents deja exportes (dictionnaire)
+Dim gQuiet        ' vrai : aucune boite de message (essais automatiques)
+
+'--- utilitaires --------------------------------------------------------------------------------------------------------
+
+Sub Notify(text)
+    If Not gQuiet Then MsgBox text
+End Sub
+
+Function J(s)
+    Dim t
+    t = CStr(s)
+    t = Replace(t, "\", "\\")
+    t = Replace(t, """", "\""")
+    t = Replace(t, vbCrLf, "\n")
+    t = Replace(t, vbCr, "\n")
+    t = Replace(t, vbLf, "\n")
+    t = Replace(t, vbTab, "\t")
+    J = """" & t & """"
+End Function
+
+Function V2J(v)
+    Dim t
+    If IsEmpty(v) Or IsNull(v) Then
+        V2J = "null"
+    ElseIf VarType(v) = 11 Then
+        If v Then V2J = "true" Else V2J = "false"
+    ElseIf VarType(v) = 2 Or VarType(v) = 3 Or VarType(v) = 4 Or VarType(v) = 5 Or VarType(v) = 6 Or VarType(v) = 14 Or VarType(v) = 17 Then
+        t = Replace(CStr(v), ",", ".")
+        V2J = t
+    Else
+        V2J = J(v)
+    End If
+End Function
+
+Sub NoteError(where, what)
+    If gErrCount > 0 Then gErrors = gErrors & "," & vbLf
+    gErrors = gErrors & "    {""where"": " & J(where) & ", ""what"": " & J(what) & "}"
+    gErrCount = gErrCount + 1
+End Sub
+
+' valeur d'une propriete ou resultat d'une methode ; Empty si l'automatisation la refuse
+Function TryProp(o, p)
+    Dim v
+    On Error Resume Next
+    v = Empty
+    Err.Clear
+    v = Eval("o." & p)
+    If Err.Number <> 0 Then
+        v = Empty
+        Err.Clear
+    End If
+    TryProp = v
+End Function
+
+' objet renvoye par une propriete ; Nothing si refuse
+Function TryObj(o, p)
+    On Error Resume Next
+    Set TryObj = Nothing
+    Err.Clear
+    Set TryObj = Eval("o." & p)
+    If Err.Number <> 0 Then
+        Set TryObj = Nothing
+        Err.Clear
+    End If
+End Function
+
+Function TryItem(o, k)
+    On Error Resume Next
+    Set TryItem = Nothing
+    Err.Clear
+    Set TryItem = o.Item(k)
+    If Err.Number <> 0 Then
+        Set TryItem = Nothing
+        Err.Clear
+    End If
+End Function
+
+Function FirstText(o, names)
+    Dim i, v
+    For i = 0 To UBound(names)
+        v = TryProp(o, names(i))
+        If Not IsEmpty(v) Then
+            If VarType(v) = 8 Then
+                If Len(v) > 0 Then
+                    FirstText = v
+                    Exit Function
+                End If
+            End If
+        End If
+    Next
+    FirstText = ""
+End Function
+
+'--- parametres ---------------------------------------------------------------------------------------------------------
+
+Sub EmitParameter(p, path, first)
+    Dim v, vt, cand, i, k, listing
+    If Not first Then gOut = gOut & "," & vbLf
+    gOut = gOut & "      {""name"": " & J(TryProp(p, "Name")) & ", ""path"": " & J(path) & ", ""type"": " & J(TypeName(p))
+    gOut = gOut & ", ""value_text"": " & V2J(TryProp(p, "ValueAsString()"))
+    gOut = gOut & ", ""value"": " & V2J(TryProp(p, "Value"))
+    gOut = gOut & ", ""read_only"": " & V2J(TryProp(p, "ReadOnly"))
+    gOut = gOut & ", ""hidden"": " & V2J(TryProp(p, "Hidden"))
+    gOut = gOut & ", ""comment"": " & V2J(TryProp(p, "Comment"))
+    ' liste de valeurs d'un parametre multi-valeurs : les noms de propriete varient selon les versions, on essaie les connus
+    cand = Array("Values", "ValuesList", "MultiValues", "MultipleValues", "ListOfValues", "AllowedValues")
+    listing = ""
+    For i = 0 To UBound(cand)
+        v = TryProp(p, cand(i))
+        If Not IsEmpty(v) Then
+            If IsArray(v) Then
+                For k = LBound(v) To UBound(v)
+                    If Len(listing) > 0 Then listing = listing & ","
+                    listing = listing & V2J(v(k))
+                Next
+                gOut = gOut & ", ""values_property"": " & J(cand(i)) & ", ""values"": [" & listing & "]"
+                Exit For
+            End If
+        End If
+    Next
+    gOut = gOut & "}"
+    gParamCount = gParamCount + 1
+End Sub
+
+Sub WalkParameterSet(ps, path, firstRef)
+    Dim direct, subs, i, n, p, child, cname
+    On Error Resume Next
+    Set direct = ps.DirectParameters
+    If Err.Number <> 0 Then
+        NoteError path, "DirectParameters : " & Err.Description
+        Err.Clear
+    Else
+        n = direct.Count
+        For i = 1 To n
+            Set p = direct.Item(i)
+            If Err.Number <> 0 Then
+                NoteError path, "parametre " & i & " : " & Err.Description
+                Err.Clear
+            Else
+                EmitParameter p, path, firstRef(0)
+                firstRef(0) = False
+            End If
+        Next
+    End If
+    Set subs = ps.ParameterSets
+    If Err.Number <> 0 Then
+        Err.Clear
+    Else
+        n = subs.Count
+        For i = 1 To n
+            Set child = subs.Item(i)
+            cname = CStr(TryProp(child, "Name"))
+            WalkParameterSet child, path & "\" & cname, firstRef
+        Next
+    End If
+End Sub
+
+'--- relations ----------------------------------------------------------------------------------------------------------
+
+Sub EmitRelation(r, path, first)
+    Dim body, outp, outname, tn
+    If Not first Then gOut = gOut & "," & vbLf
+    tn = TypeName(r)
+    body = FirstText(r, Array("Value", "Body", "Text", "Source", "Expression"))
+    Set outp = TryObj(r, "Parameter")
+    outname = ""
+    If Not outp Is Nothing Then outname = CStr(TryProp(outp, "Name"))
+    gOut = gOut & "      {""name"": " & J(TryProp(r, "Name")) & ", ""path"": " & J(path) & ", ""type"": " & J(tn)
+    gOut = gOut & ", ""comment"": " & V2J(TryProp(r, "Comment"))
+    gOut = gOut & ", ""body"": " & J(body)
+    gOut = gOut & ", ""output_parameter"": " & J(outname)
+    gOut = gOut & ", ""rank"": " & V2J(TryProp(r, "Rank"))
+    gOut = gOut & ", ""activated"": " & V2J(TryProp(r, "Activated"))
+    gOut = gOut & "}"
+    gRelCount = gRelCount + 1
+End Sub
+
+' parcourt les relations ; un ensemble de relations (type contenant "Set") est parcouru a son tour
+Sub WalkRelations(rels, path, firstRef, depth)
+    Dim i, n, r, kids, name, tn
+    On Error Resume Next
+    n = rels.Count
+    If Err.Number <> 0 Then
+        NoteError path, "Relations.Count : " & Err.Description
+        Err.Clear
+        Exit Sub
+    End If
+    For i = 1 To n
+        Set r = TryItem(rels, i)
+        If r Is Nothing Then
+            NoteError path, "relation " & i & " illisible"
+        Else
+            EmitRelation r, path, firstRef(0)
+            firstRef(0) = False
+            tn = TypeName(r)
+            If depth < 6 And InStr(1, tn, "Set", 1) > 0 Then
+                kids = TryProp(r, "Count")
+                If Not IsEmpty(kids) Then
+                    If IsNumeric(kids) Then
+                        If kids > 0 Then
+                            name = CStr(TryProp(r, "Name"))
+                            WalkRelations r, path & "\" & name, firstRef, depth + 1
+                        End If
+                    End If
+                End If
+            End If
+        End If
+    Next
+End Sub
+
+'--- pieces -------------------------------------------------------------------------------------------------------------
+
+Sub ExportPart(partDoc, isFirstPart)
+    Dim part, root, firstP(0), firstR(0)
+    Set part = partDoc.Part
+    If Not isFirstPart Then gOut = gOut & "," & vbLf
+    gOut = gOut & "  {" & vbLf & "    ""document"": {""name"": " & J(partDoc.Name) & ", ""path"": " & J(TryProp(partDoc, "FullName")) & ", ""type"": " & J(TypeName(partDoc)) & "}," & vbLf
+    gOut = gOut & "    ""parameters"": [" & vbLf
+    firstP(0) = True
+    Set root = TryObj(part.Parameters, "RootParameterSet")
+    If root Is Nothing Then
+        NoteError partDoc.Name, "RootParameterSet inaccessible : les parametres de l'arbre ne sont pas exportes"
+    Else
+        WalkParameterSet root, "", firstP
+    End If
+    gOut = gOut & vbLf & "    ]," & vbLf & "    ""relations"": [" & vbLf
+    firstR(0) = True
+    WalkRelations part.Relations, "", firstR, 0
+    gOut = gOut & vbLf & "    ]" & vbLf & "  }"
+End Sub
+
+Sub WalkProduct(prod, firstPartRef, depth)
+    Dim i, n, child, ref, parentDoc, key
+    On Error Resume Next
+    If depth > 12 Then Exit Sub
+    n = prod.Products.Count
+    For i = 1 To n
+        Set child = prod.Products.Item(i)
+        Set ref = TryObj(child, "ReferenceProduct")
+        If Not ref Is Nothing Then
+            Set parentDoc = TryObj(ref, "Parent")
+            If Not parentDoc Is Nothing Then
+                key = CStr(TryProp(parentDoc, "FullName"))
+                If TypeName(parentDoc) = "PartDocument" And Not gSeen.Exists(key) Then
+                    gSeen.Add key, True
+                    ExportPart parentDoc, firstPartRef(0)
+                    firstPartRef(0) = False
+                End If
+            End If
+        End If
+        WalkProduct child, firstPartRef, depth + 1
+    Next
+End Sub
+
+Function OutputPath(doc)
+    Dim p, fso
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    p = CStr(TryProp(doc, "FullName"))
+    If Len(p) > 0 And InStr(p, "\") > 0 Then
+        OutputPath = p & ".catia_export.json"
+    Else
+        OutputPath = fso.GetSpecialFolder(2) & "\" & CStr(TryProp(doc, "Name")) & ".catia_export.json"
+    End If
+End Function
+
+Sub WriteUtf8(path, text)
+    Dim stm, fso, f
+    On Error Resume Next
+    Set stm = CreateObject("ADODB.Stream")
+    stm.Type = 2
+    stm.Charset = "utf-8"
+    stm.Open
+    stm.WriteText text
+    stm.SaveToFile path, 2
+    stm.Close
+    If Err.Number <> 0 Then
+        Err.Clear
+        Set fso = CreateObject("Scripting.FileSystemObject")
+        Set f = fso.CreateTextFile(path, True, True)
+        f.Write text
+        f.Close
+    End If
+End Sub
+
+Sub CATMain()
+    Dim doc, firstPart(0), version, path, tn, conf
+    gOut = ""
+    gErrors = ""
+    gErrCount = 0
+    gParamCount = 0
+    gRelCount = 0
+    Set gSeen = CreateObject("Scripting.Dictionary")
+    Set doc = CATIA.ActiveDocument
+    tn = TypeName(doc)
+    If tn <> "PartDocument" And tn <> "ProductDocument" Then
+        Notify "Ouvrez un CATPart ou un CATProduct puis relancez la macro (document actif : " & tn & ")."
+        Exit Sub
+    End If
+    Set conf = TryObj(CATIA, "SystemConfiguration")
+    version = ""
+    If Not conf Is Nothing Then version = CStr(TryProp(conf, "Version")) & "." & CStr(TryProp(conf, "Release")) & " SP" & CStr(TryProp(conf, "ServicePack"))
+    gOut = "{" & vbLf & "  ""format"": ""catia-knowledge-export""," & vbLf & "  ""version"": 1," & vbLf
+    gOut = gOut & "  ""catia_release"": " & J(version) & "," & vbLf & "  ""exported_document"": " & J(doc.Name) & "," & vbLf & "  ""parts"": [" & vbLf
+    firstPart(0) = True
+    If tn = "PartDocument" Then
+        ExportPart doc, True
+    Else
+        gSeen.Add CStr(TryProp(doc, "FullName")), True
+        WalkProduct doc.Product, firstPart, 0
+    End If
+    gOut = gOut & vbLf & "  ]," & vbLf & "  ""errors"": [" & vbLf & gErrors & vbLf & "  ]," & vbLf
+    gOut = gOut & "  ""counts"": {""parameters"": " & gParamCount & ", ""relations"": " & gRelCount & ", ""errors"": " & gErrCount & "}" & vbLf & "}" & vbLf
+    path = OutputPath(doc)
+    WriteUtf8 path, gOut
+    Notify "Export termine : " & gParamCount & " parametre(s), " & gRelCount & " relation(s), " & gErrCount & " element(s) illisible(s)." & vbCrLf & path
+End Sub
