@@ -10,12 +10,12 @@ charge.
 """
 
 try:
-    from PySide import QtWidgets
+    from PySide import QtCore, QtWidgets
 except ImportError:                                    # pragma: no cover
     try:
-        from PySide6 import QtWidgets
+        from PySide6 import QtCore, QtWidgets
     except ImportError:
-        from PySide2 import QtWidgets
+        from PySide2 import QtCore, QtWidgets
 
 from ergonomy_core import builders as B
 from ergonomy_core import mannequin2d as M
@@ -90,11 +90,22 @@ class Mannequin2DDialog(QtWidgets.QDialog):
             self.doc.abortTransaction()
             self._show("Paramètres non appliqués : %s" % exc, error=True)
             return False
+        QtCore.QTimer.singleShot(150, lambda sk=skeleton: self._reveal(sk))     # après les éventuels observateurs qui masquent les objets neufs
         if skeleton.Erreur:
             self._show("Paramètres appliqués (%s), mais %s" % (path, skeleton.Erreur), error=True)
             return True
         self._show("Paramètres appliqués et écrits dans %s ; squelette %s mis à jour." % (path, skeleton.Profil))
         return True
+
+    def _reveal(self, skeleton):
+        """Affiche le squelette et cadre la vue dessus."""
+        try:
+            import FreeCADGui as Gui
+            B.show_skeleton(skeleton)
+            Gui.updateGui()
+            Gui.SendMsgToActiveView("ViewFit")
+        except Exception:
+            pass
 
     def import_json(self):
         if self.obj is None:
