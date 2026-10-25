@@ -99,3 +99,9 @@ def mannequin2d_json_path(doc=None):
         return os.path.join(FreeCAD.getUserAppDataDir(), "AutomotiveErgonomy", "mannequin2d_parameters.json")
     except ImportError:
         return os.path.join(package_dir(), "data", "mannequin2d", "parameters.json")
+
+
+def contours_dir(profile):
+    """Dossier des STEP de contours 2D d'un percentile (data/mannequin2d/contours/<profil>), ou None s'il n'existe pas encore."""
+    path = os.path.join(package_dir(), "data", "mannequin2d", "contours", profile)
+    return path if os.path.isdir(path) else None

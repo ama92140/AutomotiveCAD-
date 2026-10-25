@@ -448,6 +448,8 @@ def test_the_skeleton_follows_the_percentile_and_rejects_impossible_postures():
 def test_the_skeleton_object_is_built_from_the_driving_position_and_follows_it(doc):
     pdc = B.create_pdc(doc, h_point=(1000, 0, 500), heel_point=(1710.016, 0, 201.134))
     sk = B.create_skeleton(doc, "H50", hand_offset=(330, 0, 360))
+    sk.Contours = False                                                    # ici seul le squelette est vérifié
+    doc.recompute()
     assert sk.Erreur == "" and len(sk.Shape.Edges) == 12 and B.find_skeleton(doc) is sk
     assert abs(sk.SoleAngle.Value - 40.4) < 0.05
     box = sk.Shape.BoundBox
@@ -485,3 +487,52 @@ def test_the_dialog_applies_the_posture_to_the_skeleton(doc):
     assert reopened.posture["talon_x"].value() == pytest.approx(500.0)
     reopened.catia_button.click()
     assert reopened.posture["talon_z"].value() == pytest.approx(-298.866)
+
+
+# ------------------------------------------------------------------------- contours du mannequin (STEP du modèle CATIA)
+from ergonomy_core import contours as CT  # noqa: E402
+from ergonomy_core import skeleton as K  # noqa: E402
+
+
+def test_the_plane_transform_maps_origin_direction_and_side():
+    tr = CT.transform_for((10.0, 5.0), (1.0, 0.0), (100.0, 200.0), (0.0, 1.0))                  # x local -> z global, rotation de 90°
+    assert CT.apply(tr, [(10.0, 5.0), (11.0, 5.0), (10.0, 6.0)]) == pytest.approx([(100.0, 200.0), (100.0, 201.0), (99.0, 200.0)])
+    flipped = CT.transform_for((0.0, 0.0), (1.0, 0.0), (0.0, 0.0), (0.0, 1.0), flip=True)
+    assert CT.apply(flipped, [(0.0, 1.0)]) == pytest.approx([(1.0, 0.0)])                        # l'autre côté de la direction
+
+
+def test_the_named_points_of_the_step_files_are_read():
+    folder = P.contours_dir("H50")
+    assert folder and P.contours_dir("H99") is None
+    assert CT.named_points(folder + "/Tete_H50.stp")["PT_OEIL"] == pytest.approx((95.0, 0.0))
+    assert CT.named_points(folder + "/Buste_H50.stp")["PT_EPAULE"] == pytest.approx((-59.308, 453.135), abs=1e-2)
+    assert CT.named_points(folder + "/Tibia_H50.stp")["PT_CHEVILLE"][0] == pytest.approx(405.0)
+
+
+def test_every_h50_contour_is_placed_on_its_skeleton_segment():
+    folder = P.contours_dir("H50")
+    pts = K.solve(K.dimensions_for("H50"), talon=(710.016449, -298.866), hand=(330, 360), torso_angle=25, shoe_tibia=93.944)
+    head = [p for curve in CT.place_segment("tete", pts, folder) for p in curve]
+    assert max(z for _x, z in head) == pytest.approx(pts["centre_tete"][1] + 114.0, abs=0.01)             # sommet de la tête
+    assert max(x for x, _z in head) > pts["oeil"][0] + 30                                                  # le nez est devant l'œil
+    thigh = [p for curve in CT.place_segment("cuisse", pts, folder) for p in curve]
+    knee = pts["genou"]
+    assert any(abs(x - knee[0]) < 120 and abs(z - knee[1]) < 120 for x, z in thigh)                         # la cuisse se termine au genou
+    calf = [p for curve in CT.place_segment("tibia", pts, folder) for p in curve]
+    behind = max(abs((x - knee[0]) * 0.7 + (z - knee[1]) * 0.7) for x, z in calf)                           # mollet côté arrière du tibia
+    assert behind > 40
+
+
+def test_the_skeleton_object_draws_the_contours_and_can_hide_them(doc):
+    B.create_pdc(doc, h_point=(0, 0, 0), heel_point=(710.016449, 0, -298.866))
+    sk = B.create_skeleton(doc, "H50", hand_offset=(330, 0, 360))
+    assert sk.Erreur == "" and len(sk.Shape.Edges) > 60
+    box = sk.Shape.BoundBox
+    assert box.XMin < -230 and box.ZMax > 745
+    sk.Contours = False
+    doc.recompute()
+    assert len(sk.Shape.Edges) == 12
+    B.sync_skeleton(doc).Profil = "H95"                                                                      # pas encore de contours H95 : le squelette seul
+    sk.Contours = True
+    doc.recompute()
+    assert sk.Erreur == "" and len(sk.Shape.Edges) == 12

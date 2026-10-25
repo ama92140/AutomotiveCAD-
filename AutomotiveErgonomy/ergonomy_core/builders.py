@@ -319,6 +319,7 @@ class SkeletonProxy:
         obj.addProperty("App::PropertyVector", "HandPoint", "Mannequin", "Point de la main (extrémité de la main sur le volant)")
         obj.addProperty("App::PropertyAngle", "TorsoAngle", "Mannequin", "Inclinaison du buste en arrière de la verticale").TorsoAngle = 25.0
         obj.addProperty("App::PropertyAngle", "ShoeTibiaAngle", "Mannequin", "Angle entre la semelle et le tibia").ShoeTibiaAngle = 93.944
+        obj.addProperty("App::PropertyBool", "Contours", "Mannequin", "Dessine les contours du corps (fichiers STEP du percentile, s'ils existent) autour des segments").Contours = True
         obj.addProperty("App::PropertyAngle", "SoleAngle", "Mesures", "Angle de la semelle avec l'horizontale (calculé)")
         obj.setEditorMode("SoleAngle", 1)
         obj.addProperty("App::PropertyString", "Erreur", "Mesures", "Raison pour laquelle le squelette n'a pas pu être calculé").Erreur = ""
@@ -342,7 +343,16 @@ class SkeletonProxy:
         def at(name):
             x, z = points[name]
             return App.Vector(h.x + x, h.y, h.z + z)
-        obj.Shape = Part.makeCompound([Part.makeLine(at(a), at(b)) for a, b in K.SEGMENTS])
+        shapes = [Part.makeLine(at(a), at(b)) for a, b in K.SEGMENTS]
+        directory = P.contours_dir(str(obj.Profil)) if obj.Contours else None
+        if directory:
+            from ergonomy_core import contours as C
+            try:
+                for name in C.SEGMENT_SPECS:
+                    shapes.extend(C.placed_edges(name, points, directory, origin=(h.x, h.y, h.z)))
+            except Exception as exc:                       # le squelette reste utilisable sans les contours
+                obj.Erreur = "Contours non placés : %s" % exc
+        obj.Shape = Part.makeCompound(shapes)
 
     def onChanged(self, obj, prop):
         pass
