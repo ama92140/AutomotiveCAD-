@@ -1,0 +1,34 @@
+{
+  "description": "Nomenclature du mannequin 2D : correspondance entre les points/segments du squelette FreeCAD (ergonomy_core.skeleton) et les noms de la maquette CATIA (ERGOMAN2D POSITIONNEMENT_ERGO). Destinée au RAG.",
+  "frame": "origine = point H (Point_HX), x vers l'avant du véhicule, z vers le haut, mm ; plan XZ",
+  "points": [
+    {"key": "H", "catia": "Point_HX", "label": "point H (hanche)"},
+    {"key": "epaule", "catia": "PT_EPAULE", "label": "épaule"},
+    {"key": "cou", "catia": "PT_COU", "label": "base du cou"},
+    {"key": "centre_tete", "catia": "PT_CENTRE_TETE", "label": "centre de la tête"},
+    {"key": "oeil", "catia": "PT_OEIL", "label": "œil"},
+    {"key": "tete_haut", "catia": null, "label": "sommet de la tête (centre + DV_Oeil_Tete)"},
+    {"key": "coude", "catia": "PT_COUDE", "label": "coude"},
+    {"key": "poignet", "catia": "PT_POIGNET", "label": "poignet"},
+    {"key": "main", "catia": "PT_MAIN", "label": "main"},
+    {"key": "genou", "catia": "PT_GENOU", "label": "genou"},
+    {"key": "cheville", "catia": "PT_CHEVILLE", "label": "cheville"},
+    {"key": "talon", "catia": "PT_TALON", "label": "talon (origine du repère local du pied)"},
+    {"key": "bout_pied", "catia": null, "label": "bout du pied (talon + longueur du pied sur la ligne de semelle)"}
+  ],
+  "segments": [
+    {"from": "H", "to": "epaule", "catia": "Ligne_buste", "contour": "buste", "local_frame": "origine H, direction PT_COU"},
+    {"from": "epaule", "to": "cou", "catia": "ligne_cou", "contour": "buste"},
+    {"from": "cou", "to": "centre_tete", "catia": "Ligne_tete_1", "contour": "tete"},
+    {"from": "centre_tete", "to": "oeil", "catia": "Ligne_tete_2", "contour": "tete", "local_frame": "repere_tete_H50 : origine PT_CENTRE_TETE, x vers PT_OEIL"},
+    {"from": "epaule", "to": "coude", "catia": "Ligne_bras", "contour": "bras", "local_frame": "origine PT_EPAULE, x vers PT_COUDE"},
+    {"from": "coude", "to": "poignet", "catia": "Ligne_avant_bras", "contour": "avant_bras", "local_frame": "origine PT_COUDE, x vers la main"},
+    {"from": "poignet", "to": "main", "catia": "Ligne_main", "contour": "avant_bras"},
+    {"from": "H", "to": "genou", "catia": "Ligne_cuisse", "catia_note": "à confirmer : libellé « Ligne_buste » sur la capture", "contour": "cuisse", "local_frame": "origine genou, x vers la hanche"},
+    {"from": "genou", "to": "cheville", "catia": "Ligne_tibia", "contour": "tibia", "local_frame": "origine PT_GENOU, x vers PT_CHEVILLE, mollet à l'arrière"},
+    {"from": "cheville", "to": "talon", "catia": null, "contour": "pied"},
+    {"from": "talon", "to": "bout_pied", "catia": "Ligne_confort_avant.mannequin_H50", "contour": "pied", "local_frame": "origine PT_TALON, semelle tangente à la ligne talon-pointe"}
+  ],
+  "local_frames": 7,
+  "not_modelled": ["PT_PEDALE", "PT_CONTACT_PEDALE", "PT_PT1", "PT_PT2", "courbe jaune de la pédale"]
+}
