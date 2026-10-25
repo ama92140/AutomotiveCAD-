@@ -913,11 +913,11 @@ Sub AddStepFile(scope, name, file)
 End Sub
 
 ' STEP d'un ensemble geometrique ou d'un corps : copie dans un document temporaire (le modele n'est pas touche) puis ExportData
-Sub ExportSetStep(partDoc, item, scope, name)
-    Dim sel, nd, file, fso
+Sub ExportSetStep(partDoc, item, scope, name, kind)
+    Dim sel, nd, file, fso, formats, k, pasted
     On Error Resume Next
     Set fso = CreateObject("Scripting.FileSystemObject")
-    file = gStepDir & "\" & SafeFileName(scope) & "__" & SafeFileName(name) & ".stp"
+    file = gStepDir & "\" & SafeFileName(scope) & "__" & kind & "__" & SafeFileName(name) & ".stp"
     Set sel = partDoc.Selection
     sel.Clear
     sel.Add item
@@ -929,16 +929,33 @@ Sub ExportSetStep(partDoc, item, scope, name)
         sel.Clear
         Exit Sub
     End If
-    nd.Selection.Clear
-    nd.Selection.Add nd.Part
-    nd.Selection.PasteSpecial "CATPrtResultWithOutLink"
-    If Err.Number <> 0 Then
-        NoteError scope & "\" & name, "STEP de l'ensemble : collage impossible : " & Err.Description
+    ' collage : resultat sans lien, resultat avec lien, puis collage simple (les corps de pieces refusent parfois le premier)
+    pasted = False
+    formats = Array("CATPrtResultWithOutLink", "CATPrtResult", "")
+    For k = 0 To UBound(formats)
+        nd.Selection.Clear
+        nd.Selection.Add nd.Part
+        Err.Clear
+        If Len(formats(k)) > 0 Then
+            nd.Selection.PasteSpecial formats(k)
+        Else
+            nd.Selection.Paste
+        End If
+        If Err.Number = 0 Then
+            pasted = True
+            Exit For
+        End If
+        Err.Clear
+    Next
+    If Not pasted Then
+        NoteError scope & "\" & name, "STEP (" & kind & ") : collage impossible : " & Err.Description
         Err.Clear
     Else
+        nd.Part.Update
+        Err.Clear
         nd.ExportData file, "stp"
         If Err.Number <> 0 Then
-            NoteError scope & "\" & name, "STEP de l'ensemble : ExportData : " & Err.Description
+            NoteError scope & "\" & name, "STEP (" & kind & ") : ExportData : " & Err.Description
             Err.Clear
         Else
             AddStepFile scope, name, file
@@ -959,7 +976,7 @@ Sub ExportPartSteps(partDoc, part)
         For i = 1 To n
             Set c = TryItem(hbs, i)
             If Not c Is Nothing Then
-                If InStr(1, CStr(TryProp(c, "Name")), "xtern", 1) = 0 Then ExportSetStep partDoc, c, scope, CStr(TryProp(c, "Name"))
+                If InStr(1, CStr(TryProp(c, "Name")), "xtern", 1) = 0 Then ExportSetStep partDoc, c, scope, CStr(TryProp(c, "Name")), "ensemble"
             End If
         Next
     End If
@@ -968,7 +985,7 @@ Sub ExportPartSteps(partDoc, part)
         n = bs.Count
         For i = 1 To n
             Set c = TryItem(bs, i)
-            If Not c Is Nothing Then ExportSetStep partDoc, c, scope, CStr(TryProp(c, "Name"))
+            If Not c Is Nothing Then ExportSetStep partDoc, c, scope, CStr(TryProp(c, "Name")), "corps"
         Next
     End If
 End Sub
@@ -1116,7 +1133,7 @@ Sub CATMain()
     Set conf = TryObj(CATIA, "SystemConfiguration")
     version = ""
     If Not conf Is Nothing Then version = CStr(TryProp(conf, "Version")) & "." & CStr(TryProp(conf, "Release")) & " SP" & CStr(TryProp(conf, "ServicePack"))
-    gOut = "{" & vbLf & "  ""format"": ""catia-knowledge-export""," & vbLf & "  ""version"": 2," & vbLf & "  ""generator"": ""ExportKnowledge v3.2""," & vbLf
+    gOut = "{" & vbLf & "  ""format"": ""catia-knowledge-export""," & vbLf & "  ""version"": 2," & vbLf & "  ""generator"": ""ExportKnowledge v3.3""," & vbLf
     gOut = gOut & "  ""catia_release"": " & J(version) & "," & vbLf & "  ""exported_document"": " & J(doc.Name) & "," & vbLf & "  ""parts"": [" & vbLf
     firstPart(0) = True
     If tn = "PartDocument" Then
