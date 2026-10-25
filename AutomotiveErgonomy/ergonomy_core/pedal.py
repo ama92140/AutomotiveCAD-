@@ -87,3 +87,41 @@ def mannequin_pedal_inputs(accel, h, profile="H50", stage="debut"):
     if None in accel["talon"]:
         raise ValueError("l'épure d'accélérateur ne donne pas le point talon")
     return {"talon": in_mannequin_frame(accel["talon"], h), "pedal": in_mannequin_frame(contacts[stage], h)}
+
+
+def brake(data):
+    """Résultats de l'épure de frein (repère véhicule) : plan Y, talon, milieu de patin et contact en début et fin de course, articulation, rayon et course."""
+    p = parameters(data)
+
+    def pair(x, z):
+        return (p[x], p[z]) if x in p and z in p else None
+    return {"y": p.get("Y_plan_frein"), "talon_debut": pair("X_point_talon_debut_course", "Z_point_talon_debut_course"),
+            "talon_fin": pair("X_point_talon_fin_course", "Z_point_talon_fin_course"),
+            "milieu_debut": pair("point_milieu_debut_course_X", "point_milieu_debut_course_Z"), "milieu_fin": pair("point_milieu_fin_course_X", "point_milieu_fin_course_Z"),
+            "contact_debut": pair("point_contact_debut_course_X", "point_contact_debut_course_Z"), "contact_fin": pair("point_contact_fin_course_X", "point_contact_fin_course_Z"),
+            "articulation": pair("X_Axe_Articulation_Pedale", "Z_Axe_Articulation_Pedale"), "rayon_pedale": p.get("Rayon_Pedale"),
+            "course_totale": p.get("Course_Totale"), "rayon_patin": p.get("Rayon_Patin"), "demultiplication_debut": p.get("Demultiplication_Debut_Course")}
+
+
+def footrest(data):
+    """Résultats de l'épure de repose-pied : point H95, point talon, plan Y, longueur, angle et angle de cheville en conduite."""
+    p = parameters(data)
+    return {"h95": (p["X_H95"], p["Z_H95"]) if "X_H95" in p and "Z_H95" in p else None,
+            "talon": (p["X_point_talon"], p["Z_point_talon"]) if "X_point_talon" in p and "Z_point_talon" in p else None, "y": p.get("Y_repose_pied"),
+            "longueur": p.get("longueur_rp"), "angle": p.get("angle_repose_pied"), "angle_cheville_conduite": p.get("angle_cheville_position_conduite")}
+
+
+def classify(data):
+    """Rôle d'un export de l'ensemble pédalier d'après ses paramètres : "accelerateur", "debrayage", "frein", "repose_pied", "transversale" ou "" si inconnu."""
+    p = parameters(data)
+    if "X_Point_Talon_Accel" in p:
+        return "accelerateur"
+    if "X_milieu_patin_debut_course" in p:
+        return "debrayage"
+    if "X_Axe_Articulation_Pedale" in p and "point_contact_debut_course_X" in p:
+        return "frein"
+    if "angle_repose_pied" in p:
+        return "repose_pied"
+    if "X_HX" in p and "Y_HX" in p:
+        return "transversale"
+    return ""

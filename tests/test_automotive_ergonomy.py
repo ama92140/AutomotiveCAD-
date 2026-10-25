@@ -751,3 +751,76 @@ def test_the_real_pedal_exports_reproduce_the_h50_tibia_sole_angle_at_the_start_
     pts = K.solve(K.dimensions_for("H50"), inputs["talon"], (330, 360), 25, None, pedal=inputs["pedal"])
     assert pts["angle_semelle_tibia"] == pytest.approx(accel["contacts"]["H50"]["angle_debut"], abs=0.1)
     assert math.dist(inputs["talon"], inputs["pedal"]) == pytest.approx(182.5, abs=0.1)        # Contact_Deb_Course : talon -> contact sur le patin
+
+
+def _write_export(tmp_path, name, params):
+    import json
+    data = {"format": X.FORMAT, "version": 2, "parts": [{"document": {"name": name}, "parameters": [
+        {"name": n, "path": "", "type": "Length", "value_text": str(v), "value": v} for n, v in params.items()], "relations": [],
+        "constructions": {"nodes": [], "sketches": []}}], "errors": []}
+    path = tmp_path / (name + ".catia_export.json")
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return str(path)
+
+
+def test_the_pedalier_import_recognises_each_export_and_places_the_mannequin_on_the_pedal(tmp_path, doc):
+    from ergonomy_core import pedal as PD
+    from ergonomy_core import pedalier as PL
+    accel = _write_export(tmp_path, "accel", {"X_Point_Talon_Accel": 498.5016, "Z_Point_Talon_Accel": 100.0, "Y_Plan_Accel": -160.0, "X_Articulation": 230.0, "Z_Articulation": 373.0,
+                                              "H50_X_Contact_Deb_Course": 386.0835, "H50_Z_Contact_Deb_Course": 243.7651, "H50_X_Contact_Fin_Course": 318.2573, "H50_Z_Contact_Fin_Course": 249.2982})
+    trans = _write_export(tmp_path, "trans", {"X_HX": 1207.0, "Y_HX": -350.0, "Z_HX": 400.0, "X_H95": 1306.756, "Z_H95": 393.024})
+    brake = _write_export(tmp_path, "frein", {"X_Axe_Articulation_Pedale": 293.5, "Z_Axe_Articulation_Pedale": 557.4, "point_contact_debut_course_X": 419.6, "point_contact_debut_course_Z": 264.5,
+                                              "point_contact_fin_course_X": 259.5, "point_contact_fin_course_Z": 320.9, "Y_plan_frein": -275.0})
+    unknown = _write_export(tmp_path, "autre", {"Truc": 1.0})
+    assert [PD.classify(X.load(p)) for p in (accel, trans, brake, unknown)] == ["accelerateur", "transversale", "frein", ""]
+    text, created = PL.import_files(doc, [accel, trans, brake, unknown])
+    assert "Accélérateur importé" in text and "Frein importé" in text and "rôle non reconnu" in text and "point H (1207.0 ; -350.0 ; 400.0)" in text
+    assert {o.Label for o in created} == {"Pédale : Accélérateur", "Pédale : Frein"} and all(len(o.Shape.Vertexes) > 2 for o in created)
+    with pytest.raises(ValueError):
+        PL.place_mannequin(doc, "F05")                                    # pas de contact F05 dans l'épure importée
+    sk = PL.place_mannequin(doc, "H50", "debut")
+    assert sk.PedalActive and sk.SensAvant == "-X" and sk.Erreur == "" and abs(sk.AnkleAngle.Value - 78.0) < 0.05
+    assert sk.HPoint.x == pytest.approx(1207.0) and sk.HPoint.y == pytest.approx(-350.0) and sk.HeelPoint.x == pytest.approx(498.5016)      # talon de l'épure, avant vers -X
+    PL.import_files(doc, [accel])
+    assert len([o for o in PL.find_group(doc).Group if o.Label == "Pédale : Accélérateur"]) == 1       # réimport : remplacé, pas dupliqué
+
+
+# ------------------------------------------------------------------------- Architecture PDC (workbench Automotive)
+def _arch_pdc():
+    automotive = str(REPO_ROOT / "Automotive")
+    if sys.path[0] != automotive:
+        sys.path.insert(0, automotive)
+    for name in [m for m in sys.modules if m == "commands" or m.startswith("commands.")]:       # un autre paquet « commands » peut déjà être chargé
+        if not str(getattr(sys.modules[name], "__file__", "") or "").startswith(automotive):
+            del sys.modules[name]
+    import importlib
+    return importlib.import_module("ArchPDCCommands"), importlib.import_module("commands.architecture.pdc.commands")
+
+
+def test_the_architecture_pdc_workbench_declares_pedalier_columns_and_steering_wheel_commands():
+    arch, cmds = _arch_pdc()
+    ids = arch.pdc_commands()
+    assert len(ids) == len(set(ids)) == 5 and all(i.startswith("Automotive_ArchPDC_") for i in ids)
+    assert arch.pdc_group_commands("Pédalier") == ["Automotive_ArchPDC_PedalierImport", "Automotive_ArchPDC_PedalierMannequin", "Automotive_ArchPDC_PedalierRebuild"]
+    assert arch.pdc_group_commands("Colonnes") == ["Automotive_ArchPDC_Colonne"] and arch.pdc_group_commands("Volant") == ["Automotive_ArchPDC_Volant"]
+    assert {c[0] for c in cmds.PDC_DEFS} == set(arch.GROUPS) and all(d[4] in cmds.ACTIONS for d in cmds.PDC_DEFS)
+    assert cmds.ergonomy_path() == str(WB)
+    source = (REPO_ROOT / "Automotive" / "InitGui.py").read_text(encoding="utf-8")
+    assert "class ArchPDCWorkbench" in source and '"Architecture PDC"' in source and 'addWorkbench(ArchPDCWorkbench())' in source
+
+
+def test_the_architecture_pdc_commands_import_the_pedalier_and_place_the_mannequin(tmp_path, doc, monkeypatch):
+    arch, cmds = _arch_pdc()
+    App.setActiveDocument(doc.Name)
+    accel = _write_export(tmp_path, "accel", {"X_Point_Talon_Accel": 498.5016, "Z_Point_Talon_Accel": 100.0, "Y_Plan_Accel": -160.0, "X_Articulation": 230.0, "Z_Articulation": 373.0,
+                                              "H50_X_Contact_Deb_Course": 386.0835, "H50_Z_Contact_Deb_Course": 243.7651})
+    trans = _write_export(tmp_path, "trans", {"X_HX": 1207.0, "Y_HX": -350.0, "Z_HX": 400.0})
+    said = []
+    monkeypatch.setattr(cmds, "_say", lambda title, text, error=False: said.append((title, text, error)))
+    monkeypatch.setattr(cmds.QtWidgets.QFileDialog, "getOpenFileNames", staticmethod(lambda *a, **k: ([accel, trans], "")))
+    cmds.action_pedalier_import()
+    assert said[-1][0] == "Pédalier" and "1 pédale(s) créée(s)" in said[-1][1] and not said[-1][2]
+    cmds.action_pedalier_mannequin()
+    assert "Mannequin H50 posé" in said[-1][1] and not said[-1][2]
+    cmds.action_colonne()
+    assert "pas encore été fournis" in said[-1][1]

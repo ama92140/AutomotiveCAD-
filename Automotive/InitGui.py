@@ -129,6 +129,16 @@ def _safe_command_list(module, function_name, default=None):
         return list(default)
 
 
+def _safe_pdc_group(module, group):
+    """Commandes d'un groupe de l'Architecture PDC (liste vide si le module manque)."""
+    if module is None:
+        return []
+    try:
+        return list(module.pdc_group_commands(group))
+    except Exception:
+        return []
+
+
 def _safe_register_commands(module, label="module"):
     """Appelle module.register_commands() si disponible, sans bloquer FreeCAD."""
     if module is None:
@@ -217,6 +227,8 @@ class AutomotiveWorkbench(Gui.Workbench):
 
             ArchLateraleCommands = _safe_import("ArchLateraleCommands", "ArchLateraleCommands")
             _safe_register_commands(ArchLateraleCommands, "ArchLateraleCommands")
+            ArchPDCCommands = _safe_import("ArchPDCCommands", "ArchPDCCommands")
+            _safe_register_commands(ArchPDCCommands, "ArchPDCCommands")
 
             general_cmds = _safe_command_list(AutomotiveCommands, "general_commands")
             construction_cmds = _safe_command_list(AutomotiveCommands, "construction_commands")
@@ -232,12 +244,15 @@ class AutomotiveWorkbench(Gui.Workbench):
 
             # Acces direct aux zones ArchLat depuis Automotive, pratique pour ton workflow.
             _append_menu_safe(self, ["Automotive", "Architecture Latérale"], zone_cmds)
+            for _group in ("Pédalier", "Colonnes", "Volant"):
+                _append_menu_safe(self, ["Automotive", "Architecture PDC", _group], _safe_pdc_group(ArchPDCCommands, _group))
 
             # Toolbars separees pour rendre les commandes visibles.
             _append_toolbar_safe(self, "Automotive - Général", general_cmds)
             _append_toolbar_safe(self, "Automotive - Construction", construction_cmds)
             _append_toolbar_safe(self, "Automotive - Benchmark", benchmark_cmds)
             _append_toolbar_safe(self, "Automotive - Architecture Latérale", zone_cmds)
+            _append_toolbar_safe(self, "Automotive - Architecture PDC", _safe_command_list(ArchPDCCommands, "pdc_commands"))
 
             try:
                 Gui.updateLocale()
@@ -308,6 +323,47 @@ class ArchLateraleWorkbench(Gui.Workbench):
         return "Gui::PythonWorkbench"
 
 
+class ArchPDCWorkbench(Gui.Workbench):
+    """Architecture PDC workbench object : pédalier, colonnes de direction, volant."""
+
+    Icon = _find_icon("ui", "resources", "icons", "AutomotiveWorkbench.svg")
+    MenuText = "Architecture PDC"
+    ToolTip = "Architecture PDC — pédalier, colonnes de direction et volant"
+
+    def Initialize(self):
+        try:
+            ArchPDCCommands = _safe_import("ArchPDCCommands", "ArchPDCCommands")
+            _safe_register_commands(ArchPDCCommands, "ArchPDCCommands")
+
+            for _group in ("Pédalier", "Colonnes", "Volant"):
+                cmds = _safe_pdc_group(ArchPDCCommands, _group)
+                _append_menu_safe(self, ["Architecture PDC", _group], cmds)
+                _append_toolbar_safe(self, "Architecture PDC - " + _group, cmds)
+
+            try:
+                Gui.updateLocale()
+            except Exception:
+                pass
+
+            App.Console.PrintMessage("[ArchPDC] Workbench initialized\n")
+        except Exception:
+            App.Console.PrintError("[ArchPDC] Initialize failed\n")
+            App.Console.PrintError(traceback.format_exc() + "\n")
+
+    def Activated(self):
+        App.Console.PrintMessage("[ArchPDC] Workbench activated\n")
+
+    def Deactivated(self):
+        App.Console.PrintMessage("[ArchPDC] Workbench deactivated\n")
+
+    def ContextMenu(self, recipient):
+        ArchPDCCommands = _safe_import("ArchPDCCommands", "ArchPDCCommands")
+        _append_context_safe(self, "Architecture PDC", _safe_command_list(ArchPDCCommands, "pdc_commands"))
+
+    def GetClassName(self):
+        return "Gui::PythonWorkbench"
+
+
 # Rend helpers, constantes et classes visibles aux méthodes lorsque FreeCAD a
 # utilisé des espaces globals/locals séparés pour exec().
 globals().update(locals())
@@ -323,6 +379,13 @@ if not _already_registered("AutomotiveWorkbench"):
         Gui.addWorkbench(AutomotiveWorkbench())
     except Exception:
         App.Console.PrintError("[Automotive] addWorkbench failed\n")
+        App.Console.PrintError(traceback.format_exc() + "\n")
+
+if not _already_registered("ArchPDCWorkbench"):
+    try:
+        Gui.addWorkbench(ArchPDCWorkbench())
+    except Exception:
+        App.Console.PrintError("[ArchPDC] addWorkbench failed\n")
         App.Console.PrintError(traceback.format_exc() + "\n")
 
 if not _already_registered("ArchLateraleWorkbench"):

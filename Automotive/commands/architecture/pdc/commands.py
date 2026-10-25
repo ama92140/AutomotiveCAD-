@@ -1,0 +1,183 @@
+# -*- coding: utf-8 -*-
+"""Commandes de l'Architecture PDC : pédalier, colonnes de direction, volant.
+
+Même pattern que l'Architecture Latérale : PDC_DEFS = (groupe, identifiant FreeCAD, libellé menu, info-bulle, action).
+La logique métier (lecture des exports CATIA, pose du mannequin 2D) est dans le module AutomotiveErgonomy (``ergonomy_core.pedalier``) ; ces commandes
+ne font que la lancer. Les colonnes et le volant attendent leurs exports CATIA.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+import traceback
+
+import FreeCAD
+
+try:
+    from PySide import QtWidgets
+except ImportError:                                    # pragma: no cover
+    try:
+        from PySide6 import QtWidgets
+    except ImportError:
+        from PySide2 import QtWidgets
+
+PDC_DEFS = [
+    ("Pédalier", "Automotive_ArchPDC_PedalierImport", "Pédalier : importer les exports CATIA",
+     "Lit les exports de la macro CATIA (accélérateur, débrayage, frein, repose-pied, ergonomie transversale) : une forme par pédale et le point H du véhicule",
+     "pedalier_import"),
+    ("Pédalier", "Automotive_ArchPDC_PedalierMannequin", "Pédalier : poser le mannequin sur la pédale",
+     "Place le mannequin 2D au point H, talon sur le plancher de l'épure, semelle dirigée vers le contact de début de course de l'accélérateur",
+     "pedalier_mannequin"),
+    ("Pédalier", "Automotive_ArchPDC_PedalierRebuild", "Pédalier : reconstruire l'épure (esquisses CATIA)",
+     "Reconstruit les esquisses (courbes exactes placées dans l'espace), les points 3D et les STEP d'un export CATIA",
+     "pedalier_rebuild"),
+    ("Colonnes", "Automotive_ArchPDC_Colonne", "Colonnes de direction", "Colonnes de direction (en attente des exports CATIA)", "colonne"),
+    ("Volant", "Automotive_ArchPDC_Volant", "Volant", "Volant (en attente des exports CATIA)", "volant"),
+]
+
+
+def ergonomy_path() -> str:
+    """Dossier du module AutomotiveErgonomy (à côté de Automotive dans le dépôt, ou dans Mod) ; chaîne vide s'il est introuvable."""
+    here = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    candidates = [os.path.join(os.path.dirname(here), "AutomotiveErgonomy")]
+    try:
+        candidates.append(os.path.join(FreeCAD.getResourceDir(), "Mod", "AutomotiveErgonomy"))
+    except Exception:
+        pass
+    for path in candidates:
+        if os.path.isfile(os.path.join(path, "ergonomy_core", "pedalier.py")):
+            return path
+    return ""
+
+
+def _ergonomy():
+    path = ergonomy_path()
+    if not path:
+        raise RuntimeError("le module AutomotiveErgonomy est introuvable (attendu à côté de Automotive)")
+    if path not in sys.path:
+        sys.path.insert(0, path)
+    from ergonomy_core import pedalier
+    return pedalier
+
+
+def _main_window():
+    try:
+        import FreeCADGui
+        return FreeCADGui.getMainWindow()
+    except Exception:
+        return None
+
+
+def _say(title: str, text: str, error: bool = False) -> None:
+    FreeCAD.Console.PrintMessage("[ArchPDC] %s : %s\n" % (title, text.replace("\n", " ")))
+    box = QtWidgets.QMessageBox.warning if error else QtWidgets.QMessageBox.information
+    box(_main_window(), title, text)
+
+
+def _doc():
+    doc = FreeCAD.ActiveDocument
+    if doc is None:
+        doc = FreeCAD.newDocument("Architecture_PDC")
+    return doc
+
+
+def action_pedalier_import() -> None:
+    pedalier = _ergonomy()
+    paths, _f = QtWidgets.QFileDialog.getOpenFileNames(_main_window(), "Exports CATIA de l'ensemble pédalier", "", "Export CATIA (*.json);;Tous les fichiers (*)")
+    if not paths:
+        return
+    doc = _doc()
+    doc.openTransaction("Pédalier : import")
+    try:
+        text, created = pedalier.import_files(doc, list(paths))
+    except Exception as exc:
+        doc.abortTransaction()
+        _say("Pédalier", "Import impossible : %s" % exc, error=True)
+        return
+    doc.commitTransaction()
+    try:
+        import FreeCADGui
+        FreeCADGui.SendMsgToActiveView("ViewFit")
+    except Exception:
+        pass
+    _say("Pédalier", "%d pédale(s) créée(s).\n%s" % (len(created), text))
+
+
+def action_pedalier_mannequin() -> None:
+    pedalier = _ergonomy()
+    doc = _doc()
+    doc.openTransaction("Pédalier : mannequin sur la pédale")
+    try:
+        sk = pedalier.place_mannequin(doc, None, "debut")
+    except Exception as exc:
+        doc.abortTransaction()
+        _say("Pédalier", "Mannequin non posé : %s" % exc, error=True)
+        return
+    doc.commitTransaction()
+    try:
+        import FreeCADGui
+        FreeCADGui.SendMsgToActiveView("ViewFit")
+    except Exception:
+        pass
+    _say("Pédalier", "Mannequin %s posé : angle tibia-semelle %.1f°, semelle %.1f° (début de course)." % (sk.Profil, sk.AnkleAngle.Value, sk.SoleAngle.Value),
+         error=bool(sk.Erreur))
+
+
+def action_pedalier_rebuild() -> None:
+    _ergonomy()
+    from ergonomy_core import catia_export as X
+    from ergonomy_core import catia_rebuild as R
+    path, _f = QtWidgets.QFileDialog.getOpenFileName(_main_window(), "Export CATIA (JSON)", "", "Export CATIA (*.json);;Tous les fichiers (*)")
+    if not path:
+        return
+    doc = _doc()
+    doc.openTransaction("Pédalier : reconstruction")
+    try:
+        report = R.rebuild(doc, X.load(path), base_dir=path[:-len(".json")] + "_files" if path.endswith(".json") else None)
+    except Exception as exc:
+        doc.abortTransaction()
+        _say("Pédalier", "Reconstruction impossible : %s" % exc, error=True)
+        return
+    doc.commitTransaction()
+    text = "%d objet(s) créé(s), %d STEP relu(s)." % (len(report["created"]), len(report["steps"]))
+    if report["missing"]:
+        text += "\n\nNon reconstruit (CATIA ne l'a pas détaillé) :\n- " + "\n- ".join(report["missing"][:15])
+    _say("Pédalier", text)
+
+
+def action_colonne() -> None:
+    _say("Colonnes de direction", "Les exports CATIA des colonnes de direction n'ont pas encore été fournis : la macro ExportKnowledge (v3.1) sert à les écrire.")
+
+
+def action_volant() -> None:
+    _say("Volant", "L'export CATIA du volant n'a pas encore été fourni : la macro ExportKnowledge (v3.1) sert à l'écrire.")
+
+
+ACTIONS = {"pedalier_import": action_pedalier_import, "pedalier_mannequin": action_pedalier_mannequin, "pedalier_rebuild": action_pedalier_rebuild,
+           "colonne": action_colonne, "volant": action_volant}
+
+
+class _PdcCommand:
+    def __init__(self, label: str, tooltip: str, action: str) -> None:
+        self._label = label
+        self._tooltip = tooltip
+        self._action = action
+
+    def GetResources(self):
+        return {"MenuText": self._label, "ToolTip": self._tooltip}
+
+    def IsActive(self):
+        return True
+
+    def Activated(self):
+        try:
+            ACTIONS[self._action]()
+        except Exception:
+            FreeCAD.Console.PrintError("[ArchPDC] %s\n%s\n" % (self._label, traceback.format_exc()))
+            _say(self._label, "Commande impossible, voir la console rapport.", error=True)
+
+
+def make_pdc_commands() -> list[tuple[str, str, _PdcCommand]]:
+    """Retourne la liste (groupe, cmd_id, instance commande) pour chaque commande PDC."""
+    return [(group, cmd_id, _PdcCommand(label, tip, action)) for group, cmd_id, label, tip, action in PDC_DEFS]
