@@ -824,8 +824,9 @@ def test_the_architecture_pdc_commands_import_the_pedalier_and_place_the_mannequ
     assert said[-1][0] == "Pédalier" and "1 pédale(s) créée(s)" in said[-1][1] and not said[-1][2]
     cmds.action_pedalier_mannequin()
     assert "Mannequin H50 posé" in said[-1][1] and not said[-1][2]
-    cmds.action_colonne()
-    assert "pas encore été fournis" in said[-1][1]
+    monkeypatch.setattr(cmds.QtWidgets.QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: ("", "")))
+    cmds.action_colonne()                                              # dialogue annulé : rien ne se passe
+    assert said[-1][0] == "Pédalier"
 
 
 def test_the_pedalier_dimension_table_gives_the_h95_angles_of_the_pedal_design(tmp_path, doc):
@@ -844,3 +845,41 @@ def test_the_pedalier_dimension_table_gives_the_h95_angles_of_the_pedal_design(t
     assert str(sk.DimTable) == "pedalier_v2_0" and sk.Erreur == "" and abs(sk.AnkleAngle.Value - 82.75) < 0.5        # CATIA : 82,75°
     sk = PL.place_mannequin(doc, "H95", "fin")
     assert abs(sk.AnkleAngle.Value - 99.06) < 0.5                                                                   # CATIA : 99,06°
+
+
+# ------------------------------------------------------------------------- colonne de direction
+def _column_export(tmp_path):
+    return _write_export(tmp_path, "colonne", {"X_Point_A": 955.5, "Y_Point_A": -370.0, "Z_Point_A": 689.5, "X_Point_B": 408.949, "Y_Point_B": -382.603, "Z_Point_B": 459.762,
+                                               "X_Point_C": 221.757, "Y_Point_C": -94.592, "Z_Point_C": 295.901, "X_Point_D": 159.073, "Y_Point_D": -192.2, "Z_Point_D": 114.881,
+                                               "X_Pt1_axe_cremaillere": 177.5, "Y_Pt1_axe_cremaillere": 300.0, "Z_Pt1_axe_cremaillere": 108.5,
+                                               "X_Pt2_axe_cremaillere": 177.5, "Y_Pt2_axe_cremaillere": -300.0, "Z_Pt2_axe_cremaillere": 108.5, "rayon_cremaillere": 19.5,
+                                               "distance_AB": 593.006, "longueur_BC": 380.581, "distance_CD": 215.0, "devers_AB": -1.321, "inclinaison_CD": 19.1, "devers_CD": 27.0,
+                                               "reglage_haut": 20.0, "reglage_bas": -20.0, "reglage_court": -30.0, "reglage_long": 30.0})
+
+
+def test_the_steering_column_measures_follow_the_catia_conventions(tmp_path, doc):
+    from ergonomy_core import colonne as CL
+    from ergonomy_core import colonne_doc as CD
+    path = _column_export(tmp_path)
+    column = CL.read(X.load(path))
+    m = CL.measures(column["points"], column["rack"])
+    assert m["angle_cardan_B"] == pytest.approx(52.84, abs=0.01) and m["angle_cardan_C"] == pytest.approx(80.657, abs=0.01)
+    assert m["devers_AB"] == pytest.approx(-1.321, abs=0.001) and m["inclinaison_CD"] == pytest.approx(19.1, abs=0.01) and m["devers_CD"] == pytest.approx(27.0, abs=0.01)
+    assert m["distance_D_axe_cremaillere"] == pytest.approx(19.5, abs=0.01)                                  # le pignon est sur le cylindre de la crémaillère
+    assert max(abs(v[2]) for v in CL.check(column).values()) < 0.01
+    assert CL.wheel_in_mannequin_frame(column, (1300.0, -350.0, 500.0)) == pytest.approx((344.5, 189.5))
+    text, _col = CD.import_file(doc, path)
+    group = CD.find_group(doc)
+    assert {o.Label for o in group.Group} == {"Colonne : segments", "Colonne : crémaillère"} and "cardans 52.8° en B et 80.7° en C" in text
+    with pytest.raises(ValueError):
+        CL.read(X.load(_write_export(tmp_path, "autre2", {"Truc": 1.0})))
+
+
+def test_the_real_steering_column_export_is_reproduced_to_the_millimetre():
+    from ergonomy_core import colonne as CL
+    path = pathlib.Path(r"C:\Users\ama92\Documents\info technique automobile\RAG\MG_IV\MG_IV\PositionColonne\colonne_de_direction_avec_reglages.CATPart.catia_export.json")
+    if not path.is_file():
+        pytest.skip("export réel de la colonne absent")
+    column = CL.read(X.load(str(path)))
+    assert len(CL.check(column)) == 10 and max(abs(v[2]) for v in CL.check(column).values()) < 1e-6
+    assert column["wheel"]["rayon"] == 190 and column["type"] == "Double reglage"

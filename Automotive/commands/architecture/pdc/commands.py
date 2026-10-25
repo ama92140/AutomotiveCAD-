@@ -32,7 +32,8 @@ PDC_DEFS = [
     ("Pédalier", "Automotive_ArchPDC_PedalierRebuild", "Pédalier : reconstruire l'épure (esquisses CATIA)",
      "Reconstruit les esquisses (courbes exactes placées dans l'espace), les points 3D et les STEP d'un export CATIA",
      "pedalier_rebuild"),
-    ("Colonnes", "Automotive_ArchPDC_Colonne", "Colonnes de direction", "Colonnes de direction (en attente des exports CATIA)", "colonne"),
+    ("Colonnes", "Automotive_ArchPDC_Colonne", "Colonne : importer l'export CATIA",
+     "Lit l'export de la colonne de direction (points A, B, C, D, volant, crémaillère, réglages) et trace les segments avec les mesures recalculées", "colonne"),
     ("Volant", "Automotive_ArchPDC_Volant", "Volant", "Volant (en attente des exports CATIA)", "volant"),
 ]
 
@@ -147,7 +148,26 @@ def action_pedalier_rebuild() -> None:
 
 
 def action_colonne() -> None:
-    _say("Colonnes de direction", "Les exports CATIA des colonnes de direction n'ont pas encore été fournis : la macro ExportKnowledge (v3.1) sert à les écrire.")
+    _ergonomy()
+    from ergonomy_core import colonne_doc
+    path, _f = QtWidgets.QFileDialog.getOpenFileName(_main_window(), "Export CATIA de la colonne de direction", "", "Export CATIA (*.json);;Tous les fichiers (*)")
+    if not path:
+        return
+    doc = _doc()
+    doc.openTransaction("Colonne : import")
+    try:
+        text, _column = colonne_doc.import_file(doc, path)
+    except Exception as exc:
+        doc.abortTransaction()
+        _say("Colonne de direction", "Import impossible : %s" % exc, error=True)
+        return
+    doc.commitTransaction()
+    try:
+        import FreeCADGui
+        FreeCADGui.SendMsgToActiveView("ViewFit")
+    except Exception:
+        pass
+    _say("Colonne de direction", text)
 
 
 def action_volant() -> None:
