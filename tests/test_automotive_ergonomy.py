@@ -841,10 +841,12 @@ def test_the_pedalier_dimension_table_gives_the_h95_angles_of_the_pedal_design(t
     if not all(f.is_file() for f in files):
         pytest.skip("exports réels de l'ensemble pédalier absents")
     PL.import_files(doc, [str(f) for f in files])
-    sk = PL.place_mannequin(doc, "H95", "debut")
+    sk = PL.place_mannequin(doc, "H95", "debut", table="pedalier_v2_0", heel="repose_pied")
     assert str(sk.DimTable) == "pedalier_v2_0" and sk.Erreur == "" and abs(sk.AnkleAngle.Value - 82.75) < 0.5        # CATIA : 82,75°
-    sk = PL.place_mannequin(doc, "H95", "fin")
+    sk = PL.place_mannequin(doc, "H95", "fin", table="pedalier_v2_0", heel="repose_pied")
     assert abs(sk.AnkleAngle.Value - 99.06) < 0.5                                                                   # CATIA : 99,06°
+    sk = PL.place_mannequin(doc, "H95", "debut")                                  # décisions : dimensions v1.2 (cuisse 472) et talon de l'accélérateur
+    assert str(sk.DimTable) == "positionnement_v1_2" and sk.HeelPoint.x == pytest.approx(498.5016, abs=1e-3) and sk.HPoint.x == pytest.approx(1306.756, abs=0.01)
 
 
 # ------------------------------------------------------------------------- colonne de direction
@@ -883,3 +885,12 @@ def test_the_real_steering_column_export_is_reproduced_to_the_millimetre():
     column = CL.read(X.load(str(path)))
     assert len(CL.check(column)) == 10 and max(abs(v[2]) for v in CL.check(column).values()) < 1e-6
     assert column["wheel"]["rayon"] == 190 and column["type"] == "Double reglage"
+
+
+def test_the_seat_h_points_lie_on_the_slide_line_through_the_reference_hx():
+    from ergonomy_core import pedal as PD
+    h95 = PD.seat_h_point((1207.0, 400.0), "H95")
+    assert h95 == pytest.approx((1306.756, 393.024), abs=0.001)                  # point H95 du modèle d'ergonomie transversale, retrouvé par la glissière à 4°
+    f05 = PD.seat_h_point((1207.0, 400.0), "F05")
+    assert f05 == pytest.approx((1207.0 - 110 * math.cos(math.radians(4)), 400.0 + 110 * math.sin(math.radians(4))), abs=1e-6) and f05[0] < 1207.0 and f05[1] > 400.0
+    assert PD.seat_h_point((1207.0, 400.0), "H50") == (1207.0, 400.0)

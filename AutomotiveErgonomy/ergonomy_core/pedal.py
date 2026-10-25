@@ -125,3 +125,17 @@ def classify(data):
     if "X_HX" in p and "Y_HX" in p:
         return "transversale"
     return ""
+
+
+#: course du siège le long de la glissière par rapport au H50 (mm, positif vers l'arrière) : H95 recule de 100, H05 avance de 55, F05 avance de 110
+#: (modèle zone volant : Recul_H95, Avance_H05, Avance_F05 ; le H05 vaut 110 dans « Glissiere » de l'ergonomie transversale : point à trancher)
+SLIDE_TRAVEL = {"H50": 0.0, "H95": 100.0, "H05": -55.0, "F05": -110.0}
+
+
+def seat_h_point(hx, profile, angle=4.0, travel=None):
+    """Point H (X, Z) d'un percentile déduit du Hx de référence (H50) : il est sur la droite de la glissière, inclinée de ``angle`` degrés (vers le bas en
+    reculant), à ``travel[profil]`` mm de Hx (``SLIDE_TRAVEL`` par défaut). ``hx`` = (X, Z) ; le H95 du modèle (1306,756 ; 393,024) est retrouvé à 0,001 mm."""
+    import math
+    s = (travel or SLIDE_TRAVEL)[profile]
+    a = math.radians(angle)
+    return (hx[0] + s * math.cos(a), hx[1] - s * math.sin(a))

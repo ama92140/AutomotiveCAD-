@@ -92,6 +92,8 @@ def import_files(doc, paths):
                 group.HPoint = App.Vector(*h["HX"])
                 if h["H95"] is not None:
                     group.H95Point = App.Vector(h["H95"][0], h["HX"][1], h["H95"][1])
+                params = PD.parameters(data)
+                store["glissiere"] = {"angle": params.get("Angle_de_glissiere", 4.0), "course_H95": params.get("Course_H95"), "course_H05": params.get("Course_H05")}
                 notes.append("Ergonomie transversale : point H (%.1f ; %.1f ; %.1f)" % h["HX"])
             else:
                 notes.append("Ergonomie transversale : point H absent")
@@ -115,9 +117,11 @@ def import_files(doc, paths):
     return "\n".join(notes), created
 
 
-def place_mannequin(doc, profile=None, stage="debut"):
-    """Pose le mannequin 2D sur la pédale d'accélérateur : point H du véhicule, talon de l'épure, point pédale = contact de ``stage`` ("debut" ou "fin" de course),
-    avant du véhicule vers -X, semelle dirigée du talon vers la pédale. Renvoie le squelette. ValueError si l'accélérateur ou le point H manquent."""
+def place_mannequin(doc, profile=None, stage="debut", table="positionnement_v1_2", heel="accelerateur"):
+    """Pose le mannequin 2D sur la pédale d'accélérateur : point H du percentile (sur la droite de la glissière à partir du Hx de référence), talon de l'épure,
+    point pédale = contact de ``stage`` ("debut" ou "fin" de course), avant du véhicule vers -X, semelle dirigée du talon vers la pédale.
+    ``table`` : dimensions du mannequin (v1.2 de référence ; « pedalier_v2_0 » pour retrouver les angles calculés par l'épure CATIA) ;
+    ``heel`` : « accelerateur » (talon de l'épure d'accélérateur, défaut) ou « repose_pied ». Renvoie le squelette. ValueError si l'accélérateur ou le point H manquent."""
     group = find_group(doc)
     store = _stored(group) if group is not None else {}
     if "accelerateur" not in store:
@@ -125,16 +129,21 @@ def place_mannequin(doc, profile=None, stage="debut"):
     mannequin = B.find_mannequin2d(doc)
     profile = profile or (str(mannequin.type_de_mannequin) if mannequin is not None else "H50")
     hx = App.Vector(group.HPoint)
-    if profile == "H95" and App.Vector(group.H95Point).Length > 0:
-        hx = App.Vector(group.H95Point)
     if hx.Length == 0:
         raise ValueError("importez l'ergonomie transversale du pédalier (point H)")
+    slide = store.get("glissiere", {})
+    travel = dict(PD.SLIDE_TRAVEL)
+    if slide.get("course_H95") is not None:
+        travel["H95"] = slide["course_H95"]
+    if profile not in travel:
+        raise ValueError("pas de course de glissière connue pour %s" % profile)
+    h_x, h_z = PD.seat_h_point((hx.x, hx.z), profile, slide.get("angle", 4.0), travel)
+    hx = App.Vector(h_x, hx.y, h_z)
     stored = store["accelerateur"]
     accel = dict(stored, talon=tuple(stored["talon"]),
                  contacts={k: {kk: (tuple(vv) if isinstance(vv, list) else vv) for kk, vv in v.items()} for k, v in stored["contacts"].items()})
-    # le H95 est posé sur le point talon du repose-pied s'il est importé (c'est celui qui redonne les angles de l'épure), sinon sur celui de l'accélérateur
     footrest = (store.get("repose_pied") or {}).get("talon")
-    if profile == "H95" and footrest and None not in footrest:
+    if heel == "repose_pied" and footrest and None not in footrest:
         accel["talon"] = tuple(footrest)
     inputs = PD.mannequin_pedal_inputs(accel, (hx.x, hx.z), profile, stage)
     sk = B.sync_skeleton(doc)
@@ -142,7 +151,7 @@ def place_mannequin(doc, profile=None, stage="debut"):
     if mannequin is not None and str(mannequin.type_de_mannequin) != profile:
         mannequin.type_de_mannequin = profile
     sk.Profil = profile
-    sk.DimTable = "pedalier_v2_0"                      # dimensions de l'objet générique du pédalier
+    sk.DimTable = table
     B.set_h_point(doc, (hx.x, hx.y, hx.z))
     sk.SensAvant = "-X"
     posture = B.catia_posture(profile)
