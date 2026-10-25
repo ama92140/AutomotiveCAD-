@@ -346,14 +346,8 @@ def catia_rebuild(arg=""):
     doc.commitTransaction()
     text = "%d objet(s) créé(s), %d fichier(s) STEP relu(s)." % (len(report["created"]), len(report["steps"]))
     if report["missing"]:
-        text += "
-
-Non reconstruit (CATIA ne l'a pas détaillé) :
-- " + "
-- ".join(report["missing"][:20])
-    App.Console.PrintMessage("[Automotive Ergonomy] " + text.replace("
-", " ") + "
-")
+        text += "\n\nNon reconstruit (CATIA ne l'a pas détaillé) :\n- " + "\n- ".join(report["missing"][:20])
+    App.Console.PrintMessage("[Automotive Ergonomy] " + text.replace("\n", " ") + "\n")
     try:
         import FreeCADGui as Gui
         Gui.SendMsgToActiveView("ViewFit")
