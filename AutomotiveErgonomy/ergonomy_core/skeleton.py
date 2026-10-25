@@ -132,13 +132,23 @@ def solve(dims, talon, hand, torso_angle=25.0, shoe_tibia=93.944, pedal=None):
             "angle_semelle_horizontale": math.degrees(theta), "angle_semelle_tibia": math.degrees(_wrap(math.atan2(knee[1] - ankle[1], knee[0] - ankle[0]) - theta))}
 
 
-def dimensions_for(profile):
-    """Dimensions d'un percentile (H50, H95, H05, F05, SAE) lues dans data/mannequin2d/dimensions.json ; KeyError si le profil est inconnu."""
+TABLES = ("positionnement_v1_2", "pedalier_v2_0")
+
+
+def dimensions_for(profile, table=None):
+    """Dimensions d'un percentile (H50, H95, H05, F05, SAE ; CRASH dans la table du pédalier) lues dans data/mannequin2d/dimensions.json ; KeyError si le profil
+    est inconnu. ``table`` : « positionnement_v1_2 » (défaut : modèle de positionnement ERGOMAN2D) ou « pedalier_v2_0 » (objet générique de l'ensemble pédalier,
+    dimensions différentes pour le H95, le H05 et le F05)."""
     import json
     import os
     path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "mannequin2d", "dimensions.json")
     with open(path, encoding="utf-8") as handle:
-        return dict(json.load(handle)["dimensions"][profile])
+        data = json.load(handle)
+    if table in (None, "positionnement_v1_2"):
+        return dict(data["dimensions"][profile])
+    if table not in data.get("tables", {}):
+        raise KeyError("table de dimensions inconnue : %s" % table)
+    return dict(data["tables"][table]["dimensions"][profile])
 
 
 def _angle_between(u, v):

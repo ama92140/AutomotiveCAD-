@@ -132,12 +132,17 @@ def place_mannequin(doc, profile=None, stage="debut"):
     stored = store["accelerateur"]
     accel = dict(stored, talon=tuple(stored["talon"]),
                  contacts={k: {kk: (tuple(vv) if isinstance(vv, list) else vv) for kk, vv in v.items()} for k, v in stored["contacts"].items()})
+    # le H95 est posé sur le point talon du repose-pied s'il est importé (c'est celui qui redonne les angles de l'épure), sinon sur celui de l'accélérateur
+    footrest = (store.get("repose_pied") or {}).get("talon")
+    if profile == "H95" and footrest and None not in footrest:
+        accel["talon"] = tuple(footrest)
     inputs = PD.mannequin_pedal_inputs(accel, (hx.x, hx.z), profile, stage)
     sk = B.sync_skeleton(doc)
     mannequin = B.find_mannequin2d(doc)
     if mannequin is not None and str(mannequin.type_de_mannequin) != profile:
         mannequin.type_de_mannequin = profile
     sk.Profil = profile
+    sk.DimTable = "pedalier_v2_0"                      # dimensions de l'objet générique du pédalier
     B.set_h_point(doc, (hx.x, hx.y, hx.z))
     sk.SensAvant = "-X"
     posture = B.catia_posture(profile)

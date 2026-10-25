@@ -342,6 +342,9 @@ class SkeletonProxy:
         obj.addProperty("App::PropertyEnumeration", "SensAvant", "Mannequin", "Sens de l'avant du véhicule dans le repère du document : +X (repère du mannequin) ou -X (axe X du véhicule vers l'arrière) ; le mannequin est alors retourné autour du point H")
         obj.SensAvant = ["+X", "-X"]
         obj.SensAvant = "+X"
+        obj.addProperty("App::PropertyEnumeration", "DimTable", "Mannequin", "Table des dimensions du mannequin : modèle de positionnement (v1.2) ou ensemble pédalier (v2.0)")
+        obj.DimTable = ["positionnement_v1_2", "pedalier_v2_0"]
+        obj.DimTable = "positionnement_v1_2"
         obj.addProperty("App::PropertyVector", "HeelPoint", "Mannequin", "Point talon")
         obj.addProperty("App::PropertyVector", "HandPoint", "Mannequin", "Point de la main (extrémité de la main sur le volant)")
         obj.addProperty("App::PropertyAngle", "TorsoAngle", "Mannequin", "Inclinaison du buste en arrière de la verticale").TorsoAngle = 25.0
@@ -541,7 +544,7 @@ def skeleton_points(sk):
     def rel(p):
         return (s * (p.x - h.x), p.z - h.z)
     pedal = rel(sk.PedalPoint) if getattr(sk, "PedalActive", False) else None
-    return K.solve(K.dimensions_for(str(sk.Profil)), rel(sk.HeelPoint), rel(sk.HandPoint), float(sk.TorsoAngle), float(sk.ShoeTibiaAngle), pedal)
+    return K.solve(K.dimensions_for(str(sk.Profil), str(getattr(sk, "DimTable", "positionnement_v1_2"))), rel(sk.HeelPoint), rel(sk.HandPoint), float(sk.TorsoAngle), float(sk.ShoeTibiaAngle), pedal)
 
 
 def attach_view_provider(obj):

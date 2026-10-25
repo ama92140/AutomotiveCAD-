@@ -1,0 +1,41 @@
+{
+  "source": "Notice d'utilisation N05190-NOT-OG064-FR v1.2 (objet generique 65110-PDC-02 / OG064, domaine Architecture poste de conduite, Assistance a la conception du pedalier) et design_table_dimensions_mannequin_v2-0.txt",
+  "purpose": ["concevoir l'architecture transversale du pedalier", "gerer l'environnement du pedalier (pieces voisines)", "gerer les interactions entre les pedales et la colonne"],
+  "model": {
+    "catalog": "Catalog_pedalier (modele generique pedalier a inserer dans un CATProduct)",
+    "parts": {
+      "ergonomie_transversale": "synthese du pedalier : positionne les quatre autres CATPart et calcule les notes ergonomiques",
+      "epure_pedale_accelerateur": "objet generique de la pedale d'accelerateur",
+      "epure_pedale_frein": "objet generique de la pedale de frein",
+      "epure_pedale_debrayage": "objet generique de la pedale de debrayage",
+      "epure_repose_pied": "objet generique du repose-pied"
+    },
+    "drawings": {"planche_1": "vue YoZ du pedalier (ensemble_mise_en_plan/planche_1 de chaque epure)", "planche_2": "2 vues XoZ de l'ergonomie de l'accelerateur",
+                 "planche_3": "2 vues XoZ de l'ergonomie du frein", "planche_4": "2 vues XoZ de l'ergonomie du debrayage", "planche_5": "2 vues XoZ de l'ergonomie du repose-pied"}
+  },
+  "input_parameters": {
+    "type_architecture": {"normale": "bon compromis ergonomique", "exteriorisee": "assise exterioriseee ou passage de roue volumineux",
+                          "interiorisee": "assise interiorisee ou tunnel volumineux",
+                          "parametree": "Decalage_Y_Deb et Decalage_Y_Frein sont lies aux contraintes d'ergonomie calculees ; Decalage_Y_ReposePied et Decalage_Y_Accel valent ceux du mode normal mais restent modifiables"},
+    "Decalage_Y_*": "distance du plan median Y de chaque pedale (accelerateur, frein, debrayage) et du repose-pied au plan Y du point Hx",
+    "AngleAccel_Frein": "difference de position angulaire entre la pedale de frein et d'accelerateur ; Note_Ergo_angle_accel_frein en depend, limitee par le volume disponible",
+    "Point_HX": "coordonnees X, Y, Z du point Hx",
+    "Points_Talons": "cote Z du point talon au niveau de l'accelerateur et du debrayage (Z_PlanTalon_Accel, Z_PlanTalon_Debrayage)",
+    "Glissiere": "parametres de definition de la glissiere du siege (Course_H05, Course_H95, Angle_de_glissiere, Course_AR_Maxi)",
+    "Param_Accel / Param_Frein / Param_Deb / Param_ReposePied": "Larg_* (largeur de la pedale ou du repose-pied) et Decalage_Y_*"
+  },
+  "output_parameters": {
+    "mesures_ergonomiques": "mesures servant, par regles, a calculer les notes ergonomiques",
+    "cotations_ergonomiques": "notes ergonomiques du pedalier etudie (CL12, CT2, CT9, CT10, CT12, CT13, CT17 a CT27)",
+    "legende_cotation_ergonomique": "description physique de chaque cotation selon l'expression de besoins",
+    "parametres_du_pedalier": "accelerateur, frein, debrayage, repose-pied : contacts de debut et fin de course, courses, gardes ergonomiques, rayons de patin"
+  },
+  "output_file": "le parametre lancement_ecriture_texte_des_sorties (ergonomie_transversale) passe a vrai ecrit un fichier texte des sorties (dossier utilisateur) puis revient a faux",
+  "mannequin_dimensions": {
+    "table": "pedalier_v2_0 (data/mannequin2d/dimensions.json, tables.pedalier_v2_0)",
+    "note": "cette table n'est pas celle du modele de positionnement ERGOMAN2D v1.2 : H95, H05 et F05 y ont d'autres longueurs ; elle ajoute les profils SAE et CRASH ; avec elle l'angle tibia-semelle du H95 de l'epure d'accelerateur est retrouve a 0,3 degre (82,5 pour 82,75 en debut de course, 99,09 pour 99,06 en fin) avec le point talon du repose-pied (X 492,2 mm)"
+  },
+  "validated": {"H50_debut_course": "angle tibia-semelle 78,01 deg pour 78,0 (talon de l'accelerateur X 498,5 mm)",
+                "H50_fin_course": "94,7 deg pour 96,26 : ecart non explique",
+                "F05": "a verifier : H et talon propres au F05 non identifies"}
+}

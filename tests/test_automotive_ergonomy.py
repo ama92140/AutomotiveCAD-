@@ -824,3 +824,21 @@ def test_the_architecture_pdc_commands_import_the_pedalier_and_place_the_mannequ
     assert "Mannequin H50 posé" in said[-1][1] and not said[-1][2]
     cmds.action_colonne()
     assert "pas encore été fournis" in said[-1][1]
+
+
+def test_the_pedalier_dimension_table_gives_the_h95_angles_of_the_pedal_design(tmp_path, doc):
+    from ergonomy_core import pedal as PD
+    from ergonomy_core import pedalier as PL
+    assert K.dimensions_for("H95", "pedalier_v2_0")["Longueur_cuisse"] == 463 and K.dimensions_for("H95")["Longueur_cuisse"] == 472
+    assert K.dimensions_for("CRASH", "pedalier_v2_0")["Longueur_tibia"] == 412.5
+    with pytest.raises(KeyError):
+        K.dimensions_for("H95", "autre")
+    base = pathlib.Path(r"C:\Users\ama92\Documents\info technique automobile\RAG\MG_IV\MG_IV\EnsemblePedalier")
+    files = [base / n for n in ("epure_pedale_accelerateur_v2.1.CATPart.catia_export.json", "ergonomie_transversale_v1.1.CATPart.catia_export.json", "epure_repose_pied_v2.1.CATPart.catia_export.json")]
+    if not all(f.is_file() for f in files):
+        pytest.skip("exports réels de l'ensemble pédalier absents")
+    PL.import_files(doc, [str(f) for f in files])
+    sk = PL.place_mannequin(doc, "H95", "debut")
+    assert str(sk.DimTable) == "pedalier_v2_0" and sk.Erreur == "" and abs(sk.AnkleAngle.Value - 82.75) < 0.5        # CATIA : 82,75°
+    sk = PL.place_mannequin(doc, "H95", "fin")
+    assert abs(sk.AnkleAngle.Value - 99.06) < 0.5                                                                   # CATIA : 99,06°
