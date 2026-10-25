@@ -144,8 +144,29 @@ def solve_constraints(dims, kinematics, values, guess=None, tolerance=1e-9):
 # ---------------------------------------------------------------------------------------------------------------------
 
 #: trois points connus de la courbe de confort du modèle CATIA (distance horizontale talon -> H, hauteur de H au-dessus du talon) : extrémités de la spline et
-#: point H du modèle de positionnement ; la courbe réelle (spline) doit être échantillonnée par la macro (v3.2) : ``comfort_curve_from_sketch``
+#: point H du modèle de positionnement ; ne sert plus que de secours si ``data/pedalier/courbe_confort.json`` est absent
 COMFORT_POINTS = ((522.108, 690.001), (710.016, 298.866), (874.244, 100.002))
+
+_COMFORT_CACHE = []
+
+
+def load_comfort_curve(path=None):
+    """Courbe de confort réelle du modèle CATIA (NURBS de degré 5 à 63 pôles exportée en STEP, échantillonnée tous les 0,5 mm) : liste triée de points
+    (distance horizontale talon -> H, hauteur de H au-dessus du talon) lue dans ``data/pedalier/courbe_confort.json`` ; None si le fichier manque.
+    Elle passe par le point H du modèle (710,016 ; 298,866) et par le Hx de référence du pédalier (708,5 ; 300,0)."""
+    import json
+    import os
+    if path is None and _COMFORT_CACHE:
+        return _COMFORT_CACHE[0]
+    target = path or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "pedalier", "courbe_confort.json")
+    try:
+        with open(target, encoding="utf-8") as handle:
+            curve = sorted((float(x), float(z)) for x, z in json.load(handle)["samples"])
+    except (OSError, ValueError, KeyError):
+        curve = None
+    if path is None:
+        _COMFORT_CACHE[:] = [curve]
+    return curve
 
 
 def comfort_curve_from_sketch(sketch, frame_origin_x, heel_z):
@@ -162,7 +183,9 @@ def comfort_curve_from_sketch(sketch, frame_origin_x, heel_z):
 
 def comfort_height(dx, curve=None):
     """Hauteur de confort de H au-dessus du talon pour la distance horizontale ``dx`` ; ``curve`` : points de ``comfort_curve_from_sketch`` (interpolation linéaire),
-    sinon la parabole passant par les trois points connus (approximation, quelques mm près)."""
+    sinon la courbe réelle du modèle (``load_comfort_curve``), et à défaut la parabole par les trois points connus (approximation, quelques mm près)."""
+    if curve is None:
+        curve = load_comfort_curve()
     if curve:
         pts = sorted(curve)
         if dx <= pts[0][0]:
@@ -182,7 +205,8 @@ def search_h(dims, talon, pedal, tibia_angle, curve=None):
     """Point H qui satisfait l'angle tibia-semelle ``tibia_angle`` (°) et la courbe de confort pour le talon et la pédale imposés par la conception pédale.
 
     ``talon`` et ``pedal`` : (x vers l'avant, z) dans un repère quelconque ; le résultat est dans le même repère. Renvoie ``{"hip", "knee", "ankle",
-    "hauteur_assise", "profondeur_assise", "confort_ecart"}`` (hauteur d'assise et profondeur sont des résultats). ValueError si la cuisse ne rejoint pas la courbe."""
+    "hauteur_assise", "profondeur_assise", "confort_ecart", "courbe_reelle"}`` (hauteur d'assise et profondeur sont des résultats ; ``courbe_reelle`` est faux si
+    seule la parabole de secours était disponible). ValueError si la cuisse ne rejoint pas la courbe."""
     theta = math.atan2(pedal[1] - talon[1], pedal[0] - talon[0])
     u = _unit(theta)
     n = (-u[1], u[0])
@@ -191,9 +215,14 @@ def search_h(dims, talon, pedal, tibia_angle, curve=None):
     knee = (ankle[0] + dims["Longueur_tibia"] * math.cos(a), ankle[1] + dims["Longueur_tibia"] * math.sin(a))
     r = dims["Longueur_cuisse"]
 
+    known = curve or load_comfort_curve() or sorted(COMFORT_POINTS)
+    x_min, x_max = known[0][0], known[-1][0]
+
     def gap(angle):
         hip = (knee[0] - r * math.cos(angle), knee[1] - r * math.sin(angle))          # cuisse vers l'arrière
         dx = talon[0] - hip[0]
+        if dx < x_min or dx > x_max:                                                   # hors de la courbe de confort : pas de solution à cet angle
+            return None, hip
         return hip[1] - talon[1] - comfort_height(dx, curve), hip
     best = None
     steps = 3600
@@ -202,18 +231,24 @@ def search_h(dims, talon, pedal, tibia_angle, curve=None):
     for i in range(steps + 1):
         angle = lo + (hi - lo) * i / steps
         gp, hip = gap(angle)
+        if gp is None:
+            prev = None
+            continue
         if prev is not None and prev[1] * gp <= 0:
             a0, a1, g0 = prev[0], angle, prev[1]
             for _ in range(60):
                 mid = 0.5 * (a0 + a1)
                 gm, _h = gap(mid)
+                if gm is None:
+                    break
                 if g0 * gm <= 0:
                     a1 = mid
                 else:
                     a0, g0 = mid, gm
             ang = 0.5 * (a0 + a1)
             gm, hip = gap(ang)
-            best = {"hip": hip, "knee": knee, "ankle": ankle, "hauteur_assise": hip[1] - talon[1], "profondeur_assise": talon[0] - hip[0], "confort_ecart": gm}
+            best = {"hip": hip, "knee": knee, "ankle": ankle, "hauteur_assise": hip[1] - talon[1], "profondeur_assise": talon[0] - hip[0], "confort_ecart": gm,
+                    "courbe_reelle": bool(curve or load_comfort_curve())}
             break
         prev = (angle, gp)
     if best is None:

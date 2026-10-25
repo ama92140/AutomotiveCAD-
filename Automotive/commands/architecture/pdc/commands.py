@@ -141,7 +141,9 @@ def action_pedalier_position() -> None:
                 r["hauteur_assise"], r["profondeur_assise"], r["tibia_angle"]))
     if "ecart_glissiere" in r:
         text += "\nÉcart avec le H déduit de la glissière : %.1f mm." % r["ecart_glissiere"]
-    text += "\n(Courbe de confort approchée par trois points : relancer la macro CATIA v3.2 pour l'échantillonner.)\n\nPoser le mannequin à ce point H ?"
+    if r.get("approximation"):
+        text += "\n(Courbe de confort approchée par trois points : data/pedalier/courbe_confort.json est absent.)"
+    text += "\n\nPoser le mannequin à ce point H ?"
     answer = QtWidgets.QMessageBox.question(_main_window(), "Pédalier : position de H", text)
     if answer != QtWidgets.QMessageBox.Yes:
         return

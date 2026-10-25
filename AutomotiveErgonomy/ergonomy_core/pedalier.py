@@ -176,7 +176,7 @@ def search_position(doc, profile=None, stage="debut", tibia_angle=None, table="p
     """Cherche le point H du percentile pour la pédale d'accélérateur importée (talon et contact de ``stage`` imposés) : l'angle tibia-semelle (``tibia_angle``, sinon
     celui de l'épure CATIA pour ce percentile) fixe le genou, la cuisse rejoint la courbe de confort du conducteur ; la hauteur d'assise est un résultat.
     Renvoie un dictionnaire (repère véhicule : X vers l'arrière) : ``hx`` (X, Z), ``hauteur_assise``, ``profondeur_assise``, ``ecart_glissiere`` (distance au H déduit de la
-    glissière), ``h_glissiere``, ``tibia_angle``, ``approximation`` (vrai tant que la courbe de confort n'est qu'une parabole par trois points). Avec ``apply``, le mannequin
+    glissière), ``h_glissiere``, ``tibia_angle``, ``approximation`` (vrai si la courbe de confort réelle manque et que la parabole de secours a servi). Avec ``apply``, le mannequin
     est posé sur ce H."""
     from ergonomy_core import position as PS
     group = find_group(doc)
@@ -196,7 +196,8 @@ def search_position(doc, profile=None, stage="debut", tibia_angle=None, table="p
     pedal = (talon_v[0] - contact_v[0], contact_v[1] - talon_v[1])             # repère de la recherche : x vers l'avant, relatif au talon
     found = PS.search_h(_dims(profile, table), (0.0, 0.0), pedal, angle)
     hx_vehicle = (talon_v[0] + found["profondeur_assise"], talon_v[1] + found["hauteur_assise"])
-    result = {"hx": hx_vehicle, "hauteur_assise": found["hauteur_assise"], "profondeur_assise": found["profondeur_assise"], "tibia_angle": angle, "approximation": True}
+    result = {"hx": hx_vehicle, "hauteur_assise": found["hauteur_assise"], "profondeur_assise": found["profondeur_assise"], "tibia_angle": angle,
+              "approximation": not found["courbe_reelle"]}
     ref = group.HPoint
     if ref.Length > 0:
         h_slide = _slide_h(ref, profile, store.get("glissiere", {}))

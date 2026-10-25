@@ -923,8 +923,11 @@ def test_the_h_search_finds_the_reference_hx_from_the_pedal_design_and_returns_t
     inputs = PD.mannequin_pedal_inputs({"talon": (498.5016, 100.0), "contacts": {"H50": {"debut": (386.0835, 243.7651)}}}, (1207.0, 400.0), "H50", "debut")
     pedal = (inputs["pedal"][0] - inputs["talon"][0], inputs["pedal"][1] - inputs["talon"][1])           # pédale relative au talon
     found = PS.search_h(dims, talon, pedal, 78.0)
-    assert found["profondeur_assise"] == pytest.approx(708.5, abs=3.0) and found["hauteur_assise"] == pytest.approx(300.0, abs=3.0)     # Hx de référence (1207 ; 400), talon à Z 100
-    assert PS.comfort_height(710.016) == pytest.approx(298.866, abs=1e-6) and PS.comfort_height(708.5) == pytest.approx(300.0, abs=2.0)
+    assert found["profondeur_assise"] == pytest.approx(708.5, abs=0.5) and found["hauteur_assise"] == pytest.approx(300.0, abs=0.5)     # Hx de référence (1207 ; 400), talon à Z 100
+    assert found["courbe_reelle"] and PS.comfort_height(710.016) == pytest.approx(298.866, abs=0.01) and PS.comfort_height(708.5) == pytest.approx(300.0, abs=0.01)
+    assert PS.comfort_height(710.016, PS.load_comfort_curve()) == PS.comfort_height(710.016)
+    assert abs(PS.comfort_height(710.016, [(x, 0.0) for x in range(1, 4)]) - 0.0) < 1e-9                              # courbe fournie : elle l'emporte
+    assert abs(PS.comfort_height(710.016, [(522.108, 690.001), (710.016, 298.866), (874.244, 100.002)]) - 298.866) < 1e-9
     flat = [(x, 100.0 + 0.5 * (800 - x)) for x in range(500, 901, 25)]
     assert PS.comfort_height(700.0, flat) == pytest.approx(150.0, abs=1e-6)                                  # courbe échantillonnée : interpolation linéaire
     with pytest.raises(ValueError):
@@ -939,7 +942,8 @@ def test_the_pedalier_position_search_returns_the_seat_height_and_can_place_the_
     trans = _write_export(tmp_path, "trans", {"X_HX": 1207.0, "Y_HX": -350.0, "Z_HX": 400.0})
     PL.import_files(doc, [accel, trans])
     r = PL.search_position(doc, "H50", "debut")
-    assert r["hauteur_assise"] == pytest.approx(300.0, abs=3.0) and r["hx"][0] == pytest.approx(1207.0, abs=3.0) and r["ecart_glissiere"] < 4.0 and r["tibia_angle"] == 78.0
+    assert r["hauteur_assise"] == pytest.approx(300.0, abs=0.5) and r["hx"][0] == pytest.approx(1207.0, abs=0.5) and r["ecart_glissiere"] < 0.7 and r["tibia_angle"] == 78.0
+    assert r["approximation"] is False
     PL.search_position(doc, "H50", "debut", apply=True)
     skeleton = BB.find_skeleton(doc)
     assert skeleton.HPoint.x == pytest.approx(r["hx"][0], abs=1e-6) and skeleton.Erreur == "" and abs(skeleton.AnkleAngle.Value - 78.0) < 0.5
