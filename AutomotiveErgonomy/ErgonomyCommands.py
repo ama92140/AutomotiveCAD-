@@ -273,7 +273,7 @@ def m2d_skeleton(arg=""):
     if doc is None:
         return
     doc.openTransaction("Squelette du mannequin 2D")
-    obj = B.find_skeleton(doc) or B.create_skeleton(doc)
+    obj = B.sync_skeleton(doc)
     doc.commitTransaction()
     if obj.Erreur:
         _warn("Squelette du mannequin 2D", obj.Erreur + "\n\nAjustez le point H, le point talon, la main ou l'angle semelle-tibia dans les propriétés de l'objet.")

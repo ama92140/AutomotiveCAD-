@@ -19,7 +19,8 @@ Aucun import FreeCAD.
 
 import math
 
-SEGMENTS = (("tete_haut", "centre_tete"), ("centre_tete", "oeil"), ("centre_tete", "cou"), ("cou", "epaule"), ("epaule", "H"), ("epaule", "coude"),
+#: segments du squelette, tous orientés du point H (racine) vers les extrémités : chaque couple est (origine, extrémité) dans la chaîne cinématique
+SEGMENTS = (("H", "epaule"), ("epaule", "cou"), ("cou", "centre_tete"), ("centre_tete", "oeil"), ("centre_tete", "tete_haut"), ("epaule", "coude"),
             ("coude", "poignet"), ("poignet", "main"), ("H", "genou"), ("genou", "cheville"), ("cheville", "talon"), ("talon", "bout_pied"))
 
 
@@ -130,3 +131,19 @@ def dimensions_for(profile):
     path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "mannequin2d", "dimensions.json")
     with open(path, encoding="utf-8") as handle:
         return dict(json.load(handle)["dimensions"][profile])
+
+
+def _angle_between(u, v):
+    cos = (u[0] * v[0] + u[1] * v[1]) / (math.hypot(*u) * math.hypot(*v))
+    return math.degrees(math.acos(max(-1.0, min(1.0, cos))))
+
+
+def joint_angles(points):
+    """Angles intérieurs des articulations (degrés), pour les comparer à ceux du modèle CATIA : hanche (buste-cuisse), genou (cuisse-jambe),
+    cheville (tibia-semelle), coude (bras-avant-bras)."""
+    def vec(a, b):
+        return (points[b][0] - points[a][0], points[b][1] - points[a][1])
+    return {"hanche": _angle_between(vec("H", "epaule"), vec("H", "genou")),
+            "genou": _angle_between(vec("genou", "H"), vec("genou", "cheville")),
+            "cheville": _angle_between(vec("cheville", "genou"), vec("talon", "bout_pied")),
+            "coude": _angle_between(vec("coude", "epaule"), vec("coude", "poignet"))}

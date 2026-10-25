@@ -417,7 +417,7 @@ def test_the_catia_parameter_reference_lists_the_model_parameters():
 # ------------------------------------------------------------------------- squelette 2D (table de conception CATIA)
 def test_the_design_table_gives_the_dimensions_of_each_percentile():
     from ergonomy_core import skeleton as K
-    assert set(K.SEGMENTS[0]) == {"tete_haut", "centre_tete"}
+    assert K.SEGMENTS[0] == ("H", "epaule") and all(a != b for a, b in K.SEGMENTS)
     h95 = K.dimensions_for("H95")
     assert h95["Longueur_cuisse"] == 463 and h95["angle_buste_cou"] == 143.173 and K.dimensions_for("H50")["Longueur_cou"] == 143.92
     assert "Longueur_bras" not in K.dimensions_for("SAE") and K.dimensions_for("F05")["DH_Cheville"] == 34.2
@@ -448,8 +448,6 @@ def test_the_skeleton_follows_the_percentile_and_rejects_impossible_postures():
 def test_the_skeleton_object_is_built_from_the_driving_position_and_follows_it(doc):
     pdc = B.create_pdc(doc, h_point=(1000, 0, 500), heel_point=(1710.016, 0, 201.134))
     sk = B.create_skeleton(doc, "H50", hand_offset=(330, 0, 360))
-    sk.Contours = False                                                    # ici seul le squelette est vérifié
-    doc.recompute()
     assert sk.Erreur == "" and len(sk.Shape.Edges) == 12 and B.find_skeleton(doc) is sk
     assert abs(sk.SoleAngle.Value - 40.4) < 0.05
     box = sk.Shape.BoundBox
@@ -465,8 +463,11 @@ def test_the_skeleton_object_is_built_from_the_driving_position_and_follows_it(d
 
 
 def test_the_skeleton_reports_why_it_cannot_be_built(doc):
-    B.create_pdc(doc, h_point=(0, 0, 0), heel_point=(3000, 0, -300))
+    B.create_pdc(doc, h_point=(0, 0, 0))
     sk = B.create_skeleton(doc, "H50")
+    assert sk.Erreur == ""
+    sk.HeelPoint = V(3000, 0, -300)
+    doc.recompute()
     assert "impossible" in sk.Erreur and sk.Shape.isNull()
     sk2 = B.create_skeleton(doc, "SAE")
     assert "Squelette impossible" in sk2.Erreur
@@ -523,16 +524,25 @@ def test_every_h50_contour_is_placed_on_its_skeleton_segment():
     assert behind > 40
 
 
-def test_the_skeleton_object_draws_the_contours_and_can_hide_them(doc):
+def test_the_skeleton_stays_bare_and_the_mannequin_object_carries_the_dressing(doc):
     B.create_pdc(doc, h_point=(0, 0, 0), heel_point=(710.016449, 0, -298.866))
-    sk = B.create_skeleton(doc, "H50", hand_offset=(330, 0, 360))
-    assert sk.Erreur == "" and len(sk.Shape.Edges) > 60
-    box = sk.Shape.BoundBox
+    sk = B.sync_skeleton(doc)
+    mannequin = B.find_mannequin2d(doc)
+    assert len(sk.Shape.Edges) == 12 and mannequin.Squelette is sk and sk.Erreur == "" and mannequin.Erreur == ""
+    assert len(mannequin.Shape.Edges) > 50
+    box = mannequin.Shape.BoundBox
     assert box.XMin < -230 and box.ZMax > 745
-    sk.Contours = False
+    mannequin.Habillage = False
     doc.recompute()
-    assert len(sk.Shape.Edges) == 12
-    B.sync_skeleton(doc).Profil = "H95"                                                                      # pas encore de contours H95 : le squelette seul
-    sk.Contours = True
-    doc.recompute()
-    assert sk.Erreur == "" and len(sk.Shape.Edges) == 12
+    assert mannequin.Shape.isNull()
+    mannequin.Habillage = True
+    mannequin.type_de_mannequin = "H95"                                                                       # pas encore de contours H95
+    B.sync_skeleton(doc)
+    assert sk.Profil == "H95" and mannequin.Shape.isNull() and mannequin.Erreur == ""
+
+
+def test_the_skeleton_reports_the_joint_angles_to_compare_with_catia(doc):
+    B.create_pdc(doc, h_point=(0, 0, 0), heel_point=(710.016449, 0, -298.866))
+    sk = B.sync_skeleton(doc)
+    assert sk.AnkleAngle.Value == pytest.approx(93.944, abs=0.01)
+    assert sk.HipAngle.Value == pytest.approx(98.6, abs=0.1) and sk.KneeAngle.Value == pytest.approx(117.9, abs=0.1)

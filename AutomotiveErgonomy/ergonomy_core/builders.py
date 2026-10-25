@@ -219,9 +219,9 @@ def clearance(doc, a, b):
 # ---------------------------------------------------------------------------
 
 class Mannequin2DProxy:
-    """Objet « Mannequin 2D » : un paramètre FreeCAD par paramètre du modèle (voir ergonomy_core.mannequin2d).
+    """Objet « Mannequin 2D » : un paramètre FreeCAD par paramètre du modèle (voir ergonomy_core.mannequin2d) et l'habillage du mannequin.
 
-    Il ne porte pas encore de géométrie : la construction du contour attend les dimensions des percentiles."""
+    L'habillage est formé des contours du percentile (fichiers STEP du modèle CATIA) placés sur les segments du squelette (objet lié « Squelette »)."""
 
     Type = "AutoErgoMannequin2D"
 
@@ -232,9 +232,32 @@ class Mannequin2DProxy:
             obj.addProperty("App::PropertyEnumeration", spec.name, spec.group, spec.description)
             setattr(obj, spec.name, list(spec.values))
             setattr(obj, spec.name, spec.default)
+        obj.addProperty("App::PropertyLink", "Squelette", "Habillage", "Squelette sur lequel les contours sont placés")
+        obj.addProperty("App::PropertyBool", "Habillage", "Habillage", "Dessine les contours du corps (STEP du percentile, s'ils existent)").Habillage = True
+        obj.addProperty("App::PropertyString", "Erreur", "Habillage", "Raison pour laquelle l'habillage n'a pas pu être placé").Erreur = ""
+        obj.setEditorMode("Erreur", 1)
 
     def execute(self, obj):
-        pass
+        obj.Erreur = ""
+        skeleton = obj.Squelette
+        if skeleton is None or not obj.Habillage:
+            obj.Shape = Part.Shape()
+            return
+        directory = P.contours_dir(str(skeleton.Profil))
+        if not directory:
+            obj.Shape = Part.Shape()
+            return
+        try:
+            points = skeleton_points(skeleton)
+            from ergonomy_core import contours as C
+            h = skeleton.HPoint
+            edges = []
+            for name in C.SEGMENT_SPECS:
+                edges.extend(C.placed_edges(name, points, directory, origin=(h.x, h.y, h.z)))
+            obj.Shape = Part.makeCompound(edges)
+        except Exception as exc:
+            obj.Erreur = "Habillage non placé : %s" % exc
+            obj.Shape = Part.Shape()
 
     def onChanged(self, obj, prop):
         pass
@@ -254,9 +277,10 @@ def find_mannequin2d(doc):
 
 
 def create_mannequin2d(doc, values=None):
-    obj = doc.addObject("App::FeaturePython", "Mannequin2D")
+    obj = doc.addObject("Part::FeaturePython", "Mannequin2D")
     obj.Label = "Mannequin 2D"
     Mannequin2DProxy(obj)
+    attach_view_provider(obj)
     if values:
         apply_mannequin2d(obj, values)
     doc.recompute()
@@ -319,40 +343,33 @@ class SkeletonProxy:
         obj.addProperty("App::PropertyVector", "HandPoint", "Mannequin", "Point de la main (extrémité de la main sur le volant)")
         obj.addProperty("App::PropertyAngle", "TorsoAngle", "Mannequin", "Inclinaison du buste en arrière de la verticale").TorsoAngle = 25.0
         obj.addProperty("App::PropertyAngle", "ShoeTibiaAngle", "Mannequin", "Angle entre la semelle et le tibia").ShoeTibiaAngle = 93.944
-        obj.addProperty("App::PropertyBool", "Contours", "Mannequin", "Dessine les contours du corps (fichiers STEP du percentile, s'ils existent) autour des segments").Contours = True
         obj.addProperty("App::PropertyAngle", "SoleAngle", "Mesures", "Angle de la semelle avec l'horizontale (calculé)")
         obj.setEditorMode("SoleAngle", 1)
+        for name, text in (("HipAngle", "Angle de la hanche (buste - cuisse)"), ("KneeAngle", "Angle du genou (cuisse - jambe)"),
+                           ("AnkleAngle", "Angle de la cheville (tibia - semelle)"), ("ElbowAngle", "Angle du coude (bras - avant-bras)")):
+            obj.addProperty("App::PropertyAngle", name, "Mesures", text + " (calculé)")
+            obj.setEditorMode(name, 1)
         obj.addProperty("App::PropertyString", "Erreur", "Mesures", "Raison pour laquelle le squelette n'a pas pu être calculé").Erreur = ""
         obj.setEditorMode("Erreur", 1)
 
     def execute(self, obj):
         from ergonomy_core import skeleton as K
         h = App.Vector(obj.HPoint)
-
-        def rel(p):
-            return (p.x - h.x, p.z - h.z)
         try:
-            points = K.solve(K.dimensions_for(str(obj.Profil)), rel(obj.HeelPoint), rel(obj.HandPoint), float(obj.TorsoAngle), float(obj.ShoeTibiaAngle))
+            points = skeleton_points(obj)
         except (ValueError, KeyError) as exc:
             obj.Erreur = "Squelette impossible : %s" % (("dimension absente : %s" % exc) if isinstance(exc, KeyError) else exc)
             obj.Shape = Part.Shape()
             return
         obj.Erreur = ""
         obj.SoleAngle = points["angle_semelle_horizontale"]
+        angles = K.joint_angles(points)
+        obj.HipAngle, obj.KneeAngle, obj.AnkleAngle, obj.ElbowAngle = angles["hanche"], angles["genou"], angles["cheville"], angles["coude"]
 
         def at(name):
             x, z = points[name]
             return App.Vector(h.x + x, h.y, h.z + z)
-        shapes = [Part.makeLine(at(a), at(b)) for a, b in K.SEGMENTS]
-        directory = P.contours_dir(str(obj.Profil)) if obj.Contours else None
-        if directory:
-            from ergonomy_core import contours as C
-            try:
-                for name in C.SEGMENT_SPECS:
-                    shapes.extend(C.placed_edges(name, points, directory, origin=(h.x, h.y, h.z)))
-            except Exception as exc:                       # le squelette reste utilisable sans les contours
-                obj.Erreur = "Contours non placés : %s" % exc
-        obj.Shape = Part.makeCompound(shapes)
+        obj.Shape = Part.makeCompound([Part.makeLine(at(a), at(b)) for a, b in K.SEGMENTS])
 
     def onChanged(self, obj, prop):
         pass
@@ -371,38 +388,37 @@ def find_skeleton(doc):
     return None
 
 
-def create_skeleton(doc, profile=None, hand_offset=(330.0, 0.0, 360.0)):
-    """Crée le squelette du mannequin 2D lié au poste de conduite (point H et point talon) et au type de mannequin du document.
-
-    Sans poste de conduite, il est créé (positions provisoires). ``hand_offset`` : position de la main par rapport au point H (mm)."""
+def create_skeleton(doc, profile=None, hand_offset=None):
+    """Crée le squelette du mannequin 2D au point H du poste de conduite et du type de mannequin du document, dans la posture du modèle CATIA
+    (CATIA_POSTURE : talon et main relatifs au point H) ; le poste de conduite est créé s'il n'existe pas. ``hand_offset`` : main relative au point H (mm)."""
     pdc = find_pdc(doc) or create_pdc(doc)
     mannequin = find_mannequin2d(doc)
     obj = doc.addObject("Part::FeaturePython", "SqueletteMannequin2D")
     obj.Label = "Squelette du mannequin 2D"
     SkeletonProxy(obj)
-    try:
-        if obj.ViewObject is not None:                  # sans interface graphique : pas de fournisseur de vue
-            SkeletonViewProvider(obj.ViewObject)
-    except Exception:
-        pass
+    attach_view_provider(obj)
     obj.Profil = profile or (str(mannequin.type_de_mannequin) if mannequin is not None else "H50")
-    obj.HPoint, obj.HeelPoint = App.Vector(pdc.HPoint), App.Vector(pdc.HeelPoint)
-    obj.HandPoint = App.Vector(pdc.HPoint) + App.Vector(*hand_offset)
+    h = App.Vector(pdc.HPoint)
+    obj.HPoint = h
+    obj.HeelPoint = h + App.Vector(CATIA_POSTURE["talon"][0], 0.0, CATIA_POSTURE["talon"][1])
+    obj.HandPoint = h + (App.Vector(*hand_offset) if hand_offset else App.Vector(CATIA_POSTURE["hand"][0], 0.0, CATIA_POSTURE["hand"][1]))
     doc.recompute()
     show_skeleton(obj)
     return obj
 
 
 def sync_skeleton(doc):
-    """Crée le squelette s'il n'existe pas, sinon le met au percentile du mannequin 2D du document ; renvoie le squelette."""
-    sk = find_skeleton(doc)
-    if sk is None:
-        return create_skeleton(doc)
-    mannequin = find_mannequin2d(doc)
-    if mannequin is not None and str(sk.Profil) != str(mannequin.type_de_mannequin):
+    """Crée le squelette et le mannequin 2D (habillage) s'ils n'existent pas, aligne le percentile du squelette sur celui du mannequin, relie l'habillage
+    au squelette, recalcule et affiche ; renvoie le squelette."""
+    sk = find_skeleton(doc) or create_skeleton(doc)
+    mannequin = find_mannequin2d(doc) or create_mannequin2d(doc)
+    if str(sk.Profil) != str(mannequin.type_de_mannequin):
         sk.Profil = str(mannequin.type_de_mannequin)
+    if mannequin.Squelette is not sk:
+        mannequin.Squelette = sk
     doc.recompute()
     show_skeleton(sk)
+    show_dressing(mannequin)
     return sk
 
 
@@ -466,3 +482,39 @@ def set_skeleton_posture(sk, posture):
     sk.ShoeTibiaAngle = float(posture["shoe_tibia"])
     sk.Document.recompute()
     show_skeleton(sk)
+
+
+def skeleton_points(sk):
+    """Points articulaires {nom: (x, z)} du squelette (repère du point H) ; ValueError / KeyError si la posture est impossible ou si une dimension manque."""
+    from ergonomy_core import skeleton as K
+    h = App.Vector(sk.HPoint)
+
+    def rel(p):
+        return (p.x - h.x, p.z - h.z)
+    return K.solve(K.dimensions_for(str(sk.Profil)), rel(sk.HeelPoint), rel(sk.HandPoint), float(sk.TorsoAngle), float(sk.ShoeTibiaAngle))
+
+
+def attach_view_provider(obj):
+    """Fournisseur de vue Python (sans lui un Part::FeaturePython n'a aucun mode d'affichage) ; sans effet hors interface graphique."""
+    try:
+        if obj.ViewObject is not None:
+            SkeletonViewProvider(obj.ViewObject)
+    except Exception:
+        pass
+
+
+def show_dressing(obj):
+    """Affiche l'habillage (contours) en trait fin, sous le squelette."""
+    try:
+        view = obj.ViewObject
+        if view is None:
+            return
+        view.Visibility = True
+        try:
+            view.DisplayMode = "Wireframe"
+        except Exception:
+            pass
+        view.LineWidth = 1.5
+        view.LineColor = (0.85, 0.2, 0.75)
+    except Exception:
+        pass
