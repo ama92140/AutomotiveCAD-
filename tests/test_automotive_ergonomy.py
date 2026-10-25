@@ -653,7 +653,9 @@ def test_the_macro_v3_exports_sketch_placement_curves_and_resolved_geometry(mock
     (_doc, sketch), = X.sketches(data)
     assert X.sketch_frame(sketch) == ((100, 0, 50), (1, 0, 0), (0, 0, 1))
     kinds = [c[0] for c in X.sketch_curves(sketch, construction=True)]
-    assert kinds == ["line", "arc", "nurbs"] and [c[0] for c in X.sketch_curves(sketch)] == ["arc", "nurbs"]      # la droite est en construction
+    assert kinds == ["line", "arc", "nurbs", "polyline"] and [c[0] for c in X.sketch_curves(sketch)] == ["arc", "nurbs", "polyline"]      # la droite est en construction
+    polyline = X.sketch_curves(sketch)[2]
+    assert len(polyline[1]) == 9 and polyline[1][0] == (0, 0) and polyline[1][-1] == (10.5, 20)                     # spline échantillonnée (GetPointAtParam) sans doublon
     nurbs = X.sketch_curves(sketch)[1]
     assert nurbs[1] == [(0, 0), (3, 8), (7, 12), (10.5, 20)] and nurbs[3] == 3 and nurbs[2] == [1, 1, 1, 1]
     nodes = {n["name"]: n for _d, n in X.construction_nodes(data)}
@@ -680,14 +682,14 @@ def test_the_export_is_rebuilt_in_freecad_with_exact_curves_placed_in_space(mock
     data = X.load(str(mock_export))
     (_doc, sketch), = X.sketches(data)
     shape = R.sketch_shape(sketch, construction=True)
-    assert len(shape.Edges) == 3
+    assert len(shape.Edges) == 4
     line = next(e for e in shape.Edges if e.Curve.__class__.__name__ == "Line")
     ends = sorted([(round(v.X, 3), round(v.Y, 3), round(v.Z, 3)) for v in line.Vertexes])
     assert ends == [(100.0, 0.0, 50.0), (110.5, 0.0, 70.0)]            # (x, y) de l'esquisse -> origine + x * horizontale + y * verticale
     spline = next(e for e in shape.Edges if "BSpline" in e.Curve.__class__.__name__ or "Bezier" in e.Curve.__class__.__name__)
     assert spline.Curve.Degree == 3 and len(spline.Curve.getPoles()) == 4
     report = R.rebuild(doc, data)
-    assert len(report["missing"]) == 1 and "Spline.1" in report["missing"][0] and len(report["created"]) >= 2      # la spline sans pôles est signalée
+    assert report["missing"] == [] and len(report["created"]) >= 2                                            # la spline sans pôles est échantillonnée
     probe, = X.probes(data)
     assert probe["type"] == "Spline2D" and probe["properties"]["Degree"] == 3
     labels = [o.Label for o in report["created"]]

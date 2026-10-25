@@ -171,7 +171,7 @@ def _unit_or_default(weight):
 def sketch_curves(sketch, construction=False):
     """Courbes d'une esquisse en coordonnées de l'esquisse, sous une forme neutre :
     ``("line", p0, p1)``, ``("circle", centre, rayon)``, ``("arc", centre, rayon, angle début, angle fin, début, fin)`` (radians, sens trigonométrique),
-    ``("ellipse", centre, grand rayon, petit rayon, angle, début, fin)`` et ``("nurbs", poles, poids, degré, nœuds, début, fin)`` ;
+    ``("ellipse", centre, grand rayon, petit rayon, angle, début, fin)`` et ``("nurbs", poles, poids, degré, nœuds, début, fin)`` et ``("polyline", points)`` (courbe échantillonnée tous les 3 mm : GetPointAtParam) ;
     les courbes en mode construction sont ignorées sauf ``construction=True``. Une courbe NURBS dont CATIA n'a pas donné les pôles est ignorée
     et listée par ``missing_curves``."""
     out = []
@@ -190,6 +190,12 @@ def sketch_curves(sketch, construction=False):
         elif kind == "Ellipse2D" and g.get("center") and g.get("major_radius") and g.get("minor_radius"):
             out.append(("ellipse", tuple(g["center"]), float(g["major_radius"]), float(g["minor_radius"]), float(g.get("angle") or 0.0),
                         g.get("start_angle"), g.get("end_angle")))
+        elif not g.get("nurbs") and (g.get("samples") or {}).get("points") and len(g["samples"]["points"]) >= 2:
+            points = []
+            for p in g["samples"]["points"]:
+                if not points or abs(p[0] - points[-1][0]) > 1e-6 or abs(p[1] - points[-1][1]) > 1e-6:
+                    points.append(tuple(p))
+            out.append(("polyline", points))
         elif g.get("nurbs") and g["nurbs"].get("poles"):
             n = g["nurbs"]
             poles = [(p[0], p[1]) for p in n["poles"]]
@@ -213,7 +219,7 @@ def missing_curves(sketch):
         elif g.get("type") == "Ellipse2D":
             if not (g.get("center") and g.get("major_radius") and g.get("minor_radius")):
                 names.append(g.get("name", "?"))
-        elif not (g.get("nurbs") and g["nurbs"].get("poles")):
+        elif not ((g.get("nurbs") and g["nurbs"].get("poles")) or (g.get("samples") or {}).get("points")):
             names.append(g.get("name", "?"))
     return names
 

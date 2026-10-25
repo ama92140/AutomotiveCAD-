@@ -649,6 +649,46 @@ Function CircleCenter(e)
     CircleCenter = c
 End Function
 
+' echantillonne une courbe d'esquisse par GetPointAtParam(s, a) : le parametre est l'abscisse curviligne en mm (verifie sur le vrai CATIA : GetPointAtParam(1) est a 1 mm du depart).
+' Un point tous les 3 mm jusqu'a ce que CATIA refuse ou repete le dernier point ; le point d'arrivee est ajoute. "null" si la methode ne repond pas.
+Function SampleCurve(e)
+    Dim a(8), k, i, pts, n, lx, ly, x, y, st, last
+    On Error Resume Next
+    pts = ""
+    n = 0
+    st = 3
+    lx = 1E+30
+    ly = 1E+30
+    For k = 0 To 4000
+        For i = 0 To 8
+            a(i) = 0
+        Next
+        Err.Clear
+        e.GetPointAtParam k * st, a
+        If Err.Number <> 0 Then
+            Err.Clear
+            Exit For
+        End If
+        x = a(0)
+        y = a(1)
+        If n > 0 Then
+            If Abs(x - lx) < 0.000001 And Abs(y - ly) < 0.000001 Then Exit For
+        End If
+        If n > 0 Then pts = pts & ", "
+        pts = pts & "[" & V2J(x) & ", " & V2J(y) & "]"
+        lx = x
+        ly = y
+        n = n + 1
+    Next
+    If n < 2 Then
+        SampleCurve = "null"
+        Exit Function
+    End If
+    last = PointXY(TryObj(e, "EndPoint"))
+    If last <> "null" Then pts = pts & ", " & last
+    SampleCurve = "{""step"": " & st & ", ""points"": [" & pts & "]}"
+End Function
+
 Function CurveExtras(e, tn)
     Dim t
     t = ""
@@ -660,8 +700,12 @@ Function CurveExtras(e, tn)
         t = t & ", ""angle"": " & V2J(TryProp(e, "Angle")) & ", ""start_angle"": " & V2J(TryProp(e, "StartAngle")) & ", ""end_angle"": " & V2J(TryProp(e, "EndAngle"))
     ElseIf tn <> "Point2D" And tn <> "Line2D" And tn <> "Axis2D" Then
         t = NurbsJson(e)
-        If t = "null" Then ProbeObject e, tn, "courbe sans poles"
-        t = ", ""nurbs"": " & t
+        If t = "null" Then
+            ProbeObject e, tn, "courbe sans poles"
+            t = ", ""nurbs"": null, ""samples"": " & SampleCurve(e)
+        Else
+            t = ", ""nurbs"": " & t
+        End If
     End If
     CurveExtras = t
 End Function
@@ -1072,7 +1116,7 @@ Sub CATMain()
     Set conf = TryObj(CATIA, "SystemConfiguration")
     version = ""
     If Not conf Is Nothing Then version = CStr(TryProp(conf, "Version")) & "." & CStr(TryProp(conf, "Release")) & " SP" & CStr(TryProp(conf, "ServicePack"))
-    gOut = "{" & vbLf & "  ""format"": ""catia-knowledge-export""," & vbLf & "  ""version"": 2," & vbLf & "  ""generator"": ""ExportKnowledge v3.1""," & vbLf
+    gOut = "{" & vbLf & "  ""format"": ""catia-knowledge-export""," & vbLf & "  ""version"": 2," & vbLf & "  ""generator"": ""ExportKnowledge v3.2""," & vbLf
     gOut = gOut & "  ""catia_release"": " & J(version) & "," & vbLf & "  ""exported_document"": " & J(doc.Name) & "," & vbLf & "  ""parts"": [" & vbLf
     firstPart(0) = True
     If tn = "PartDocument" Then

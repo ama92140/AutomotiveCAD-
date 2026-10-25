@@ -171,6 +171,13 @@ End Class
 
 Class Spline2D
     Public Name, StartPoint, EndPoint, Construction, Degree
+    Public Sub GetPointAtParam(s, a)
+        Dim t
+        t = s / 23.7
+        If t > 1 Then t = 1
+        a(0) = StartPoint.X + t * (EndPoint.X - StartPoint.X)
+        a(1) = StartPoint.Y + t * (EndPoint.Y - StartPoint.Y)
+    End Sub
 End Class
 
 Class Curve2D

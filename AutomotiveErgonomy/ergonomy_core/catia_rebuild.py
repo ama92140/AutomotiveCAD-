@@ -74,6 +74,14 @@ def curve_shape(curve):
         return shape
     if kind == "nurbs":
         return _bspline(curve[1], curve[2], curve[3], curve[4])
+    if kind == "polyline":
+        points = [App.Vector(x, y, 0.0) for x, y in curve[1]]
+        try:
+            spline = Part.BSplineCurve()
+            spline.interpolate(points)
+            return spline.toShape()
+        except Exception:
+            return Part.makePolygon(points)
     raise ValueError("courbe inconnue : %s" % (kind,))
 
 
