@@ -989,3 +989,58 @@ def test_the_skeleton_lists_the_angles_outside_the_comfort_limits(doc):
     sk.TorsoAngle = 40.0
     doc.recompute()
     assert "A1" in sk.Confort and sk.Erreur == ""
+
+
+# ------------------------------------------------------------------------- zone d'implantation du volant (objet générique OG411)
+_ZONE_CATIA = {      # sommets de Zone_Implantation_H50 / _H50_Haut / _H50_Bas du modèle CATIA (X, Z véhicule) : arc/haut, arc/colonne, colonne/cuisse, cuisse/atteinte, atteinte/haut
+    "nominal": ((1300.0, 500.0), 29.0, [(1038.60, 914.18), (1041.19, 865.75), (947.37, 813.75), (905.98, 829.02), (921.08, 914.18)]),
+    "haut": ((1294.936, 532.907), 31.0, [(1033.5, 947.1), (1036.9, 892.0), (931.3, 828.5), (903.2, 837.3), (920.1, 947.1)]),
+    "bas": ((1314.211, 466.454), 27.0, [(1052.8, 880.6), (1055.3, 832.8), (972.5, 790.6), (917.8, 812.6), (931.1, 880.6)]),
+}
+
+
+@pytest.mark.parametrize("case", sorted(_ZONE_CATIA))
+def test_the_h50_wheel_zone_reproduces_the_catia_polygon(case):
+    from ergonomy_core import volant as VL
+    h, angle, expected = _ZONE_CATIA[case]
+    zone = VL.zone_h50_from_hx(h, floor_z=135.0, params={"angle_volant": angle})
+    tolerance = 0.01 if case == "nominal" else 0.1                              # sommets du Haut / Bas relevés au dixième
+    for got, want in zip(zone["vertices"], expected):
+        assert math.dist(got, want) < tolerance, (case, got, want)
+    if case == "nominal":
+        g = zone["geometry"]
+        assert g["shoulder"] == pytest.approx((1493.137, 914.183), abs=0.01) and g["reach_min"] == pytest.approx(454.533, abs=0.001)
+        assert g["thigh_slope"] == pytest.approx(20.246, abs=0.005) and zone["talon"] == pytest.approx((676.596, 135.0), abs=0.01)
+
+
+def test_the_wheel_zone_follows_the_hx_and_rejects_impossible_seat_heights(doc):
+    from ergonomy_core import volant as VL
+    from ergonomy_core import volant_doc as VD
+    moved = VL.zone_h50_from_hx((1350.0, 520.0), floor_z=155.0)
+    base = VL.zone_h50_from_hx((1300.0, 500.0), floor_z=135.0)
+    assert all(math.dist((a[0] - 50.0, a[1] - 20.0), b) < 1e-6 for a, b in zip(moved["vertices"], base["vertices"]))      # translation de Hx : la zone suit
+    with pytest.raises(ValueError):
+        VL.zone_h50_from_hx((1300.0, 900.0), seat_height=800.0)                                                        # hors de la courbe de confort
+    text, zone = VD.build(doc, (1300.0, -350.0, 500.0), 365.0)
+    group = VD.find_group(doc)
+    assert {o.Label for o in group.Group} == {"Zone volant : contour", "Zone volant : volant (position centrale)", "Zone volant : repères"} and "portée minimale 454.5 mm" in text
+    contour = next(o for o in group.Group if o.Label == "Zone volant : contour")
+    assert len(contour.Shape.Edges) == 5 and abs(contour.Shape.BoundBox.YMin + 350.0) < 1e-6
+    assert contour.Shape.BoundBox.ZMax == pytest.approx(914.18, abs=0.01) and contour.Shape.BoundBox.XMax == pytest.approx(1041.19, abs=0.1)
+    # le tracé est remplacé et non dupliqué
+    VD.build(doc, (1300.0, -350.0, 500.0), 365.0)
+    assert len([o for o in doc.Objects if o.Label == "Zone volant : contour"]) == 1
+
+
+def test_the_architecture_pdc_wheel_command_draws_the_zone(doc, monkeypatch):
+    arch, cmds = _arch_pdc()
+    App.setActiveDocument(doc.Name)
+    said = []
+    monkeypatch.setattr(cmds, "_say", lambda title, text, error=False: said.append((title, text, error)))
+    monkeypatch.setattr(cmds, "_ask_volant", lambda default_h: {"x": 1300.0, "y": -350.0, "z": 500.0, "seat": 365.0, "angle": 29.0})
+    cmds.action_volant()
+    assert said[-1][0] == "Zone volant" and not said[-1][2] and "Zone d'implantation du centre volant" in said[-1][1]
+    monkeypatch.setattr(cmds, "_ask_volant", lambda default_h: None)
+    count = len(said)
+    cmds.action_volant()                                                                      # annulé : rien de plus
+    assert len(said) == count

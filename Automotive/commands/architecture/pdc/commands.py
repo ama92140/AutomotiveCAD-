@@ -37,7 +37,9 @@ PDC_DEFS = [
      "pedalier_rebuild"),
     ("Colonnes", "Automotive_ArchPDC_Colonne", "Colonne : importer l'export CATIA",
      "Lit l'export de la colonne de direction (points A, B, C, D, volant, crémaillère, réglages) et trace les segments avec les mesures recalculées", "colonne"),
-    ("Volant", "Automotive_ArchPDC_Volant", "Volant", "Volant (en attente des exports CATIA)", "volant"),
+    ("Volant", "Automotive_ArchPDC_Volant", "Volant : zone d'implantation (H50)",
+     "Calcule et trace la zone où doit se trouver le centre du volant pour le H50 (portée des bras, cuisse, genou et colonne) selon le point Hx, la hauteur d'assise et l'angle du volant",
+     "volant"),
 ]
 
 
@@ -202,8 +204,56 @@ def action_colonne() -> None:
     _say("Colonne de direction", text)
 
 
+def _ask_volant(default_h):
+    """Boîte de saisie : point Hx (X, Y, Z du véhicule), hauteur d'assise et angle du volant ; None si annulée."""
+    dialog = QtWidgets.QDialog(_main_window())
+    dialog.setWindowTitle("Zone d'implantation du volant (H50)")
+    form = QtWidgets.QFormLayout(dialog)
+    boxes = {}
+    for key, label, value, low, high, unit in (("x", "Point Hx, X (vers l'arrière)", default_h[0], -20000.0, 20000.0, " mm"), ("y", "Point Hx, Y", default_h[1], -20000.0, 20000.0, " mm"),
+                                               ("z", "Point Hx, Z", default_h[2], -20000.0, 20000.0, " mm"), ("seat", "Hauteur d'assise", 365.0, 100.0, 690.0, " mm"),
+                                               ("angle", "Angle du volant", 29.0, 5.0, 60.0, " °")):
+        box = QtWidgets.QDoubleSpinBox()
+        box.setRange(low, high)
+        box.setDecimals(3)
+        box.setSuffix(unit)
+        box.setValue(value)
+        boxes[key] = box
+        form.addRow(label + " :", box)
+    buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
+    buttons.accepted.connect(dialog.accept)
+    buttons.rejected.connect(dialog.reject)
+    form.addRow(buttons)
+    if dialog.exec_() != QtWidgets.QDialog.Accepted:
+        return None
+    return {k: b.value() for k, b in boxes.items()}
+
+
 def action_volant() -> None:
-    _say("Volant", "L'export CATIA du volant n'a pas encore été fourni : la macro ExportKnowledge (v3.1) sert à l'écrire.")
+    _ergonomy()
+    from ergonomy_core import pedalier, volant_doc
+    doc = _doc()
+    group = pedalier.find_group(doc)
+    default_h = (1300.0, -350.0, 500.0)
+    if group is not None and group.HPoint.Length > 0:
+        default_h = (group.HPoint.x, group.HPoint.y, group.HPoint.z)
+    values = _ask_volant(default_h)
+    if values is None:
+        return
+    doc.openTransaction("Zone volant")
+    try:
+        text, _zone = volant_doc.build(doc, (values["x"], values["y"], values["z"]), values["seat"], {"angle_volant": values["angle"]})
+    except Exception as exc:
+        doc.abortTransaction()
+        _say("Zone volant", "Calcul impossible : %s" % exc, error=True)
+        return
+    doc.commitTransaction()
+    try:
+        import FreeCADGui
+        FreeCADGui.SendMsgToActiveView("ViewFit")
+    except Exception:
+        pass
+    _say("Zone volant", text)
 
 
 ACTIONS = {"pedalier_position": action_pedalier_position, "pedalier_import": action_pedalier_import, "pedalier_mannequin": action_pedalier_mannequin, "pedalier_rebuild": action_pedalier_rebuild,

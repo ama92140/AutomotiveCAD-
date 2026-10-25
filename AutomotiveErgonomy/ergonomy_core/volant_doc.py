@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# -*- coding: utf-8 -*-
+
+"""
+Automotive Ergonomy — zone d'implantation du centre volant dans le document FreeCAD (voir ``volant``)
+
+Le polygone de la zone H50 est tracé dans le plan Y du point H : arc de portée minimale, droite de colonne (genou), droite de cuisse, courbe d'atteinte (spline par les points
+du modèle CATIA) et ligne d'épaule ; le volant est dessiné en capsule (cercles de jante) au centre de la zone pour montrer la prise en main et le dégagement de cuisse.
+"""
+
+import math
+
+import FreeCAD as App
+import Part
+
+from ergonomy_core import volant as V
+
+GROUP = "ZoneVolant"
+
+
+def find_group(doc):
+    obj = doc.getObject(GROUP)
+    return obj if obj is not None and hasattr(obj, "Donnees") else None
+
+
+def _v(p, y):
+    return App.Vector(p[0], y, p[1])
+
+
+def zone_shapes(zone, h, y, params=None):
+    """{libellé : forme} d'une zone calculée par ``volant.zone_h50`` : contour de la zone, volant au centre de la zone, genou calculé et épaule."""
+    p = dict(V.H50_DEFAULTS, **(params or {}))
+    p1, p2, p3, p4, p5 = zone["vertices"]
+    g = zone["geometry"]
+    sx, sz = g["shoulder"]
+    r = g["reach_min"]
+    # arc de P1 à P2 centré sur l'épaule (rayon de portée minimale), du côté du conducteur
+    bx, bz = (p1[0] - sx) + (p2[0] - sx), (p1[1] - sz) + (p2[1] - sz)                      # bissectrice des deux rayons : milieu de l'arc (pas de saut de ±180°)
+    norm = math.hypot(bx, bz)
+    arc = Part.Arc(_v(p1, y), _v((sx + r * bx / norm, sz + r * bz / norm), y), _v(p2, y)).toShape()
+    # courbe d'atteinte de P4 à P5 : points du modèle, décalés de la prise en main
+    table = V.reach_curve()
+    c_up = zone["wheel"]["c_up"]
+    pts = []
+    for z_val, x_val in table:
+        zw = z_val + h[1] - c_up[1]
+        if min(p4[1], p5[1]) <= zw <= max(p4[1], p5[1]):
+            pts.append((h[0] + x_val - c_up[0], zw))
+    pts = sorted(pts, key=lambda q: q[1])
+    spline_pts = [_v(p4, y)] + [_v(q, y) for q in pts[1:-1]] + [_v(p5, y)]
+    outline = [arc, Part.makeLine(_v(p2, y), _v(p3, y)), Part.makeLine(_v(p3, y), _v(p4, y)), Part.makeLine(_v(p5, y), _v(p1, y))]
+    try:
+        curve = Part.BSplineCurve()
+        curve.interpolate(spline_pts)
+        outline.append(curve.toShape())
+    except Exception:
+        outline.append(Part.makePolygon(spline_pts))
+    shapes = {"Zone volant : contour": Part.makeCompound(outline)}
+    # volant au centre de la zone (barycentre des sommets)
+    cx = sum(q[0] for q in zone["vertices"]) / 5.0
+    cz = sum(q[1] for q in zone["vertices"]) / 5.0
+    cl, cu = zone["wheel"]["c_low"], zone["wheel"]["c_up"]
+    axis = zone["wheel"]["axis"]
+    centre = App.Vector(cx, y, cz)
+    wheel = [Part.makeLine(centre + App.Vector(cl[0], 0, cl[1]), centre + App.Vector(cu[0], 0, cu[1])),
+             Part.makeLine(centre, centre + App.Vector(axis[0] * 200.0, 0, axis[1] * 200.0))]
+    tube = p["diametre_jante"] / 2.0
+    for c in (cl, cu):
+        wheel.append(Part.makeCircle(tube, centre + App.Vector(c[0], 0, c[1]), App.Vector(0, 1, 0)))
+    shapes["Zone volant : volant (position centrale)"] = Part.makeCompound(wheel)
+    shapes["Zone volant : repères"] = Part.makeCompound([Part.Vertex(_v(g["shoulder"], y)), Part.Vertex(_v(g["knee"], y)), Part.Vertex(_v(h, y)), Part.Vertex(_v(zone["talon"], y)),
+                                                         Part.makeLine(_v(h, y), _v(g["knee"], y))])
+    return shapes
+
+
+def build(doc, h_point, seat_height=365.0, params=None):
+    """Calcule et trace la zone du H50 pour le point H ``h_point`` = (X, Y, Z) du véhicule (X vers l'arrière) et la hauteur d'assise : le sol du pied est à Z_H - hauteur d'assise.
+    Un tracé précédent est remplacé. Renvoie ``(texte, zone)``."""
+    zone = V.zone_h50_from_hx((h_point[0], h_point[2]), seat_height=seat_height, params=params)
+    old = find_group(doc)
+    if old is not None:
+        for o in list(old.Group):
+            doc.removeObject(o.Name)
+        doc.removeObject(old.Name)
+    group = doc.addObject("App::DocumentObjectGroup", GROUP)
+    group.Label = "Zone volant H50"
+    group.addProperty("App::PropertyString", "Donnees", "Zone volant", "Paramètres et sommets de la zone (JSON)")
+    import json
+    group.Donnees = json.dumps({"h": list(h_point), "seat_height": seat_height, "params": dict(V.H50_DEFAULTS, **(params or {})), "vertices": [list(v) for v in zone["vertices"]],
+                                "talon": list(zone["talon"])})
+    for label, shape in zone_shapes(zone, (h_point[0], h_point[2]), h_point[1], params).items():
+        obj = doc.addObject("Part::Feature", "".join(c if c.isalnum() else "_" for c in label))
+        obj.Label = label
+        obj.Shape = shape
+        group.addObject(obj)
+    doc.recompute()
+    xs = [q[0] for q in zone["vertices"]]
+    zs = [q[1] for q in zone["vertices"]]
+    text = ("Zone d'implantation du centre volant (H50, H en X %.1f / Z %.1f, hauteur d'assise %.0f mm, talon au sol à X %.1f) : X de %.0f à %.0f mm, Z de %.0f à %.0f mm ; "
+            "portée minimale %.1f mm, cuisse %.2f° + %.0f°." % (h_point[0], h_point[2], seat_height, zone["talon"][0], min(xs), max(xs), min(zs), max(zs),
+                                                                zone["geometry"]["reach_min"], zone["geometry"]["thigh_real"], (params or V.H50_DEFAULTS).get("angle_cuisse", 4.0)))
+    return text, zone
