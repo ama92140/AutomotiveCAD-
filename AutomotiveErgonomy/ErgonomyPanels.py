@@ -47,6 +47,15 @@ class Mannequin2DDialog(QtWidgets.QDialog):
             box.setToolTip("Position relative au point H (x vers l'avant du véhicule, z vers le haut)" if unit == " mm" else "Angle du squelette")
             self.posture[key] = box
             form.addRow(label + " :", box)
+        self.hpoint = {}
+        for key, label in (("x", "Point Hx, x"), ("y", "Point Hx, y"), ("z", "Point Hx, z")):
+            box = QtWidgets.QDoubleSpinBox()
+            box.setRange(-100000.0, 100000.0)
+            box.setDecimals(3)
+            box.setSuffix(" mm")
+            box.setToolTip("Coordonnées du point Hx dans le repère du véhicule (donnée d'entrée) : le mannequin est posé sur ce point")
+            self.hpoint[key] = box
+            form.addRow(label + " :", box)
         self.forward = QtWidgets.QComboBox()
         self.forward.addItems(["+X", "-X"])
         self.forward.setToolTip("Sens de l'avant du véhicule dans le document. -X : l'axe X du véhicule pointe vers l'arrière (repère CATIA), le mannequin est retourné autour du point H")
@@ -90,6 +99,9 @@ class Mannequin2DDialog(QtWidgets.QDialog):
         return {"talon": (p["talon_x"].value(), p["talon_z"].value()), "hand": (p["hand_x"].value(), p["hand_z"].value()),
                 "torso": p["torso"].value(), "shoe_tibia": p["shoe_tibia"].value()}
 
+    def h_value(self):
+        return (self.hpoint["x"].value(), self.hpoint["y"].value(), self.hpoint["z"].value())
+
     def set_posture(self, posture):
         p = self.posture
         p["talon_x"].setValue(posture["talon"][0])
@@ -104,6 +116,12 @@ class Mannequin2DDialog(QtWidgets.QDialog):
         self.set_posture(B.skeleton_posture(skeleton) if skeleton is not None else B.CATIA_POSTURE)
         if skeleton is not None and hasattr(skeleton, "SensAvant"):
             self.forward.setCurrentText(str(skeleton.SensAvant))
+        else:
+            self.forward.setCurrentText("-X")                      # repère véhicule CATIA : X vers l'arrière
+        h = skeleton.HPoint if skeleton is not None else (B.find_pdc(self.doc).HPoint if B.find_pdc(self.doc) is not None else None)
+        if h is not None:
+            for key in "xyz":
+                self.hpoint[key].setValue(getattr(h, key))
         self.set_values(B.read_mannequin2d(self.obj) if self.obj is not None else M.defaults())
         self.path_label.setText("Fichier JSON de l'agent : %s" % P.mannequin2d_json_path(self.doc))
 
@@ -121,6 +139,7 @@ class Mannequin2DDialog(QtWidgets.QDialog):
             if errors:
                 raise ValueError("; ".join(errors))
             path = B.export_mannequin2d(self.obj, source="interface")
+            B.set_h_point(self.doc, self.h_value())
             skeleton = B.sync_skeleton(self.doc)
             skeleton.SensAvant = self.forward.currentText()
             B.set_skeleton_posture(skeleton, self.posture_values())

@@ -412,6 +412,21 @@ def create_skeleton(doc, profile=None, hand_offset=None):
     return obj
 
 
+def set_h_point(doc, point):
+    """Pose le point H (point Hx du véhicule, mm) : met à jour le poste de conduite et le squelette ; le talon et la main suivent (posture relative inchangée)."""
+    target = App.Vector(*point)
+    pdc = find_pdc(doc) or create_pdc(doc)
+    pdc.HPoint = target
+    sk = find_skeleton(doc)
+    if sk is not None:
+        delta = target - App.Vector(sk.HPoint)
+        sk.HPoint = target
+        sk.HeelPoint = App.Vector(sk.HeelPoint) + delta
+        sk.HandPoint = App.Vector(sk.HandPoint) + delta
+    doc.recompute()
+    return target
+
+
 def sync_skeleton(doc):
     """Crée le squelette et le mannequin 2D (habillage) s'ils n'existent pas, aligne le percentile du squelette sur celui du mannequin, relie l'habillage
     au squelette, recalcule et affiche ; renvoie le squelette."""

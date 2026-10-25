@@ -483,7 +483,7 @@ def test_the_dialog_applies_the_posture_to_the_skeleton(doc):
     dialog.posture["talon_x"].setValue(500.0)
     dialog.posture["talon_z"].setValue(-250.0)
     assert dialog.apply() is True
-    assert abs(sk.SoleAngle.Value - 21.9) < 0.1 and abs(sk.HeelPoint.x - (sk.HPoint.x + 500.0)) < 1e-6
+    assert abs(sk.SoleAngle.Value - 21.9) < 0.1 and abs(sk.HeelPoint.x - (sk.HPoint.x - 500.0)) < 1e-6      # avant du véhicule vers -X par défaut
     reopened = Mannequin2DDialog(doc)
     assert reopened.posture["talon_x"].value() == pytest.approx(500.0)
     reopened.catia_button.click()
@@ -611,3 +611,14 @@ def test_the_mannequin_can_face_minus_x_and_is_mirrored_about_the_h_point(doc):
         mannequin.Squelette = sk
         doc.recompute()
         assert mannequin.Shape.BoundBox.XMax <= back.XMax + 1.0
+
+
+def test_the_h_point_is_an_input_that_moves_the_whole_mannequin(doc):
+    sk = B.create_skeleton(doc)
+    before, h0 = sk.Shape.BoundBox, sk.HPoint
+    B.set_h_point(doc, (1500.0, 300.0, 700.0))
+    after = sk.Shape.BoundBox
+    assert B.find_pdc(doc).HPoint.x == pytest.approx(1500.0) and sk.HPoint.z == pytest.approx(700.0)
+    assert after.ZMin - before.ZMin == pytest.approx(700.0 - h0.z, abs=0.01)
+    assert B.skeleton_posture(sk)["talon"] == pytest.approx(B.CATIA_POSTURE["talon"])
+    assert (after.XMax - after.XMin, after.ZMax - after.ZMin) == pytest.approx((before.XMax - before.XMin, before.ZMax - before.ZMin), abs=0.01)
