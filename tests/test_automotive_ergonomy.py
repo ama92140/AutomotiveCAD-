@@ -643,3 +643,51 @@ def test_the_dialog_switches_to_the_catia_posture_of_the_selected_percentile(doc
     assert dialog.apply() is True
     sk = B.find_skeleton(doc)
     assert str(sk.Profil) == "H95" and sk.Erreur == "" and abs(sk.SoleAngle.Value - 40.6086) < 1e-3
+
+
+# ------------------------------------------------------------------------- export CATIA v3 : reconstruction des objets
+def test_the_macro_v3_exports_sketch_placement_curves_and_resolved_geometry(mock_export):
+    data = X.load(str(mock_export))
+    assert data["version"] == 2 and data["generator"].startswith("ExportKnowledge v3")
+    (_doc, sketch), = X.sketches(data)
+    assert X.sketch_frame(sketch) == ((100, 0, 50), (1, 0, 0), (0, 0, 1))
+    kinds = [c[0] for c in X.sketch_curves(sketch, construction=True)]
+    assert kinds == ["line", "arc", "nurbs"] and [c[0] for c in X.sketch_curves(sketch)] == ["arc", "nurbs"]      # la droite est en construction
+    nurbs = X.sketch_curves(sketch)[1]
+    assert nurbs[1] == [(0, 0), (3, 8), (7, 12), (10.5, 20)] and nurbs[3] == 3 and nurbs[2] == [1, 1, 1, 1]
+    nodes = {n["name"]: n for _d, n in X.construction_nodes(data)}
+    assert nodes["PT_HX"]["coordinates"] == [12, 0, -34.5] and nodes["PT_HX"]["resolved"]["point"] == [12, 0, -34.5]
+    assert data["parts"][0]["axis_systems"][0]["origin"] == [10, 20, 30]
+    assert "Reconstruction : 1 esquisse(s) placée(s)" in X.summary(data)
+
+
+def test_the_macro_exports_the_assembly_of_a_catproduct(tmp_path):
+    cscript = shutil.which("cscript")
+    if cscript is None:
+        pytest.skip("cscript (Windows Script Host) absent")
+    done = subprocess.run([cscript, "//nologo", str(CATIA_TOOLS / "mock_harness.vbs"), str(tmp_path), str(CATIA_TOOLS / "ExportKnowledge.CATScript"), "product"],
+                          capture_output=True, text=True, timeout=120)
+    assert "ok" in done.stdout, done.stdout + done.stderr
+    data = X.load(str(next(tmp_path.glob("*.catia_export.json"))))
+    (instance,) = X.assembly(data)
+    assert instance["name"] == "mannequin.1" and instance["part_number"] == "M000308168" and instance["position"][9:] == [100, 200, 300]
+    assert len(data["parts"]) == 1
+
+
+def test_the_export_is_rebuilt_in_freecad_with_exact_curves_placed_in_space(mock_export, doc):
+    from ergonomy_core import catia_rebuild as R
+    data = X.load(str(mock_export))
+    (_doc, sketch), = X.sketches(data)
+    shape = R.sketch_shape(sketch, construction=True)
+    assert len(shape.Edges) == 3
+    line = next(e for e in shape.Edges if e.Curve.__class__.__name__ == "Line")
+    ends = sorted([(round(v.X, 3), round(v.Y, 3), round(v.Z, 3)) for v in line.Vertexes])
+    assert ends == [(100.0, 0.0, 50.0), (110.5, 0.0, 70.0)]            # (x, y) de l'esquisse -> origine + x * horizontale + y * verticale
+    spline = next(e for e in shape.Edges if "BSpline" in e.Curve.__class__.__name__ or "Bezier" in e.Curve.__class__.__name__)
+    assert spline.Curve.Degree == 3 and len(spline.Curve.getPoles()) == 4
+    report = R.rebuild(doc, data)
+    assert report["missing"] == [] and len(report["created"]) >= 2
+    labels = [o.Label for o in report["created"]]
+    assert any("Esquisse.1" in lbl for lbl in labels) and any("éléments 3D" in lbl for lbl in labels)
+    points = next(o for o in report["created"] if "éléments 3D" in o.Label)
+    assert any(abs(v.Z + 34.5) < 1e-9 for v in points.Shape.Vertexes)

@@ -321,7 +321,48 @@ def catia_import(arg=""):
     _info("Export CATIA", text)
 
 
-HANDLERS = {"m2d_skeleton": m2d_skeleton, "catia_import": catia_import, "pdc_define": pdc_define, "m2d_params": m2d_params, "m2d_import": m2d_import, "m2d_export": m2d_export, "pdc_report": pdc_report, "access_reach": access_reach, "access_clearance": access_clearance}
+def catia_rebuild(arg=""):
+    """Reconstruit dans le document les esquisses (courbes exactes placées dans l'espace), éléments 3D et STEP d'un export CATIA (macro v3)."""
+    from ergonomy_core import catia_export as X
+    from ergonomy_core import catia_rebuild as R
+    doc = _doc()
+    if doc is None:
+        return
+    path, _filter = QtWidgets.QFileDialog.getOpenFileName(_main_window(), "Export CATIA (JSON)", "", "Export CATIA (*.json);;Tous les fichiers (*)")
+    if not path:
+        return
+    try:
+        data = X.load(path)
+    except ValueError as exc:
+        _warn("Reconstruction CATIA", str(exc))
+        return
+    doc.openTransaction("Reconstruction CATIA")
+    try:
+        report = R.rebuild(doc, data, base_dir=os.path.dirname(path) + os.sep + os.path.basename(path)[:-len(".json")] + "_files" if path.endswith(".json") else None)
+    except Exception as exc:
+        doc.abortTransaction()
+        _warn("Reconstruction CATIA", "Reconstruction impossible : %s" % exc)
+        return
+    doc.commitTransaction()
+    text = "%d objet(s) créé(s), %d fichier(s) STEP relu(s)." % (len(report["created"]), len(report["steps"]))
+    if report["missing"]:
+        text += "
+
+Non reconstruit (CATIA ne l'a pas détaillé) :
+- " + "
+- ".join(report["missing"][:20])
+    App.Console.PrintMessage("[Automotive Ergonomy] " + text.replace("
+", " ") + "
+")
+    try:
+        import FreeCADGui as Gui
+        Gui.SendMsgToActiveView("ViewFit")
+    except Exception:
+        pass
+    _info("Reconstruction CATIA", text)
+
+
+HANDLERS = {"catia_rebuild": catia_rebuild, "m2d_skeleton": m2d_skeleton, "catia_import": catia_import, "pdc_define": pdc_define, "m2d_params": m2d_params, "m2d_import": m2d_import, "m2d_export": m2d_export, "pdc_report": pdc_report, "access_reach": access_reach, "access_clearance": access_clearance}
 for _rank in (1, 2):
     for _action in ("import", "refs", "place"):
         HANDLERS["rg%d_%s" % (_rank, _action)] = (lambda a: (lambda arg="": rg_dispatch(a)(arg)))(_action)

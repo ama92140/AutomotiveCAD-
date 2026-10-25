@@ -13,6 +13,12 @@ Language="VBSCRIPT"
 '     (nom, type, commentaire, corps du texte, parametre de sortie) ;
 '   - la liste "errors" de tout ce que l'automatisation CATIA n'a pas voulu donner (rien n'est ignore en silence).
 ' Les macros n'ecrivent jamais dans le modele : la lecture seule est garantie.
+'
+' Version 3 (format 2) : de quoi reconstruire les objets dans un autre outil
+'   - esquisses : placement 3D (absolute_axis), points, droites, cercles et arcs, ellipses, courbes NURBS (poles, poids, noeuds, degre) ;
+'   - elements de fil et de surface : geometrie resolue (point, plan, direction, centre, rayon, longueur, aire) mesuree par SPAWorkbench ;
+'   - reperes (axis_systems) et, pour un CATProduct, l'assemblage (assembly : instances, positions, documents) ;
+'   - STEP : le document entier et, si possible, chaque ensemble geometrique / corps dans le dossier <document>.catia_export_files.
 '------------------------------------------------------------------------------------------------------------------------
 
 Dim gOut          ' texte JSON en construction
@@ -24,6 +30,13 @@ Dim gSeen         ' documents deja exportes (dictionnaire)
 Dim gQuiet        ' vrai : aucune boite de message (essais automatiques)
 Dim gAllNodes     ' elements de l'arbre de construction, toutes pieces
 Dim gAllSketches
+Dim gExportStep   ' vrai : ecrit aussi les fichiers STEP (document entier et ensembles)
+Dim gStepFiles    ' JSON des fichiers STEP ecrits
+Dim gStepCount
+Dim gStepDir
+Dim gAssembly     ' JSON des instances d'un CATProduct
+Dim gAssemblyCount
+Dim gPartDoc      ' PartDocument en cours d'export
 
 '--- utilitaires --------------------------------------------------------------------------------------------------------
 
@@ -98,6 +111,48 @@ Function TryItem(o, k)
         Set TryItem = Nothing
         Err.Clear
     End If
+End Function
+
+' appelle o.<method> [args,] a ou a est un tableau de sortie de n valeurs ; renvoie "[v, ...]" ou "null" si l'automatisation refuse
+Function CallOut(o, method, args, n)
+    Dim a(), i, out
+    ReDim a(n - 1)
+    On Error Resume Next
+    Err.Clear
+    For i = 0 To n - 1
+        a(i) = 0
+    Next
+    If Len(args) > 0 Then
+        Execute "o." & method & " " & args & ", a"
+    Else
+        Execute "o." & method & " a"
+    End If
+    If Err.Number <> 0 Then
+        Err.Clear
+        CallOut = "null"
+        Exit Function
+    End If
+    out = ""
+    For i = 0 To n - 1
+        If i > 0 Then out = out & ", "
+        out = out & V2J(a(i))
+    Next
+    CallOut = "[" & out & "]"
+End Function
+
+' tableau de variants en JSON ("null" si ce n'est pas un tableau)
+Function ArrayJson(v)
+    Dim k, out
+    If Not IsArray(v) Then
+        ArrayJson = "null"
+        Exit Function
+    End If
+    out = ""
+    For k = LBound(v) To UBound(v)
+        If Len(out) > 0 Then out = out & ", "
+        out = out & V2J(v(k))
+    Next
+    ArrayJson = "[" & out & "]"
 End Function
 
 Function FirstText(o, names)
@@ -333,6 +388,75 @@ Function OwnedParametersJson(feature)
     OwnedParametersJson = "[" & out & "]"
 End Function
 
+' mesure d'un objet 3D par SPAWorkbench (lecture seule) : "null" si CATIA refuse
+Function MeasurableOf(ref)
+    Dim spa
+    On Error Resume Next
+    Set MeasurableOf = Nothing
+    If ref Is Nothing Then Exit Function
+    Set spa = gPartDoc.GetWorkbench("SPAWorkbench")
+    If Err.Number <> 0 Then
+        Err.Clear
+        Exit Function
+    End If
+    Set MeasurableOf = spa.GetMeasurable(ref)
+    If Err.Number <> 0 Then
+        Set MeasurableOf = Nothing
+        Err.Clear
+    End If
+End Function
+
+' point 3D d'une reference (point d'extremite d'une droite, centre...) : "[x, y, z]" ou "null"
+Function RefPointJson(ref)
+    Dim m
+    Set m = MeasurableOf(ref)
+    If m Is Nothing Then
+        RefPointJson = "null"
+    Else
+        RefPointJson = CallOut(m, "GetPoint", "", 3)
+    End If
+End Function
+
+' geometrie resolue d'un element de fil ou de surface : ce qu'il vaut dans l'espace, quelle que soit la facon dont il a ete defini
+Function ResolvedJson(feature, tn)
+    Dim ref, m, t, v
+    On Error Resume Next
+    ResolvedJson = "null"
+    If InStr(tn, "HybridShape") <> 1 Then Exit Function
+    Set ref = Nothing
+    Set ref = gPart.CreateReferenceFromObject(feature)
+    If Err.Number <> 0 Then
+        Err.Clear
+        Exit Function
+    End If
+    Set m = MeasurableOf(ref)
+    If m Is Nothing Then Exit Function
+    t = Chr(34) & "kind" & Chr(34) & ": " & J(tn)
+    If InStr(tn, "Point") > 0 Then
+        t = t & ", ""point"": " & CallOut(m, "GetPoint", "", 3)
+    ElseIf InStr(tn, "Plane") > 0 Then
+        t = t & ", ""plane"": " & CallOut(m, "GetPlane", "", 9)
+    ElseIf InStr(tn, "Line") > 0 Then
+        t = t & ", ""direction"": " & CallOut(m, "GetDirection", "", 3)
+        t = t & ", ""point1"": " & RefPointJson(TryObj(feature, "Point1")) & ", ""point2"": " & RefPointJson(TryObj(feature, "Point2"))
+        t = t & ", ""origin"": " & RefPointJson(TryObj(feature, "Point"))
+    ElseIf InStr(tn, "Circle") > 0 Or InStr(tn, "Arc") > 0 Then
+        t = t & ", ""center"": " & CallOut(m, "GetCenter", "", 3) & ", ""radius"": " & V2J(TryProp(m, "Radius"))
+    End If
+    t = t & ", ""cog"": " & CallOut(m, "GetCOG", "", 3)
+    v = TryProp(m, "Length")
+    If Not IsEmpty(v) Then t = t & ", ""length"": " & V2J(v)
+    v = TryProp(m, "Area")
+    If Not IsEmpty(v) Then t = t & ", ""area"": " & V2J(v)
+    ResolvedJson = "{" & t & "}"
+End Function
+
+' coordonnees d'un point defini par ses coordonnees (HybridShapePointCoord)
+Function CoordJson(feature, tn)
+    CoordJson = "null"
+    If tn = "HybridShapePointCoord" Then CoordJson = CallOut(feature, "GetCoordinates", "", 3)
+End Function
+
 Sub EmitNode(kind, name, path, parentPath, typ, idx, feature)
     Dim inputs, params
     If gNodeCount >= 6000 Then
@@ -351,6 +475,9 @@ Sub EmitNode(kind, name, path, parentPath, typ, idx, feature)
     gNodes = gNodes & ", ""type"": " & J(typ) & ", ""index"": " & idx
     If Not feature Is Nothing Then
         gNodes = gNodes & ", ""activity"": " & V2J(TryProp(feature, "Activity")) & ", ""comment"": " & V2J(TryProp(feature, "Comment"))
+    End If
+    If Not feature Is Nothing Then
+        gNodes = gNodes & ", ""coordinates"": " & CoordJson(feature, typ) & ", ""resolved"": " & ResolvedJson(feature, typ)
     End If
     gNodes = gNodes & ", ""inputs"": " & inputs & ", ""parameters"": " & params & "}"
     gNodeCount = gNodeCount + 1
@@ -374,6 +501,91 @@ Function PointXY(pt)
     End If
 End Function
 
+' courbe d'esquisse generique (spline, NURBS) : poles, poids, noeuds et degre quand l'automatisation les donne ; plusieurs variantes de noms sont essayees
+' (la source retenue est notee) ; "null" si rien ne repond (le STEP de l'ensemble sert alors de secours)
+Function NurbsJson(e)
+    Dim n, i, k, poles, weights, knots, cand, v, pc, src, p, a(2), w, deg, kn
+    On Error Resume Next
+    poles = ""
+    weights = ""
+    src = ""
+    n = Empty
+    cand = Array("ControlPointsCount", "NumberOfControlPoints", "NbControlPoints", "PolesCount", "ControlPointCount")
+    For k = 0 To UBound(cand)
+        v = TryProp(e, cand(k))
+        If Not IsEmpty(v) Then
+            If IsNumeric(v) Then
+                n = CLng(v)
+                Exit For
+            End If
+        End If
+    Next
+    ' 1) point par point : GetControlPoint i, a  (x, y, poids)
+    If Not IsEmpty(n) Then
+        cand = Array("GetControlPoint", "GetPole")
+        For k = 0 To UBound(cand)
+            poles = ""
+            For i = 1 To n
+                p = CallOut(e, cand(k), CStr(i), 3)
+                If p = "null" Then
+                    poles = ""
+                    Exit For
+                End If
+                If Len(poles) > 0 Then poles = poles & ", "
+                poles = poles & p
+            Next
+            If Len(poles) > 0 Then
+                src = cand(k)
+                Exit For
+            End If
+        Next
+    End If
+    ' 2) collection de points de controle
+    If Len(poles) = 0 Then
+        cand = Array("ControlPoints", "Poles", "ControlPointsCollection")
+        For k = 0 To UBound(cand)
+            Set pc = TryObj(e, cand(k))
+            If Not pc Is Nothing Then
+                n = pc.Count
+                For i = 1 To n
+                    If Len(poles) > 0 Then poles = poles & ", "
+                    poles = poles & PointXY(TryItem(pc, i))
+                Next
+                If Len(poles) > 0 Then
+                    src = cand(k)
+                    Exit For
+                End If
+            End If
+        Next
+    End If
+    If Len(poles) = 0 Then
+        NurbsJson = "null"
+        Exit Function
+    End If
+    deg = TryProp(e, "Degree")
+    If IsEmpty(deg) Then deg = TryProp(e, "Order")
+    kn = TryProp(e, "Knots")
+    If IsEmpty(kn) Then kn = TryProp(e, "KnotVector")
+    w = TryProp(e, "Weights")
+    NurbsJson = "{""source"": " & J(src) & ", ""degree"": " & V2J(deg) & ", ""poles"": [" & poles & "], ""knots"": " & ArrayJson(kn) & ", ""weights"": " & ArrayJson(w) & ", ""closed"": " & V2J(TryProp(e, "IsClosed")) & "}"
+End Function
+
+' proprietes propres a une courbe d'esquisse, hors points de depart et d'arrivee (arcs de cercle, ellipses, NURBS)
+Function CurveExtras(e, tn)
+    Dim t
+    t = ""
+    If tn = "Circle2D" Then
+        t = ", ""start_angle"": " & V2J(TryProp(e, "StartAngle")) & ", ""end_angle"": " & V2J(TryProp(e, "EndAngle"))
+        t = t & ", ""start"": " & PointXY(TryObj(e, "StartPoint")) & ", ""end"": " & PointXY(TryObj(e, "EndPoint"))
+    ElseIf tn = "Ellipse2D" Then
+        t = ", ""center"": " & PointXY(TryObj(e, "CenterPoint")) & ", ""major_radius"": " & V2J(TryProp(e, "MajorRadius")) & ", ""minor_radius"": " & V2J(TryProp(e, "MinorRadius"))
+        t = t & ", ""angle"": " & V2J(TryProp(e, "Angle")) & ", ""start_angle"": " & V2J(TryProp(e, "StartAngle")) & ", ""end_angle"": " & V2J(TryProp(e, "EndAngle"))
+    ElseIf tn <> "Point2D" And tn <> "Line2D" And tn <> "Axis2D" Then
+        t = ", ""nurbs"": " & NurbsJson(e)
+    End If
+    CurveExtras = t
+End Function
+
 Sub EmitSketch(sk, path, parentPath)
     Dim ge, cs, i, n, e, c, geoms, cons, tn, pts, dimObj, refs, rn, cand, k, o
     On Error Resume Next
@@ -393,9 +605,11 @@ Sub EmitSketch(sk, path, parentPath)
                 ElseIf tn = "Line2D" Then
                     geoms = geoms & ", ""start"": " & PointXY(TryObj(e, "StartPoint")) & ", ""end"": " & PointXY(TryObj(e, "EndPoint"))
                 ElseIf tn = "Circle2D" Then
-                    geoms = geoms & ", ""center"": " & PointXY(TryObj(e, "CenterPoint")) & ", ""radius"": " & V2J(TryProp(e, "Radius"))
+                    geoms = geoms & ", ""center"": " & PointXY(TryObj(e, "CenterPoint")) & ", ""radius"": " & V2J(TryProp(e, "Radius")) & CurveExtras(e, tn)
+                ElseIf tn = "Ellipse2D" Then
+                    geoms = geoms & CurveExtras(e, tn)
                 Else
-                    geoms = geoms & ", ""start"": " & PointXY(TryObj(e, "StartPoint")) & ", ""end"": " & PointXY(TryObj(e, "EndPoint"))
+                    geoms = geoms & ", ""start"": " & PointXY(TryObj(e, "StartPoint")) & ", ""end"": " & PointXY(TryObj(e, "EndPoint")) & CurveExtras(e, tn)
                 End If
                 geoms = geoms & "}"
             End If
@@ -431,6 +645,8 @@ Sub EmitSketch(sk, path, parentPath)
     End If
     If gSketchCount > 0 Then gSketches = gSketches & "," & vbLf
     gSketches = gSketches & "      {""path"": " & J(path) & ", ""parent"": " & J(parentPath) & ", ""support"": " & J(RefName(TryObj(sk, "Support")))
+    ' placement de l'esquisse dans l'espace : origine, direction horizontale, direction verticale (repere absolu de la piece)
+    gSketches = gSketches & ", ""absolute_axis"": " & CallOut(sk, "GetAbsoluteAxisData", "", 9)
     gSketches = gSketches & ", ""geometries"": [" & vbLf & geoms & vbLf & "      ], ""constraints"": [" & vbLf & cons & vbLf & "      ]}"
     gSketchCount = gSketchCount + 1
 End Sub
@@ -532,11 +748,135 @@ Sub ExportConstructions(part)
     gAllSketches = gAllSketches + gSketchCount
 End Sub
 
+'--- reperes, STEP, assemblage ------------------------------------------------------------------------------------------
+
+' reperes (axis systems) de la piece : origine et axes dans le repere absolu
+Function AxisSystemsJson(part)
+    Dim axs, i, n, a, out
+    On Error Resume Next
+    out = ""
+    Set axs = TryObj(part, "AxisSystems")
+    If Not axs Is Nothing Then
+        n = axs.Count
+        For i = 1 To n
+            Set a = TryItem(axs, i)
+            If Not a Is Nothing Then
+                If Len(out) > 0 Then out = out & "," & vbLf
+                out = out & "      {""name"": " & J(TryProp(a, "Name")) & ", ""origin"": " & CallOut(a, "GetOrigin", "", 3)
+                out = out & ", ""x"": " & CallOut(a, "GetXAxis", "", 3) & ", ""y"": " & CallOut(a, "GetYAxis", "", 3) & ", ""z"": " & CallOut(a, "GetZAxis", "", 3) & "}"
+            End If
+        Next
+    End If
+    AxisSystemsJson = out
+End Function
+
+Function SafeFileName(s)
+    Dim t, i, c, out
+    t = CStr(s)
+    out = ""
+    For i = 1 To Len(t)
+        c = Mid(t, i, 1)
+        If InStr("\/:*?""<>| ", c) > 0 Then c = "_"
+        out = out & c
+    Next
+    SafeFileName = out
+End Function
+
+Sub AddStepFile(scope, name, file)
+    If gStepCount > 0 Then gStepFiles = gStepFiles & "," & vbLf
+    gStepFiles = gStepFiles & "    {""scope"": " & J(scope) & ", ""name"": " & J(name) & ", ""file"": " & J(file) & "}"
+    gStepCount = gStepCount + 1
+End Sub
+
+' STEP d'un ensemble geometrique ou d'un corps : copie dans un document temporaire (le modele n'est pas touche) puis ExportData
+Sub ExportSetStep(partDoc, item, scope, name)
+    Dim sel, nd, file, fso
+    On Error Resume Next
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    file = gStepDir & "\" & SafeFileName(scope) & "__" & SafeFileName(name) & ".stp"
+    Set sel = partDoc.Selection
+    sel.Clear
+    sel.Add item
+    sel.Copy
+    Set nd = CATIA.Documents.Add("Part")
+    If Err.Number <> 0 Then
+        NoteError scope & "\" & name, "STEP de l'ensemble : document temporaire impossible : " & Err.Description
+        Err.Clear
+        sel.Clear
+        Exit Sub
+    End If
+    nd.Selection.Clear
+    nd.Selection.Add nd.Part
+    nd.Selection.PasteSpecial "CATPrtResultWithOutLink"
+    If Err.Number <> 0 Then
+        NoteError scope & "\" & name, "STEP de l'ensemble : collage impossible : " & Err.Description
+        Err.Clear
+    Else
+        nd.ExportData file, "stp"
+        If Err.Number <> 0 Then
+            NoteError scope & "\" & name, "STEP de l'ensemble : ExportData : " & Err.Description
+            Err.Clear
+        Else
+            AddStepFile scope, name, file
+        End If
+    End If
+    nd.Close
+    Err.Clear
+    sel.Clear
+End Sub
+
+Sub ExportPartSteps(partDoc, part)
+    Dim hbs, bs, i, n, c, nm, scope
+    On Error Resume Next
+    scope = SafeFileName(CStr(partDoc.Name))
+    Set hbs = TryObj(part, "HybridBodies")
+    If Not hbs Is Nothing Then
+        n = hbs.Count
+        For i = 1 To n
+            Set c = TryItem(hbs, i)
+            If Not c Is Nothing Then ExportSetStep partDoc, c, scope, CStr(TryProp(c, "Name"))
+        Next
+    End If
+    Set bs = TryObj(part, "Bodies")
+    If Not bs Is Nothing Then
+        n = bs.Count
+        For i = 1 To n
+            Set c = TryItem(bs, i)
+            If Not c Is Nothing Then ExportSetStep partDoc, c, scope, CStr(TryProp(c, "Name"))
+        Next
+    End If
+End Sub
+
+' instances d'un CATProduct : nom, numero, document, position (x, y, z des axes puis origine)
+Sub EmitInstance(child, parentName, depth)
+    Dim ref, pdoc, pos, a
+    On Error Resume Next
+    Set ref = TryObj(child, "ReferenceProduct")
+    Set pdoc = Nothing
+    If Not ref Is Nothing Then Set pdoc = TryObj(ref, "Parent")
+    Set pos = TryObj(child, "Position")
+    If gAssemblyCount > 0 Then gAssembly = gAssembly & "," & vbLf
+    gAssembly = gAssembly & "    {""name"": " & J(TryProp(child, "Name")) & ", ""part_number"": " & J(TryProp(child, "PartNumber")) & ", ""parent"": " & J(parentName)
+    gAssembly = gAssembly & ", ""depth"": " & depth & ", ""document"": "
+    If pdoc Is Nothing Then
+        gAssembly = gAssembly & "null"
+    Else
+        gAssembly = gAssembly & J(TryProp(pdoc, "FullName"))
+    End If
+    If pos Is Nothing Then
+        gAssembly = gAssembly & ", ""position"": null}"
+    Else
+        gAssembly = gAssembly & ", ""position"": " & CallOut(pos, "GetComponents", "", 12) & "}"
+    End If
+    gAssemblyCount = gAssemblyCount + 1
+End Sub
+
 '--- pieces -------------------------------------------------------------------------------------------------------------
 
 Sub ExportPart(partDoc, isFirstPart)
     Dim part, root, firstP(0), firstR(0)
     Set part = partDoc.Part
+    Set gPartDoc = partDoc
     If Not isFirstPart Then gOut = gOut & "," & vbLf
     gOut = gOut & "  {" & vbLf & "    ""document"": {""name"": " & J(partDoc.Name) & ", ""path"": " & J(TryProp(partDoc, "FullName")) & ", ""type"": " & J(TypeName(partDoc)) & "}," & vbLf
     gOut = gOut & "    ""parameters"": [" & vbLf
@@ -552,7 +892,9 @@ Sub ExportPart(partDoc, isFirstPart)
     WalkRelations part.Relations, "", firstR, 0
     ExportConstructions part
     gOut = gOut & vbLf & "    ]," & vbLf & "    ""constructions"": {" & vbLf & "      ""nodes"": [" & vbLf & gNodes & vbLf & "      ]," & vbLf
-    gOut = gOut & "      ""sketches"": [" & vbLf & gSketches & vbLf & "      ]" & vbLf & "    }" & vbLf & "  }"
+    gOut = gOut & "      ""sketches"": [" & vbLf & gSketches & vbLf & "      ]" & vbLf & "    }," & vbLf
+    gOut = gOut & "    ""axis_systems"": [" & vbLf & AxisSystemsJson(part) & vbLf & "    ]" & vbLf & "  }"
+    If gExportStep Then ExportPartSteps partDoc, part
 End Sub
 
 Sub WalkProduct(prod, firstPartRef, depth)
@@ -574,6 +916,7 @@ Sub WalkProduct(prod, firstPartRef, depth)
                 End If
             End If
         End If
+        EmitInstance child, CStr(TryProp(prod, "Name")), depth
         WalkProduct child, firstPartRef, depth + 1
     Next
 End Sub
@@ -617,6 +960,10 @@ Sub CATMain()
     gRelCount = 0
     gAllNodes = 0
     gAllSketches = 0
+    gStepFiles = ""
+    gStepCount = 0
+    gAssembly = ""
+    gAssemblyCount = 0
     Set gSeen = CreateObject("Scripting.Dictionary")
     Set doc = CATIA.ActiveDocument
     tn = TypeName(doc)
@@ -624,10 +971,23 @@ Sub CATMain()
         Notify "Ouvrez un CATPart ou un CATProduct puis relancez la macro (document actif : " & tn & ")."
         Exit Sub
     End If
+    If gQuiet Then
+        gExportStep = False
+    Else
+        gExportStep = (MsgBox("Ecrire aussi les geometries en STEP (document entier et chaque ensemble) ?" & vbCrLf & "Plus long, mais necessaire pour reconstruire surfaces et courbes complexes.", vbYesNo + vbQuestion, "Export CATIA") = vbYes)
+    End If
+    path = OutputPath(doc)
+    gStepDir = path & "_files"
+    If gExportStep Then
+        On Error Resume Next
+        CreateObject("Scripting.FileSystemObject").CreateFolder gStepDir
+        Err.Clear
+        On Error GoTo 0
+    End If
     Set conf = TryObj(CATIA, "SystemConfiguration")
     version = ""
     If Not conf Is Nothing Then version = CStr(TryProp(conf, "Version")) & "." & CStr(TryProp(conf, "Release")) & " SP" & CStr(TryProp(conf, "ServicePack"))
-    gOut = "{" & vbLf & "  ""format"": ""catia-knowledge-export""," & vbLf & "  ""version"": 1," & vbLf
+    gOut = "{" & vbLf & "  ""format"": ""catia-knowledge-export""," & vbLf & "  ""version"": 2," & vbLf & "  ""generator"": ""ExportKnowledge v3""," & vbLf
     gOut = gOut & "  ""catia_release"": " & J(version) & "," & vbLf & "  ""exported_document"": " & J(doc.Name) & "," & vbLf & "  ""parts"": [" & vbLf
     firstPart(0) = True
     If tn = "PartDocument" Then
@@ -636,9 +996,20 @@ Sub CATMain()
         gSeen.Add CStr(TryProp(doc, "FullName")), True
         WalkProduct doc.Product, firstPart, 0
     End If
-    gOut = gOut & vbLf & "  ]," & vbLf & "  ""errors"": [" & vbLf & gErrors & vbLf & "  ]," & vbLf
+    If gExportStep Then
+        On Error Resume Next
+        doc.ExportData gStepDir & "\" & SafeFileName(CStr(doc.Name)) & ".stp", "stp"
+        If Err.Number <> 0 Then
+            NoteError CStr(doc.Name), "STEP du document : " & Err.Description
+            Err.Clear
+        Else
+            AddStepFile "document", CStr(doc.Name), gStepDir & "\" & SafeFileName(CStr(doc.Name)) & ".stp"
+        End If
+        On Error GoTo 0
+    End If
+    gOut = gOut & vbLf & "  ]," & vbLf & "  ""assembly"": [" & vbLf & gAssembly & vbLf & "  ]," & vbLf & "  ""step_files"": [" & vbLf & gStepFiles & vbLf & "  ]," & vbLf
+    gOut = gOut & "  ""errors"": [" & vbLf & gErrors & vbLf & "  ]," & vbLf
     gOut = gOut & "  ""counts"": {""parameters"": " & gParamCount & ", ""relations"": " & gRelCount & ", ""construction_elements"": " & gAllNodes & ", ""sketches"": " & gAllSketches & ", ""errors"": " & gErrCount & "}" & vbLf & "}" & vbLf
-    path = OutputPath(doc)
     WriteUtf8 path, gOut
     Notify "Export termine : " & gParamCount & " parametre(s), " & gRelCount & " relation(s), " & gAllNodes & " element(s) de construction, " & gAllSketches & " esquisse(s), " & gErrCount & " element(s) illisible(s)." & vbCrLf & path
 End Sub

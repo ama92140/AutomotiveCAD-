@@ -90,7 +90,95 @@ End Class
 
 
 Class Reference
-    Public DisplayName
+    Public DisplayName, X, Y, Z
+End Class
+
+Class Measurable
+    Public Target, Length, Area, Radius
+    Public Sub GetPoint(a)
+        a(0) = Target.X
+        a(1) = Target.Y
+        a(2) = Target.Z
+    End Sub
+    Public Sub GetCOG(a)
+        a(0) = Target.X
+        a(1) = Target.Y
+        a(2) = Target.Z
+    End Sub
+    Public Sub GetDirection(a)
+        a(0) = 1
+        a(1) = 0
+        a(2) = 0
+    End Sub
+End Class
+
+Class SPAWorkbench
+    Public Function GetMeasurable(ref)
+        Dim m
+        Set m = New Measurable
+        Set m.Target = ref
+        m.Length = 12.5
+        Set GetMeasurable = m
+    End Function
+End Class
+
+Class AxisSystem
+    Public Name
+    Public Sub GetOrigin(a)
+        a(0) = 10
+        a(1) = 20
+        a(2) = 30
+    End Sub
+    Public Sub GetXAxis(a)
+        a(0) = 1
+        a(1) = 0
+        a(2) = 0
+    End Sub
+    Public Sub GetYAxis(a)
+        a(0) = 0
+        a(1) = 1
+        a(2) = 0
+    End Sub
+    Public Sub GetZAxis(a)
+        a(0) = 0
+        a(1) = 0
+        a(2) = 1
+    End Sub
+End Class
+
+Class ProductPosition
+    Public Sub GetComponents(a)
+        Dim i
+        For i = 0 To 11
+            a(i) = 0
+        Next
+        a(0) = 1
+        a(4) = 1
+        a(8) = 1
+        a(9) = 100
+        a(10) = 200
+        a(11) = 300
+    End Sub
+End Class
+
+Class Product
+    Public Name, PartNumber, Products, ReferenceProduct, Position, Parent
+End Class
+
+Class ProductDocument
+    Public Name, FullName, Product
+End Class
+
+Class Curve2D
+    Public Name, StartPoint, EndPoint, Construction, Degree, Poles
+    Public Property Get ControlPointsCount()
+        ControlPointsCount = UBound(Poles) + 1
+    End Property
+    Public Sub GetControlPoint(i, a)
+        a(0) = Poles(i - 1)(0)
+        a(1) = Poles(i - 1)(1)
+        a(2) = 1
+    End Sub
 End Class
 
 Class Point2D
@@ -106,7 +194,7 @@ Class Line2D
 End Class
 
 Class Circle2D
-    Public Name, CenterPoint, Radius, Construction
+    Public Name, CenterPoint, Radius, Construction, StartAngle, EndAngle, StartPoint, EndPoint
 End Class
 
 Class Constraint
@@ -121,6 +209,17 @@ End Class
 
 Class Sketch
     Public Name, Support, GeometricElements, Constraints, Activity
+    Public Sub GetAbsoluteAxisData(a)
+        a(0) = 100
+        a(1) = 0
+        a(2) = 50
+        a(3) = 1
+        a(4) = 0
+        a(5) = 0
+        a(6) = 0
+        a(7) = 0
+        a(8) = 1
+    End Sub
 End Class
 
 Class Pad
@@ -128,7 +227,12 @@ Class Pad
 End Class
 
 Class HybridShapePointCoord
-    Public Name, Comment, Activity
+    Public Name, Comment, Activity, X, Y, Z
+    Public Sub GetCoordinates(a)
+        a(0) = X
+        a(1) = Y
+        a(2) = Z
+    End Sub
 End Class
 
 Class HybridShapeLinePtPt
@@ -144,11 +248,17 @@ Class Body
 End Class
 
 Class Part
-    Public Parameters, Relations, HybridBodies, Bodies
+    Public Parameters, Relations, HybridBodies, Bodies, AxisSystems
+    Public Function CreateReferenceFromObject(o)
+        Set CreateReferenceFromObject = o
+    End Function
 End Class
 
 Class PartDocument
     Public Name, FullName, Part
+    Public Function GetWorkbench(n)
+        Set GetWorkbench = New SPAWorkbench
+    End Function
 End Class
 
 Class SystemConfiguration
@@ -245,6 +355,9 @@ Set pt1 = New HybridShapePointCoord
 pt1.Name = "PT_HX"
 pt1.Comment = "point H"
 pt1.Activity = True
+pt1.X = 12
+pt1.Y = 0
+pt1.Z = -34.5
 Set ln1 = New HybridShapeLinePtPt
 ln1.Name = "Ligne_buste"
 ln1.Comment = ""
@@ -279,6 +392,23 @@ c1.Name = "Ligne.1"
 Set c1.StartPoint = p0
 Set c1.EndPoint = p1
 c1.Construction = True
+Dim arc1, nb1, ax1
+Set arc1 = New Circle2D
+arc1.Name = "Arc.1"
+Set arc1.CenterPoint = p0
+arc1.Radius = 5
+arc1.Construction = False
+arc1.StartAngle = 0
+arc1.EndAngle = 1.5707963
+Set arc1.StartPoint = p1
+Set arc1.EndPoint = p0
+Set nb1 = New Curve2D
+nb1.Name = "Nurbs.1"
+Set nb1.StartPoint = p0
+Set nb1.EndPoint = p1
+nb1.Construction = False
+nb1.Degree = 3
+nb1.Poles = Array(Array(0, 0), Array(3, 8), Array(7, 12), Array(10.5, 20))
 Set lenParam = New Length
 lenParam.Name = "Longueur"
 lenParam.Value = 20
@@ -291,7 +421,7 @@ Set cst1.FirstElement = ref1
 Set sk1 = New Sketch
 sk1.Name = "Esquisse.1"
 Set sk1.Support = ref1
-Set sk1.GeometricElements = MakeColl(Array(p0, p1, c1))
+Set sk1.GeometricElements = MakeColl(Array(p0, p1, c1, arc1, nb1))
 Set sk1.Constraints = MakeColl(Array(cst1))
 sk1.Activity = True
 Set pad1 = New Pad
@@ -310,6 +440,9 @@ Set thePart.Parameters = params
 Set thePart.Relations = rels
 Set thePart.HybridBodies = MakeColl(Array(hbRoot))
 Set thePart.Bodies = MakeColl(Array(bodyMain))
+Set ax1 = New AxisSystem
+ax1.Name = "Repere.1"
+Set thePart.AxisSystems = MakeColl(Array(ax1))
 Set params.Owned = MakeColl(Array(lenParam))
 Set doc = New PartDocument
 doc.Name = "mannequin_test.CATPart"
@@ -319,9 +452,28 @@ Set conf = New SystemConfiguration
 conf.Version = 5
 conf.Release = 21
 conf.ServicePack = 3
-Dim CATIA
+Dim CATIA, prodDoc, rootProd, childProd, refProd
 Set CATIA = New CatiaApp
 Set CATIA.ActiveDocument = doc
+If WScript.Arguments.Count > 2 Then
+    ' mode CATProduct : un produit racine, une instance de la piece ci-dessus
+    Set refProd = New Product
+    Set refProd.Parent = doc
+    Set childProd = New Product
+    childProd.Name = "mannequin.1"
+    childProd.PartNumber = "M000308168"
+    Set childProd.Products = MakeColl(Array())
+    Set childProd.ReferenceProduct = refProd
+    Set childProd.Position = New ProductPosition
+    Set rootProd = New Product
+    rootProd.Name = "Assemblage"
+    Set rootProd.Products = MakeColl(Array(childProd))
+    Set prodDoc = New ProductDocument
+    prodDoc.Name = "assemblage.CATProduct"
+    prodDoc.FullName = outDir & "\assemblage.CATProduct"
+    Set prodDoc.Product = rootProd
+    Set CATIA.ActiveDocument = prodDoc
+End If
 Set CATIA.SystemConfiguration = conf
 
 ' --- la macro ---------------------------------------------------------------------------------------------------------

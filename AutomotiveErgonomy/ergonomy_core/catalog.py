@@ -67,6 +67,8 @@ SUBSETS = (
                 "Applique les paramètres écrits par l'agent IA dans le fichier JSON du mannequin 2D", "pdc"),
         Command("m2d_export", "Mannequin 2D : exporter le JSON",
                 "Écrit les paramètres courants du mannequin 2D dans le fichier JSON lu par l'agent IA", "pdc"),
+        Command("catia_rebuild", "Reconstruire un export CATIA",
+                "Reconstruit dans le document les esquisses (courbes exactes placées dans l'espace), les points et droites 3D et les STEP d'un export de la macro CATIA v3", "pdc"),
         Command("catia_import", "Importer un export CATIA (JSON)",
                 "Lit le JSON écrit par la macro CATIA ExportKnowledge (paramètres, relations, règles) et applique les paramètres du mannequin 2D", "pdc"),
     )),

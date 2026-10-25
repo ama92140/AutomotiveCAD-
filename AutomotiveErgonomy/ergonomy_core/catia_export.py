@@ -14,7 +14,7 @@ import json
 from ergonomy_core import mannequin2d as M
 
 FORMAT = "catia-knowledge-export"
-VERSION = 1
+VERSION = 2
 
 
 def load(path):
@@ -83,6 +83,10 @@ def summary(data):
         commands = creation_commands(data)
         lines.append("Constructions : %d élément(s) dans l'arbre, %d esquisse(s) ; commandes de création : %s." % (
             len(nodes), len(sketches(data)), ", ".join("%s %d" % kv for kv in list(commands.items())[:8])))
+    detailed = sum(1 for _d, sk in sketches(data) if sketch_frame(sk) is not None)
+    if detailed or data.get("assembly") or data.get("step_files"):
+        lines.append("Reconstruction : %d esquisse(s) placée(s) dans l'espace, %d élément(s) 3D résolu(s), %d instance(s) d'assemblage, %d fichier(s) STEP." % (
+            detailed, len(resolved_elements(data)), len(assembly(data)), len(step_files(data))))
     lines.append("Éléments que CATIA n'a pas donnés : %d." % len(data.get("errors", [])))
     return "\n".join(lines)
 
@@ -145,3 +149,85 @@ def tree_text(data, max_lines=200):
     if len(lines) >= max_lines:
         lines.append("…")
     return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Géométrie pour reconstruire les objets (macro v3) : esquisses placées dans l'espace, éléments 3D résolus, assemblage, STEP
+# ---------------------------------------------------------------------------------------------------------------------
+
+def sketch_frame(sketch):
+    """(origine, direction horizontale, direction verticale) de l'esquisse dans le repère de la pièce, ou None si CATIA n'a pas donné
+    ``absolute_axis`` ; la normale est le produit vectoriel des deux directions."""
+    a = sketch.get("absolute_axis")
+    if not a or len(a) < 9 or any(v is None for v in a[:9]):
+        return None
+    return tuple(a[0:3]), tuple(a[3:6]), tuple(a[6:9])
+
+
+def _unit_or_default(weight):
+    return 1.0 if weight is None or weight <= 0 else float(weight)
+
+
+def sketch_curves(sketch, construction=False):
+    """Courbes d'une esquisse en coordonnées de l'esquisse, sous une forme neutre :
+    ``("line", p0, p1)``, ``("circle", centre, rayon)``, ``("arc", centre, rayon, angle début, angle fin, début, fin)`` (radians, sens trigonométrique),
+    ``("ellipse", centre, grand rayon, petit rayon, angle, début, fin)`` et ``("nurbs", poles, poids, degré, nœuds, début, fin)`` ;
+    les courbes en mode construction sont ignorées sauf ``construction=True``. Une courbe NURBS dont CATIA n'a pas donné les pôles est ignorée
+    et listée par ``missing_curves``."""
+    out = []
+    for g in sketch.get("geometries", []):
+        if g.get("construction") and not construction:
+            continue
+        kind = g.get("type")
+        if kind == "Line2D" and g.get("start") and g.get("end"):
+            out.append(("line", tuple(g["start"]), tuple(g["end"])))
+        elif kind == "Circle2D" and g.get("center") and g.get("radius"):
+            a0, a1 = g.get("start_angle"), g.get("end_angle")
+            if a0 is None or a1 is None or abs(float(a1) - float(a0)) < 1e-9 or abs(abs(float(a1) - float(a0)) - 2 * 3.141592653589793) < 1e-9:
+                out.append(("circle", tuple(g["center"]), float(g["radius"])))
+            else:
+                out.append(("arc", tuple(g["center"]), float(g["radius"]), float(a0), float(a1), g.get("start"), g.get("end")))
+        elif kind == "Ellipse2D" and g.get("center") and g.get("major_radius") and g.get("minor_radius"):
+            out.append(("ellipse", tuple(g["center"]), float(g["major_radius"]), float(g["minor_radius"]), float(g.get("angle") or 0.0),
+                        g.get("start_angle"), g.get("end_angle")))
+        elif g.get("nurbs") and g["nurbs"].get("poles"):
+            n = g["nurbs"]
+            poles = [(p[0], p[1]) for p in n["poles"]]
+            weights = [_unit_or_default(p[2] if len(p) > 2 else None) for p in n["poles"]]
+            if n.get("weights") and len(n["weights"]) == len(poles):
+                weights = [_unit_or_default(w) for w in n["weights"]]
+            degree = int(n["degree"]) if n.get("degree") else min(3, len(poles) - 1)
+            out.append(("nurbs", poles, weights, max(1, min(degree, len(poles) - 1)), n.get("knots"), g.get("start"), g.get("end")))
+    return out
+
+
+def missing_curves(sketch):
+    """Noms des courbes d'esquisse que CATIA n'a pas pu détailler (courbes sans pôles, ellipses incomplètes) : à récupérer par le STEP."""
+    names = []
+    for g in sketch.get("geometries", []):
+        if g.get("construction") or g.get("type") in ("Point2D", "Axis2D", "Line2D"):
+            continue
+        if g.get("type") == "Circle2D":
+            if not (g.get("center") and g.get("radius")):
+                names.append(g.get("name", "?"))
+        elif g.get("type") == "Ellipse2D":
+            if not (g.get("center") and g.get("major_radius") and g.get("minor_radius")):
+                names.append(g.get("name", "?"))
+        elif not (g.get("nurbs") and g["nurbs"].get("poles")):
+            names.append(g.get("name", "?"))
+    return names
+
+
+def resolved_elements(data):
+    """[(nom du document, nœud)] des éléments de fil et de surface dont CATIA a donné la géométrie résolue (``resolved``)."""
+    return [(doc, n) for doc, n in construction_nodes(data) if n.get("resolved")]
+
+
+def assembly(data):
+    """Instances d'un CATProduct : {name, part_number, parent, depth, document, position} ; ``position`` = 12 valeurs (axes x, y, z puis origine)."""
+    return list(data.get("assembly", []))
+
+
+def step_files(data):
+    """Fichiers STEP écrits par la macro : [{scope, name, file}] (scope « document » = le document entier)."""
+    return list(data.get("step_files", []))

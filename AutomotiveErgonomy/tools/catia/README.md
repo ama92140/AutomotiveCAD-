@@ -32,3 +32,21 @@ Chaque pièce porte en plus `constructions` : `nodes` (ensembles géométriques,
 Dans FreeCAD, `ergonomy_core.catia_export` fournit `construction_tree`, `tree_text`, `creation_commands`, `children_of` et `sketches`.
 Ce volet n'est essayé que sur le faux modèle : les noms de propriétés réels peuvent différer. Relancer la macro sur ERGOMAN2D et renvoyer le JSON, avec le fichier
 Excel de la table `Dimensions_mannequin` (dimensions par percentile).
+
+## Troisième version de la macro (format 2) : de quoi reconstruire les objets
+Pour reprendre des modèles CATIA génériques (pédales, colonne de direction, volant…) sans refaire les exports à la main, la macro écrit en plus :
+- **Esquisses** : `absolute_axis` (origine, direction horizontale, direction verticale dans le repère de la pièce), droites, cercles et arcs (`start_angle`, `end_angle`),
+  ellipses et courbes NURBS (`nurbs` : pôles, poids, degré, nœuds ; `source` indique quelle méthode de l'automatisation a répondu).
+- **Éléments de fil et de surface** : `coordinates` (points par coordonnées) et `resolved` (géométrie mesurée par SPAWorkbench : point, plan, direction, extrémités d'une droite,
+  centre et rayon, centre de gravité, longueur, aire).
+- **Repères** (`axis_systems`) de chaque pièce et, pour un CATProduct, l'**assemblage** (`assembly` : instance, numéro, document, position = axes x, y, z puis origine).
+- **STEP** : la macro demande s'il faut écrire le document entier et chaque ensemble géométrique / corps dans `<document>.catia_export.json_files` (liste dans `step_files`).
+  Les ensembles sont copiés dans un document temporaire puis fermés : le modèle n'est pas touché. C'est le secours pour les surfaces et les courbes que l'automatisation ne détaille pas.
+
+Dans FreeCAD, **Ergonomie PDC > Reconstruire un export CATIA** crée un groupe par pièce avec une forme par esquisse (courbes exactes, NURBS avec leurs poids), les points et droites
+3D résolus et les STEP ; le compte rendu liste ce que CATIA n'a pas détaillé. Les fonctions pures (sans FreeCAD) sont dans `ergonomy_core.catia_export` (`sketch_frame`, `sketch_curves`,
+`missing_curves`, `resolved_elements`, `assembly`, `step_files`) et la reconstruction dans `ergonomy_core.catia_rebuild`.
+
+**Non vérifié dans un vrai CATIA** : comme pour la version 2, les noms exacts des méthodes d'automatisation (`GetAbsoluteAxisData`, `GetControlPoint`, `GetPlane`, `AxisSystems`,
+`PasteSpecial`…) sont écrits de mémoire et essayés avec des variantes ; tout refus est noté dans `errors` ou en `null`. Lancer la macro sur un modèle réel et renvoyer le JSON :
+je règle les noms d'après ce qu'il contient.
