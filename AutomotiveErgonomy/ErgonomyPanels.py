@@ -47,6 +47,10 @@ class Mannequin2DDialog(QtWidgets.QDialog):
             box.setToolTip("Position relative au point H (x vers l'avant du véhicule, z vers le haut)" if unit == " mm" else "Angle du squelette")
             self.posture[key] = box
             form.addRow(label + " :", box)
+        self.forward = QtWidgets.QComboBox()
+        self.forward.addItems(["+X", "-X"])
+        self.forward.setToolTip("Sens de l'avant du véhicule dans le document. -X : l'axe X du véhicule pointe vers l'arrière (repère CATIA), le mannequin est retourné autour du point H")
+        form.addRow("Avant du véhicule :", self.forward)
         self.catia_button = QtWidgets.QPushButton("Posture du modèle CATIA (H50)")
         self.catia_button.setToolTip("Talon à 710 mm devant et 299 mm sous le point H, main à (330 ; 360), buste à 25°, angle semelle-tibia 93,944°")
         self.catia_button.clicked.connect(lambda: self.set_posture(B.CATIA_POSTURE))
@@ -98,6 +102,8 @@ class Mannequin2DDialog(QtWidgets.QDialog):
     def refresh(self):
         skeleton = B.find_skeleton(self.doc)
         self.set_posture(B.skeleton_posture(skeleton) if skeleton is not None else B.CATIA_POSTURE)
+        if skeleton is not None and hasattr(skeleton, "SensAvant"):
+            self.forward.setCurrentText(str(skeleton.SensAvant))
         self.set_values(B.read_mannequin2d(self.obj) if self.obj is not None else M.defaults())
         self.path_label.setText("Fichier JSON de l'agent : %s" % P.mannequin2d_json_path(self.doc))
 
@@ -116,6 +122,7 @@ class Mannequin2DDialog(QtWidgets.QDialog):
                 raise ValueError("; ".join(errors))
             path = B.export_mannequin2d(self.obj, source="interface")
             skeleton = B.sync_skeleton(self.doc)
+            skeleton.SensAvant = self.forward.currentText()
             B.set_skeleton_posture(skeleton, self.posture_values())
             self.doc.commitTransaction()
         except Exception as exc:

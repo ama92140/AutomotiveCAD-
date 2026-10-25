@@ -253,7 +253,7 @@ class Mannequin2DProxy:
             h = skeleton.HPoint
             edges = []
             for name in C.SEGMENT_SPECS:
-                edges.extend(C.placed_edges(name, points, directory, origin=(h.x, h.y, h.z)))
+                edges.extend(C.placed_edges(name, points, directory, origin=(h.x, h.y, h.z), forward=forward_sign(skeleton)))
             obj.Shape = Part.makeCompound(edges)
         except Exception as exc:
             obj.Erreur = "Habillage non placé : %s" % exc
@@ -339,6 +339,9 @@ class SkeletonProxy:
         obj.Profil = list(M.TYPES)
         obj.Profil = "H50"
         obj.addProperty("App::PropertyVector", "HPoint", "Mannequin", "Point H")
+        obj.addProperty("App::PropertyEnumeration", "SensAvant", "Mannequin", "Sens de l'avant du véhicule dans le repère du document : +X (repère du mannequin) ou -X (axe X du véhicule vers l'arrière) ; le mannequin est alors retourné autour du point H")
+        obj.SensAvant = ["+X", "-X"]
+        obj.SensAvant = "+X"
         obj.addProperty("App::PropertyVector", "HeelPoint", "Mannequin", "Point talon")
         obj.addProperty("App::PropertyVector", "HandPoint", "Mannequin", "Point de la main (extrémité de la main sur le volant)")
         obj.addProperty("App::PropertyAngle", "TorsoAngle", "Mannequin", "Inclinaison du buste en arrière de la verticale").TorsoAngle = 25.0
@@ -366,9 +369,11 @@ class SkeletonProxy:
         angles = K.joint_angles(points)
         obj.HipAngle, obj.KneeAngle, obj.AnkleAngle, obj.ElbowAngle = angles["hanche"], angles["genou"], angles["cheville"], angles["coude"]
 
+        sign = forward_sign(obj)
+
         def at(name):
             x, z = points[name]
-            return App.Vector(h.x + x, h.y, h.z + z)
+            return App.Vector(h.x + sign * x, h.y, h.z + z)
         obj.Shape = Part.makeCompound([Part.makeLine(at(a), at(b)) for a, b in K.SEGMENTS])
 
     def onChanged(self, obj, prop):
@@ -465,10 +470,16 @@ class SkeletonViewProvider:
 CATIA_POSTURE = {"talon": (710.016449, -298.866), "hand": (330.0, 360.0), "torso": 25.0, "shoe_tibia": 93.944}
 
 
+def forward_sign(sk):
+    """+1 si l'avant du véhicule est vers +X dans le document, -1 sinon (anciens documents : +1)."""
+    return -1.0 if getattr(sk, "SensAvant", "+X") == "-X" else 1.0
+
+
 def skeleton_posture(sk):
     """Posture courante du squelette (mêmes clés que CATIA_POSTURE), relative au point H."""
     h = App.Vector(sk.HPoint)
-    return {"talon": (sk.HeelPoint.x - h.x, sk.HeelPoint.z - h.z), "hand": (sk.HandPoint.x - h.x, sk.HandPoint.z - h.z),
+    s = forward_sign(sk)
+    return {"talon": (s * (sk.HeelPoint.x - h.x), sk.HeelPoint.z - h.z), "hand": (s * (sk.HandPoint.x - h.x), sk.HandPoint.z - h.z),
             "torso": float(sk.TorsoAngle.Value if hasattr(sk.TorsoAngle, "Value") else sk.TorsoAngle),
             "shoe_tibia": float(sk.ShoeTibiaAngle.Value if hasattr(sk.ShoeTibiaAngle, "Value") else sk.ShoeTibiaAngle)}
 
@@ -476,8 +487,9 @@ def skeleton_posture(sk):
 def set_skeleton_posture(sk, posture):
     """Applique une posture (clés de CATIA_POSTURE, relative au point H) au squelette et le recalcule."""
     h = App.Vector(sk.HPoint)
-    sk.HeelPoint = App.Vector(h.x + posture["talon"][0], h.y, h.z + posture["talon"][1])
-    sk.HandPoint = App.Vector(h.x + posture["hand"][0], h.y, h.z + posture["hand"][1])
+    s = forward_sign(sk)
+    sk.HeelPoint = App.Vector(h.x + s * posture["talon"][0], h.y, h.z + posture["talon"][1])
+    sk.HandPoint = App.Vector(h.x + s * posture["hand"][0], h.y, h.z + posture["hand"][1])
     sk.TorsoAngle = float(posture["torso"])
     sk.ShoeTibiaAngle = float(posture["shoe_tibia"])
     sk.Document.recompute()
@@ -489,8 +501,10 @@ def skeleton_points(sk):
     from ergonomy_core import skeleton as K
     h = App.Vector(sk.HPoint)
 
+    s = forward_sign(sk)
+
     def rel(p):
-        return (p.x - h.x, p.z - h.z)
+        return (s * (p.x - h.x), p.z - h.z)
     return K.solve(K.dimensions_for(str(sk.Profil)), rel(sk.HeelPoint), rel(sk.HandPoint), float(sk.TorsoAngle), float(sk.ShoeTibiaAngle))
 
 

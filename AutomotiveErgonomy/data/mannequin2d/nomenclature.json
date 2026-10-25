@@ -24,11 +24,11 @@
     {"from": "epaule", "to": "coude", "catia": "Ligne_bras", "contour": "bras", "local_frame": "origine PT_EPAULE, x vers PT_COUDE"},
     {"from": "coude", "to": "poignet", "catia": "Ligne_avant_bras", "contour": "avant_bras", "local_frame": "origine PT_COUDE, x vers la main"},
     {"from": "poignet", "to": "main", "catia": "Ligne_main", "contour": "avant_bras"},
-    {"from": "H", "to": "genou", "catia": "Ligne_cuisse", "catia_note": "à confirmer : libellé « Ligne_buste » sur la capture", "contour": "cuisse", "local_frame": "origine genou, x vers la hanche"},
+    {"from": "H", "to": "genou", "catia": "Ligne_cuisse", "contour": "cuisse", "local_frame": "origine genou, x vers la hanche"},
     {"from": "genou", "to": "cheville", "catia": "Ligne_tibia", "contour": "tibia", "local_frame": "origine PT_GENOU, x vers PT_CHEVILLE, mollet à l'arrière"},
     {"from": "cheville", "to": "talon", "catia": null, "contour": "pied"},
     {"from": "talon", "to": "bout_pied", "catia": "Ligne_confort_avant.mannequin_H50", "contour": "pied", "local_frame": "origine PT_TALON, semelle tangente à la ligne talon-pointe"}
   ],
   "local_frames": 7,
-  "not_modelled": ["PT_PEDALE", "PT_CONTACT_PEDALE", "PT_PT1", "PT_PT2", "courbe jaune de la pédale"]
+  "external_inputs": {"source": "conception de la pédale", "points": ["PT_PEDALE", "PT_CONTACT_PEDALE", "PT_PT1", "PT_PT2"], "curves": ["courbe jaune de la pédale"]}
 }

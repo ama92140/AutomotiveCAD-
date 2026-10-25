@@ -136,11 +136,12 @@ def place_segment(name, skeleton_points, directory, flip=None):
     return [apply(transform, curve) for curve in read_curves(path)]
 
 
-def placed_edges(name, skeleton_points, directory, origin=(0.0, 0.0, 0.0), flip=None):
+def placed_edges(name, skeleton_points, directory, origin=(0.0, 0.0, 0.0), flip=None, forward=1.0):
     """Arêtes FreeCAD (exactes, sans discrétisation) du contour ``name`` placées sur le squelette et décalées de ``origin`` (point H, repère du document) ;
     le plan du mannequin est XZ. Nécessite FreeCAD."""
     import FreeCAD as App
     path = os.path.join(directory, SEGMENT_SPECS[name]["file"])
     ((m00, m01), (m10, m11)), (tx, tz) = _segment_transform(name, skeleton_points, path, flip)
-    matrix = App.Matrix(m00, 0, m01, tx + origin[0], 0, 1, 0, origin[1], m10, 0, m11, tz + origin[2], 0, 0, 0, 1)
+    # forward = -1 : the vehicle faces -X in the document, the mannequin is mirrored about the vertical axis through the H point
+    matrix = App.Matrix(forward * m00, 0, forward * m01, forward * tx + origin[0], 0, 1, 0, origin[1], m10, 0, m11, tz + origin[2], 0, 0, 0, 1)
     return [edge.transformGeometry(matrix) for edge in _contour_edges(path)]

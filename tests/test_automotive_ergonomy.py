@@ -593,3 +593,21 @@ def test_the_forearm_and_hand_contour_ends_on_the_hand_point():
     arm = [p for curve in CT.place_segment("avant_bras", pts, folder) for p in curve]
     assert min(math.hypot(x - 330, z - 360) for x, z in arm) < 25                                           # la main touche le point main
     assert min(math.hypot(x - pts["coude"][0], z - pts["coude"][1]) for x, z in arm) < 25                  # l'avant-bras part du coude
+
+
+def test_the_mannequin_can_face_minus_x_and_is_mirrored_about_the_h_point(doc):
+    sk = B.create_skeleton(doc)
+    doc.recompute()
+    front = sk.Shape.BoundBox
+    mannequin = B.find_mannequin2d(doc)
+    sk.SensAvant = "-X"
+    B.set_skeleton_posture(sk, B.CATIA_POSTURE)
+    back = sk.Shape.BoundBox
+    h = sk.HPoint
+    assert back.XMin == pytest.approx(2 * h.x - front.XMax, abs=0.01) and back.XMax == pytest.approx(2 * h.x - front.XMin, abs=0.01)
+    assert (back.ZMin, back.ZMax) == pytest.approx((front.ZMin, front.ZMax), abs=0.01)
+    assert B.skeleton_posture(sk)["talon"][0] == pytest.approx(B.CATIA_POSTURE["talon"][0])
+    if mannequin is not None and not mannequin.Shape.isNull():
+        mannequin.Squelette = sk
+        doc.recompute()
+        assert mannequin.Shape.BoundBox.XMax <= back.XMax + 1.0
