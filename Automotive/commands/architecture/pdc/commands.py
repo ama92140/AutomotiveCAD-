@@ -29,6 +29,9 @@ PDC_DEFS = [
     ("Pédalier", "Automotive_ArchPDC_PedalierMannequin", "Pédalier : poser le mannequin sur la pédale",
      "Place le mannequin 2D au point H, talon sur le plancher de l'épure, semelle dirigée vers le contact de début de course de l'accélérateur",
      "pedalier_mannequin"),
+    ("Pédalier", "Automotive_ArchPDC_PedalierPosition", "Pédalier : chercher la position de H",
+     "Cherche le point H du mannequin pour le talon et la pédale d'accélérateur importés : l'angle tibia-semelle fixe le genou, la cuisse rejoint la courbe de confort ; la hauteur d'assise est un résultat",
+     "pedalier_position"),
     ("Pédalier", "Automotive_ArchPDC_PedalierRebuild", "Pédalier : reconstruire l'épure (esquisses CATIA)",
      "Reconstruit les esquisses (courbes exactes placées dans l'espace), les points 3D et les STEP d'un export CATIA",
      "pedalier_rebuild"),
@@ -125,6 +128,33 @@ def action_pedalier_mannequin() -> None:
          error=bool(sk.Erreur))
 
 
+def action_pedalier_position() -> None:
+    pedalier = _ergonomy()
+    doc = _doc()
+    try:
+        r = pedalier.search_position(doc)
+    except Exception as exc:
+        _say("Pédalier", "Recherche impossible : %s" % exc, error=True)
+        return
+    text = ("Point H trouvé : X %.1f mm, Z %.1f mm (repère véhicule).\n" % (r["hx"][0], r["hx"][1])
+            + "Hauteur d'assise (résultat) : %.1f mm ; profondeur talon-H : %.1f mm ; angle tibia-semelle imposé : %.1f°." % (
+                r["hauteur_assise"], r["profondeur_assise"], r["tibia_angle"]))
+    if "ecart_glissiere" in r:
+        text += "\nÉcart avec le H déduit de la glissière : %.1f mm." % r["ecart_glissiere"]
+    text += "\n(Courbe de confort approchée par trois points : relancer la macro CATIA v3.2 pour l'échantillonner.)\n\nPoser le mannequin à ce point H ?"
+    answer = QtWidgets.QMessageBox.question(_main_window(), "Pédalier : position de H", text)
+    if answer != QtWidgets.QMessageBox.Yes:
+        return
+    doc.openTransaction("Pédalier : position de H")
+    try:
+        pedalier.search_position(doc, apply=True)
+    except Exception as exc:
+        doc.abortTransaction()
+        _say("Pédalier", "Mannequin non posé : %s" % exc, error=True)
+        return
+    doc.commitTransaction()
+
+
 def action_pedalier_rebuild() -> None:
     _ergonomy()
     from ergonomy_core import catia_export as X
@@ -174,7 +204,7 @@ def action_volant() -> None:
     _say("Volant", "L'export CATIA du volant n'a pas encore été fourni : la macro ExportKnowledge (v3.1) sert à l'écrire.")
 
 
-ACTIONS = {"pedalier_import": action_pedalier_import, "pedalier_mannequin": action_pedalier_mannequin, "pedalier_rebuild": action_pedalier_rebuild,
+ACTIONS = {"pedalier_position": action_pedalier_position, "pedalier_import": action_pedalier_import, "pedalier_mannequin": action_pedalier_mannequin, "pedalier_rebuild": action_pedalier_rebuild,
            "colonne": action_colonne, "volant": action_volant}
 
 

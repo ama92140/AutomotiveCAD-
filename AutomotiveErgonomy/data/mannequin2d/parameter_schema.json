@@ -58,7 +58,7 @@
         "Libre_Talon_semelle": "pilotent la géométrie : abscisse du point H, abscisse du point talon, hauteur du point H, hauteur du point talon, angle de la semelle avec l'horizontale, distance talon - pédale ; les autres contraintes sont mesurées et renvoyées en sortie",
         "Libre_Pedale_cheville": "pilotent la géométrie : abscisse du point H, abscisse du point pédale, hauteur du point H, hauteur du point pédale, angle semelle - tibia, distance talon - pédale ; les autres contraintes sont mesurées et renvoyées en sortie",
         "Libre_Pedale_semelle": "pilotent la géométrie : abscisse du point H, abscisse du point pédale, hauteur du point H, hauteur du point pédale, angle de la semelle avec l'horizontale, distance talon - pédale ; les autres contraintes sont mesurées et renvoyées en sortie",
-        "Libre_Direction_pedale": "pilotent la géométrie : abscisse du point H, abscisse du point talon, hauteur du point H, hauteur du point talon, angle de la semelle avec l'horizontale, distance talon - pédale ; les autres contraintes sont mesurées et renvoyées en sortie"
+        "Libre_Direction_pedale": "pilotent la géométrie : abscisse du point H, abscisse du point talon, hauteur du point H, hauteur du point talon, abscisse du point pédale, hauteur du point pédale ; les autres contraintes sont mesurées et renvoyées en sortie"
       }
     },
     {
@@ -216,14 +216,14 @@
         "X_talon",
         "Z_HX",
         "Z_talon",
-        "angle_semelle_horizontale",
-        "distance_talon_pedale"
+        "X_pedale",
+        "Z_pedale"
       ],
       "measured_constraints": [
-        "X_pedale",
-        "Z_pedale",
         "angle_semelle_tibia",
+        "angle_semelle_horizontale",
         "hauteur_assise",
+        "distance_talon_pedale",
         "profondeur_assise"
       ]
     }

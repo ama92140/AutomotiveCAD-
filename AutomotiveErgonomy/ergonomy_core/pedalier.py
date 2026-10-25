@@ -158,3 +158,52 @@ def place_mannequin(doc, profile=None, stage="debut", table="positionnement_v1_2
     posture.update({"talon": inputs["talon"], "pedal": inputs["pedal"]})
     B.set_skeleton_posture(sk, posture)
     return sk
+
+
+def _dims(profile, table):
+    from ergonomy_core import skeleton as K
+    return K.dimensions_for(profile, table)
+
+
+def _slide_h(ref, profile, slide):
+    travel = dict(PD.SLIDE_TRAVEL)
+    if slide.get("course_H95") is not None:
+        travel["H95"] = slide["course_H95"]
+    return PD.seat_h_point((ref.x, ref.z), profile, slide.get("angle", 4.0), travel)
+
+
+def search_position(doc, profile=None, stage="debut", tibia_angle=None, table="positionnement_v1_2", apply=False):
+    """Cherche le point H du percentile pour la pédale d'accélérateur importée (talon et contact de ``stage`` imposés) : l'angle tibia-semelle (``tibia_angle``, sinon
+    celui de l'épure CATIA pour ce percentile) fixe le genou, la cuisse rejoint la courbe de confort du conducteur ; la hauteur d'assise est un résultat.
+    Renvoie un dictionnaire (repère véhicule : X vers l'arrière) : ``hx`` (X, Z), ``hauteur_assise``, ``profondeur_assise``, ``ecart_glissiere`` (distance au H déduit de la
+    glissière), ``h_glissiere``, ``tibia_angle``, ``approximation`` (vrai tant que la courbe de confort n'est qu'une parabole par trois points). Avec ``apply``, le mannequin
+    est posé sur ce H."""
+    from ergonomy_core import position as PS
+    group = find_group(doc)
+    store = _stored(group) if group is not None else {}
+    if "accelerateur" not in store:
+        raise ValueError("importez d'abord l'épure d'accélérateur du pédalier")
+    mannequin = B.find_mannequin2d(doc)
+    profile = profile or (str(mannequin.type_de_mannequin) if mannequin is not None else "H50")
+    accel = store["accelerateur"]
+    contacts = accel["contacts"].get(profile, {})
+    if stage not in contacts:
+        raise ValueError("l'épure d'accélérateur ne donne pas le contact de %s en %s de course" % (profile, stage))
+    angle = tibia_angle if tibia_angle is not None else contacts.get("angle_" + stage)
+    if angle is None:
+        raise ValueError("angle tibia-semelle inconnu : précisez-le")
+    talon_v, contact_v = accel["talon"], contacts[stage]
+    pedal = (talon_v[0] - contact_v[0], contact_v[1] - talon_v[1])             # repère de la recherche : x vers l'avant, relatif au talon
+    found = PS.search_h(_dims(profile, table), (0.0, 0.0), pedal, angle)
+    hx_vehicle = (talon_v[0] + found["profondeur_assise"], talon_v[1] + found["hauteur_assise"])
+    result = {"hx": hx_vehicle, "hauteur_assise": found["hauteur_assise"], "profondeur_assise": found["profondeur_assise"], "tibia_angle": angle, "approximation": True}
+    ref = group.HPoint
+    if ref.Length > 0:
+        h_slide = _slide_h(ref, profile, store.get("glissiere", {}))
+        result["h_glissiere"] = h_slide
+        result["ecart_glissiere"] = ((hx_vehicle[0] - h_slide[0]) ** 2 + (hx_vehicle[1] - h_slide[1]) ** 2) ** 0.5
+    if apply:
+        sk = place_mannequin(doc, profile, stage, table)
+        B.set_h_point(doc, (hx_vehicle[0], ref.y, hx_vehicle[1]))
+        B.set_skeleton_posture(sk, B.skeleton_posture(sk))
+    return result

@@ -59,7 +59,7 @@ KINEMATICS_ACTIVE = {
     "Libre_Talon_semelle": ("X_HX", "X_talon", "Z_HX", "Z_talon", "angle_semelle_horizontale", "distance_talon_pedale"),
     "Libre_Pedale_cheville": ("X_HX", "X_pedale", "Z_HX", "Z_pedale", "angle_semelle_tibia", "distance_talon_pedale"),
     "Libre_Pedale_semelle": ("X_HX", "X_pedale", "Z_HX", "Z_pedale", "angle_semelle_horizontale", "distance_talon_pedale"),
-    "Libre_Direction_pedale": ("X_HX", "X_talon", "Z_HX", "Z_talon", "angle_semelle_horizontale", "distance_talon_pedale"),
+    "Libre_Direction_pedale": ("X_HX", "X_talon", "Z_HX", "Z_talon", "X_pedale", "Z_pedale"),
 }
 
 

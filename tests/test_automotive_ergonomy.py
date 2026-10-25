@@ -802,8 +802,8 @@ def _arch_pdc():
 def test_the_architecture_pdc_workbench_declares_pedalier_columns_and_steering_wheel_commands():
     arch, cmds = _arch_pdc()
     ids = arch.pdc_commands()
-    assert len(ids) == len(set(ids)) == 5 and all(i.startswith("Automotive_ArchPDC_") for i in ids)
-    assert arch.pdc_group_commands("Pédalier") == ["Automotive_ArchPDC_PedalierImport", "Automotive_ArchPDC_PedalierMannequin", "Automotive_ArchPDC_PedalierRebuild"]
+    assert len(ids) == len(set(ids)) == 6 and all(i.startswith("Automotive_ArchPDC_") for i in ids)
+    assert arch.pdc_group_commands("Pédalier") == ["Automotive_ArchPDC_PedalierImport", "Automotive_ArchPDC_PedalierMannequin", "Automotive_ArchPDC_PedalierPosition", "Automotive_ArchPDC_PedalierRebuild"]
     assert arch.pdc_group_commands("Colonnes") == ["Automotive_ArchPDC_Colonne"] and arch.pdc_group_commands("Volant") == ["Automotive_ArchPDC_Volant"]
     assert {c[0] for c in cmds.PDC_DEFS} == set(arch.GROUPS) and all(d[4] in cmds.ACTIONS for d in cmds.PDC_DEFS)
     assert cmds.ergonomy_path() == str(WB)
@@ -894,3 +894,54 @@ def test_the_seat_h_points_lie_on_the_slide_line_through_the_reference_hx():
     f05 = PD.seat_h_point((1207.0, 400.0), "F05")
     assert f05 == pytest.approx((1207.0 - 110 * math.cos(math.radians(4)), 400.0 + 110 * math.sin(math.radians(4))), abs=1e-6) and f05[0] < 1207.0 and f05[1] > 400.0
     assert PD.seat_h_point((1207.0, 400.0), "H50") == (1207.0, 400.0)
+
+
+# ------------------------------------------------------------------------- recherche de position Hx / pédale
+def test_the_kinematics_constraint_solver_reproduces_the_catia_h95_model_and_round_trips_between_kinematics():
+    from ergonomy_core import mannequin2d as MM
+    from ergonomy_core import position as PS
+    dims = K.dimensions_for("H95")
+    # export M000308168 (cinématique Libre_Direction_pedale) : H à l'origine, talon, pédale
+    values = {"X_HX": 0.0, "Z_HX": 0.0, "X_talon": -710.016183, "Z_talon": -298.866199, "X_pedale": -867.165016, "Z_pedale": -164.132223}
+    state = PS.solve_constraints(dims, "Libre_Direction_pedale", values)
+    m = state["measures"]
+    assert m["angle_semelle_tibia"] == pytest.approx(84.2504, abs=1e-3) and m["angle_semelle_horizontale"] == pytest.approx(40.6086, abs=1e-3)
+    assert m["hauteur_assise"] == pytest.approx(298.866, abs=1e-3) and m["profondeur_assise"] == pytest.approx(710.016, abs=1e-3) and m["distance_talon_pedale"] == pytest.approx(207.0, abs=0.01)
+    for kinematics in MM.KINEMATICS_ACTIVE:                                   # chaque cinématique, pilotée par les valeurs mesurées, redonne la même géométrie
+        again = PS.solve_constraints(dims, kinematics, {k: m[k] for k in MM.KINEMATICS_ACTIVE[kinematics]}, guess={"hip": (0.0, 0.0), "talon": (700.0, -290.0), "pedal": (850.0, -170.0)})
+        assert again["knee"] == pytest.approx(state["knee"], abs=1e-4), kinematics
+        assert again["pedal"] == pytest.approx(state["pedal"], abs=1e-4), kinematics
+    with pytest.raises(ValueError):
+        PS.solve_constraints(dims, "Point_HX_fixe", {"X_HX": 0.0})
+
+
+def test_the_h_search_finds_the_reference_hx_from_the_pedal_design_and_returns_the_seat_height():
+    from ergonomy_core import pedal as PD
+    from ergonomy_core import position as PS
+    dims = K.dimensions_for("H50")
+    talon = (0.0, 0.0)
+    inputs = PD.mannequin_pedal_inputs({"talon": (498.5016, 100.0), "contacts": {"H50": {"debut": (386.0835, 243.7651)}}}, (1207.0, 400.0), "H50", "debut")
+    pedal = (inputs["pedal"][0] - inputs["talon"][0], inputs["pedal"][1] - inputs["talon"][1])           # pédale relative au talon
+    found = PS.search_h(dims, talon, pedal, 78.0)
+    assert found["profondeur_assise"] == pytest.approx(708.5, abs=3.0) and found["hauteur_assise"] == pytest.approx(300.0, abs=3.0)     # Hx de référence (1207 ; 400), talon à Z 100
+    assert PS.comfort_height(710.016) == pytest.approx(298.866, abs=1e-6) and PS.comfort_height(708.5) == pytest.approx(300.0, abs=2.0)
+    flat = [(x, 100.0 + 0.5 * (800 - x)) for x in range(500, 901, 25)]
+    assert PS.comfort_height(700.0, flat) == pytest.approx(150.0, abs=1e-6)                                  # courbe échantillonnée : interpolation linéaire
+    with pytest.raises(ValueError):
+        PS.search_h(dims, talon, (150.0, 150.0), 20.0)                                                      # une cuisse ne rejoint pas la courbe
+
+
+def test_the_pedalier_position_search_returns_the_seat_height_and_can_place_the_mannequin(tmp_path, doc):
+    from ergonomy_core import builders as BB
+    from ergonomy_core import pedalier as PL
+    accel = _write_export(tmp_path, "accel", {"X_Point_Talon_Accel": 498.5016, "Z_Point_Talon_Accel": 100.0, "Y_Plan_Accel": -160.0, "X_Articulation": 230.0, "Z_Articulation": 373.0,
+                                              "H50_X_Contact_Deb_Course": 386.0835, "H50_Z_Contact_Deb_Course": 243.7651, "H50_Angle_Tibia_Semelle_Debut_Course": 78.0})
+    trans = _write_export(tmp_path, "trans", {"X_HX": 1207.0, "Y_HX": -350.0, "Z_HX": 400.0})
+    PL.import_files(doc, [accel, trans])
+    r = PL.search_position(doc, "H50", "debut")
+    assert r["hauteur_assise"] == pytest.approx(300.0, abs=3.0) and r["hx"][0] == pytest.approx(1207.0, abs=3.0) and r["ecart_glissiere"] < 4.0 and r["tibia_angle"] == 78.0
+    PL.search_position(doc, "H50", "debut", apply=True)
+    skeleton = BB.find_skeleton(doc)
+    assert skeleton.HPoint.x == pytest.approx(r["hx"][0], abs=1e-6) and skeleton.Erreur == "" and abs(skeleton.AnkleAngle.Value - 78.0) < 0.5
+    with pytest.raises(ValueError):
+        PL.search_position(doc, "F05", "debut")                                  # pas de contact F05 dans l'épure
