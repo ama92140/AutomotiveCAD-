@@ -19,10 +19,12 @@ SEGMENT_SPECS = {
     "tete": {"file": "Tete_H50.stp", "origin": "PT_CENTRE_TETE", "direction": "PT_OEIL", "skeleton": ("centre_tete", "oeil"), "flip": False},
     "buste": {"file": "Buste_H50.stp", "origin": None, "direction": "PT_COU", "skeleton": ("H", "cou"), "flip": False},
     "bras": {"file": "Bras_H50.stp", "origin": "PT_EPAULE", "direction": "PT_COUDE", "skeleton": ("epaule", "coude"), "flip": False},
-    "cuisse": {"file": "Cuisse_H50.stp", "origin": None, "direction": "PT_GENOU", "skeleton": ("H", "genou"), "flip": False},
+    # dans ce STEP l'origine (0, 0) est le genou et le point nommé PT_GENOU (415, 0) est en réalité la hanche : le fémur est dessiné du genou vers le point H
+    "cuisse": {"file": "Cuisse_H50.stp", "origin": None, "direction": "PT_GENOU", "skeleton": ("genou", "H"), "flip": True},
     "tibia": {"file": "Tibia_H50.stp", "origin": "PT_GENOU", "direction": "PT_CHEVILLE", "skeleton": ("genou", "cheville"), "flip": True},
-    # le pied est dessiné avec z le long de la semelle (vers les orteils) et x vers la jambe, origine à la cheville
-    "pied": {"file": "Pied_H50.stp", "origin": None, "direction": (0.0, 1.0), "skeleton": ("talon", "bout_pied"), "flip": True, "anchor": "cheville"},
+    # le pied est dessiné avec z le long de la semelle (vers les orteils) et x vers la jambe ; son talon est le coin (xmin, zmin) du contour : dessous de
+    # la semelle et arrière du talon
+    "pied": {"file": "Pied_H50.stp", "origin": "bbox_min", "direction": (0.0, 1.0), "skeleton": ("talon", "bout_pied"), "flip": True},
 }
 
 _NUMBER = r"([-+0-9.Ee]+)"
@@ -95,7 +97,11 @@ def apply(transform, points):
 def _segment_transform(name, skeleton_points, path, flip=None):
     spec = SEGMENT_SPECS[name]
     points = named_points(path)
-    local_origin = points[spec["origin"]] if spec["origin"] else (0.0, 0.0)
+    if spec["origin"] == "bbox_min":
+        curves = read_curves(path)
+        local_origin = (min(x for c in curves for x, _z in c), min(z for c in curves for _x, z in c))
+    else:
+        local_origin = points[spec["origin"]] if spec["origin"] else (0.0, 0.0)
     direction = spec["direction"]
     local_dir = direction if isinstance(direction, tuple) else (points[direction][0] - local_origin[0], points[direction][1] - local_origin[1])
     a, b = spec["skeleton"]

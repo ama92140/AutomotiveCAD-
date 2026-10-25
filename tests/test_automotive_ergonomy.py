@@ -546,3 +546,22 @@ def test_the_skeleton_reports_the_joint_angles_to_compare_with_catia(doc):
     sk = B.sync_skeleton(doc)
     assert sk.AnkleAngle.Value == pytest.approx(93.944, abs=0.01)
     assert sk.HipAngle.Value == pytest.approx(98.6, abs=0.1) and sk.KneeAngle.Value == pytest.approx(117.9, abs=0.1)
+
+
+def test_the_thigh_has_its_large_end_at_the_hip_and_the_foot_heel_on_the_heel_point():
+    folder = P.contours_dir("H50")
+    pts = K.solve(K.dimensions_for("H50"), talon=(710.016449, -298.866), hand=(330, 360), torso_angle=25, shoe_tibia=93.944)
+
+    thigh = [p for curve in CT.place_segment("cuisse", pts, folder) for p in curve]
+    hx, hz = pts["H"]
+    kx, kz = pts["genou"]
+    length = math.hypot(kx - hx, kz - hz)
+    ux, uz = (kx - hx) / length, (kz - hz) / length
+
+    def thickness(t_min, t_max):                                           # épaisseur du contour (perpendiculairement à la cuisse) sur une tranche de l'axe
+        side = [(x - hx) * -uz + (z - hz) * ux for x, z in thigh if t_min <= (x - hx) * ux + (z - hz) * uz <= t_max]
+        return max(side) - min(side)
+    assert thickness(-40, 60) > thickness(length - 100, length - 20) + 40                                  # la fesse est plus épaisse que le genou
+    foot = [p for curve in CT.place_segment("pied", pts, folder) for p in curve]
+    talon = pts["talon"]
+    assert min(math.hypot(x - talon[0], z - talon[1]) for x, z in foot) < 30                               # le talon du contour touche le point talon
