@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import pathlib
 import sys
 import uuid
 import xml.etree.ElementTree as ET
@@ -686,8 +687,67 @@ def test_the_export_is_rebuilt_in_freecad_with_exact_curves_placed_in_space(mock
     spline = next(e for e in shape.Edges if "BSpline" in e.Curve.__class__.__name__ or "Bezier" in e.Curve.__class__.__name__)
     assert spline.Curve.Degree == 3 and len(spline.Curve.getPoles()) == 4
     report = R.rebuild(doc, data)
-    assert report["missing"] == [] and len(report["created"]) >= 2
+    assert len(report["missing"]) == 1 and "Spline.1" in report["missing"][0] and len(report["created"]) >= 2      # la spline sans pôles est signalée
+    probe, = X.probes(data)
+    assert probe["type"] == "Spline2D" and probe["properties"]["Degree"] == 3
     labels = [o.Label for o in report["created"]]
     assert any("Esquisse.1" in lbl for lbl in labels) and any("éléments 3D" in lbl for lbl in labels)
     points = next(o for o in report["created"] if "éléments 3D" in o.Label)
     assert any(abs(v.Z + 34.5) < 1e-9 for v in points.Shape.Vertexes)
+
+
+def test_the_pedal_point_directs_the_sole_like_the_catia_libre_direction_pedale_kinematics():
+    posture = B.catia_posture("H95")
+    pts = K.solve(K.dimensions_for("H95"), posture["talon"], posture["hand"], posture["torso"], None, pedal=posture["pedal"])
+    assert pts["angle_semelle_horizontale"] == pytest.approx(40.6086, abs=1e-3) and pts["angle_semelle_tibia"] == pytest.approx(84.2504, abs=1e-3)
+    assert math.hypot(pts["cheville"][0] - 687.98124, pts["cheville"][1] - (-170.22926)) < 0.01
+
+
+def test_the_dialog_drives_the_skeleton_sole_by_the_pedal_point(doc):
+    from ErgonomyPanels import Mannequin2DDialog
+    dialog = Mannequin2DDialog(doc)
+    dialog.combos["type_de_mannequin"].setCurrentText("H95")
+    assert dialog.pedal_active.isChecked() and dialog.posture["pedal_x"].value() == pytest.approx(867.165, abs=1e-3)
+    assert dialog.apply() is True
+    sk = B.find_skeleton(doc)
+    assert sk.PedalActive and sk.Erreur == "" and abs(sk.SoleAngle.Value - 40.6086) < 1e-3 and abs(sk.AnkleAngle.Value - 84.2504) < 1e-3
+    dialog.pedal_active.setChecked(False)
+    dialog.posture["shoe_tibia"].setValue(90.0)
+    assert dialog.apply() is True and not sk.PedalActive and abs(sk.AnkleAngle.Value - 90.0) < 1e-3
+
+
+# ------------------------------------------------------------------------- conception pédale
+def _fake_pedal_export():
+    def prm(name, value):
+        return {"name": name, "path": "", "type": "Length", "value_text": str(value), "value": value}
+    return {"format": X.FORMAT, "version": 2, "parts": [{"document": {"name": "p"}, "parameters": [
+        prm("X_Point_Talon_Accel", 498.5), prm("Z_Point_Talon_Accel", 100.0), prm("X_Articulation", 230.0), prm("Z_Articulation", 373.0),
+        prm("H50_X_Contact_Deb_Course", 386.0835), prm("H50_Z_Contact_Deb_Course", 243.7651), prm("H50_Angle_Tibia_Semelle_Debut_Course", 78.0),
+        prm("X_HX", 1207.0), prm("Y_HX", -350.0), prm("Z_HX", 400.0)], "relations": [], "constructions": {"nodes": [], "sketches": []}}]}
+
+
+def test_the_pedal_design_gives_the_heel_and_contact_points_in_the_mannequin_frame():
+    from ergonomy_core import pedal as PD
+    data = _fake_pedal_export()
+    accel, h = PD.accelerator(data), PD.h_point(data)
+    assert accel["talon"] == (498.5, 100.0) and accel["contacts"]["H50"]["debut"] == (386.0835, 243.7651) and accel["contacts"]["H50"]["angle_debut"] == 78.0
+    assert h["HX"] == (1207.0, -350.0, 400.0) and h["H95"] is None
+    inputs = PD.mannequin_pedal_inputs(accel, (h["HX"][0], h["HX"][2]), "H50", "debut")
+    assert inputs["talon"] == pytest.approx((708.5, -300.0)) and inputs["pedal"] == pytest.approx((820.9165, -156.2349))     # x vers l'avant, z relatif à H
+    pts = K.solve(K.dimensions_for("H50"), inputs["talon"], (330, 360), 25, None, pedal=inputs["pedal"])
+    assert pts["angle_semelle_tibia"] == pytest.approx(78.0, abs=0.05)         # l'angle tibia-semelle du modèle CATIA (78°) est retrouvé
+    with pytest.raises(ValueError):
+        PD.mannequin_pedal_inputs(accel, (1207.0, 400.0), "F05", "debut")
+
+
+def test_the_real_pedal_exports_reproduce_the_h50_tibia_sole_angle_at_the_start_of_the_course():
+    from ergonomy_core import pedal as PD
+    base = pathlib.Path(r"C:\Users\ama92\Documents\info technique automobile\RAG\MG_IV\MG_IV\EnsemblePedalier")
+    files = (base / "epure_pedale_accelerateur_v2.1.CATPart.catia_export.json", base / "ergonomie_transversale_v1.1.CATPart.catia_export.json")
+    if not all(f.is_file() for f in files):
+        pytest.skip("exports réels de l'ensemble pédalier absents")
+    accel, h = PD.accelerator(X.load(str(files[0]))), PD.h_point(X.load(str(files[1])))
+    inputs = PD.mannequin_pedal_inputs(accel, (h["HX"][0], h["HX"][2]), "H50", "debut")
+    pts = K.solve(K.dimensions_for("H50"), inputs["talon"], (330, 360), 25, None, pedal=inputs["pedal"])
+    assert pts["angle_semelle_tibia"] == pytest.approx(accel["contacts"]["H50"]["angle_debut"], abs=0.1)
+    assert math.dist(inputs["talon"], inputs["pedal"]) == pytest.approx(182.5, abs=0.1)        # Contact_Deb_Course : talon -> contact sur le patin

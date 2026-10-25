@@ -228,6 +228,11 @@ def assembly(data):
     return list(data.get("assembly", []))
 
 
+def probes(data):
+    """Sondes de la macro : pour les courbes dont CATIA n'a pas donné les pôles (ou le centre), les noms de propriétés et de méthodes qui ont répondu."""
+    return list(data.get("probes", []))
+
+
 def step_files(data):
     """Fichiers STEP écrits par la macro : [{scope, name, file}] (scope « document » = le document entier)."""
     return list(data.get("step_files", []))

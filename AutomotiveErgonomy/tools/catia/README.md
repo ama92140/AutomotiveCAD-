@@ -50,3 +50,13 @@ Dans FreeCAD, **Ergonomie PDC > Reconstruire un export CATIA** crée un groupe p
 **Non vérifié dans un vrai CATIA** : comme pour la version 2, les noms exacts des méthodes d'automatisation (`GetAbsoluteAxisData`, `GetControlPoint`, `GetPlane`, `AxisSystems`,
 `PasteSpecial`…) sont écrits de mémoire et essayés avec des variantes ; tout refus est noté dans `errors` ou en `null`. Lancer la macro sur un modèle réel et renvoyer le JSON :
 je règle les noms d'après ce qu'il contient.
+
+### Version 3.1 : sondes
+Quand l'automatisation ne donne pas les pôles d'une courbe (Spline2D) ou le centre d'un cercle, la macro écrit dans `probes` les noms de propriétés et de méthodes qui ont répondu
+sur un exemplaire de chaque type : le JSON suivant permet de régler les noms exacts. Les ensembles « références externes » ne sont plus copiés pour le STEP (CATIA refuse la copie).
+Les accents que CATIA restitue mal dans le JSON (U+FFFD) sont tolérés par `catia_rebuild.find_step` pour retrouver les fichiers STEP.
+
+## Conception pédale (`ergonomy_core.pedal`)
+Lit les exports de l'épure d'accélérateur, de débrayage et d'ergonomie transversale : point H (X_HX, Y_HX, Z_HX), point talon sur le plancher, contacts de début et de fin de course par percentile.
+`mannequin_pedal_inputs` les donne dans le repère du mannequin (x vers l'avant, relatif au point H) ; avec « Semelle dirigée du talon vers la pédale » (cinématique `Libre_Direction_pedale`),
+le squelette retrouve l'angle tibia-semelle de CATIA (H50 début de course : 78,0°).

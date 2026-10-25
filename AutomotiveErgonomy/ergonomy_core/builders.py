@@ -346,6 +346,8 @@ class SkeletonProxy:
         obj.addProperty("App::PropertyVector", "HandPoint", "Mannequin", "Point de la main (extrémité de la main sur le volant)")
         obj.addProperty("App::PropertyAngle", "TorsoAngle", "Mannequin", "Inclinaison du buste en arrière de la verticale").TorsoAngle = 25.0
         obj.addProperty("App::PropertyAngle", "ShoeTibiaAngle", "Mannequin", "Angle entre la semelle et le tibia").ShoeTibiaAngle = 93.944
+        obj.addProperty("App::PropertyVector", "PedalPoint", "Mannequin", "Point pédale (contact du pied sur la pédale) ; sert quand « Direction de semelle par la pédale » est actif")
+        obj.addProperty("App::PropertyBool", "PedalActive", "Mannequin", "Dirige la semelle du talon vers le point pédale (cinématique Libre_Direction_pedale) : l'angle semelle-tibia devient un résultat")
         obj.addProperty("App::PropertyAngle", "SoleAngle", "Mesures", "Angle de la semelle avec l'horizontale (calculé)")
         obj.setEditorMode("SoleAngle", 1)
         for name, text in (("HipAngle", "Angle de la hanche (buste - cuisse)"), ("KneeAngle", "Angle du genou (cuisse - jambe)"),
@@ -489,7 +491,8 @@ CATIA_POSTURE = {"talon": (710.016449, -298.866), "hand": (330.0, 360.0), "torso
 
 #: posture de chaque percentile dans les modèles CATIA (talon et main identiques, l'angle semelle-tibia résulte de la distance talon-pédale de 207 mm)
 CATIA_POSTURES = {"H50": CATIA_POSTURE,
-                  "H95": {"talon": (710.016183, -298.866199), "hand": (330.0, 360.0), "torso": 25.0, "shoe_tibia": 84.2504177}}
+                  "H95": {"talon": (710.016183, -298.866199), "hand": (330.0, 360.0), "torso": 25.0, "shoe_tibia": 84.2504177,
+                          "pedal": (867.16501613, -164.13222312)}}
 
 
 def catia_posture(profile):
@@ -508,7 +511,8 @@ def skeleton_posture(sk):
     s = forward_sign(sk)
     return {"talon": (s * (sk.HeelPoint.x - h.x), sk.HeelPoint.z - h.z), "hand": (s * (sk.HandPoint.x - h.x), sk.HandPoint.z - h.z),
             "torso": float(sk.TorsoAngle.Value if hasattr(sk.TorsoAngle, "Value") else sk.TorsoAngle),
-            "shoe_tibia": float(sk.ShoeTibiaAngle.Value if hasattr(sk.ShoeTibiaAngle, "Value") else sk.ShoeTibiaAngle)}
+            "shoe_tibia": float(sk.ShoeTibiaAngle.Value if hasattr(sk.ShoeTibiaAngle, "Value") else sk.ShoeTibiaAngle),
+            "pedal": (s * (sk.PedalPoint.x - h.x), sk.PedalPoint.z - h.z) if getattr(sk, "PedalActive", False) else None}
 
 
 def set_skeleton_posture(sk, posture):
@@ -519,6 +523,10 @@ def set_skeleton_posture(sk, posture):
     sk.HandPoint = App.Vector(h.x + s * posture["hand"][0], h.y, h.z + posture["hand"][1])
     sk.TorsoAngle = float(posture["torso"])
     sk.ShoeTibiaAngle = float(posture["shoe_tibia"])
+    pedal = posture.get("pedal")
+    if pedal is not None:
+        sk.PedalPoint = App.Vector(h.x + s * pedal[0], h.y, h.z + pedal[1])
+    sk.PedalActive = pedal is not None
     sk.Document.recompute()
     show_skeleton(sk)
 
@@ -532,7 +540,8 @@ def skeleton_points(sk):
 
     def rel(p):
         return (s * (p.x - h.x), p.z - h.z)
-    return K.solve(K.dimensions_for(str(sk.Profil)), rel(sk.HeelPoint), rel(sk.HandPoint), float(sk.TorsoAngle), float(sk.ShoeTibiaAngle))
+    pedal = rel(sk.PedalPoint) if getattr(sk, "PedalActive", False) else None
+    return K.solve(K.dimensions_for(str(sk.Profil)), rel(sk.HeelPoint), rel(sk.HandPoint), float(sk.TorsoAngle), float(sk.ShoeTibiaAngle), pedal)
 
 
 def attach_view_provider(obj):

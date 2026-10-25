@@ -113,6 +113,22 @@ def _feature(doc, group, name, shape):
     return obj
 
 
+def find_step(path, base_dir=None):
+    """Chemin d'un fichier STEP de l'export : le chemin écrit par la macro, sinon le même nom dans ``base_dir`` ; les caractères accentués que CATIA a
+    mal restitués dans le JSON (U+FFFD) valent n'importe quel caractère. Chaîne vide si rien ne correspond."""
+    import fnmatch
+    if os.path.isfile(path):
+        return path
+    folders = [os.path.dirname(path)] + ([base_dir] if base_dir else [])
+    name = os.path.basename(path.replace("\\", "/")).replace("�", "?")
+    for folder in folders:
+        if folder and os.path.isdir(folder):
+            for candidate in sorted(os.listdir(folder)):
+                if fnmatch.fnmatchcase(candidate.lower(), name.lower()):
+                    return os.path.join(folder, candidate)
+    return ""
+
+
 def rebuild(doc, data, base_dir=None):
     """Reconstruit l'export dans ``doc`` : un groupe par pièce avec une forme par esquisse et par ensemble d'éléments 3D, plus un objet par STEP lisible
     (``base_dir`` : dossier où chercher les fichiers STEP si leur chemin d'origine n'existe plus). Renvoie
@@ -142,10 +158,8 @@ def rebuild(doc, data, base_dir=None):
                 created.append(_feature(doc, group, "%s (éléments 3D)" % (parent or name), shape))
     step_group = None
     for item in X.step_files(data):
-        path = item.get("file", "")
-        if not os.path.isfile(path) and base_dir:
-            path = os.path.join(base_dir, os.path.basename(path.replace("\\", "/")))
-        if not os.path.isfile(path):
+        path = find_step(item.get("file", ""), base_dir)
+        if not path:
             missing.append("STEP absent : %s" % item.get("file"))
             continue
         if step_group is None:

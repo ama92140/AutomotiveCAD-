@@ -37,6 +37,9 @@ Dim gStepDir
 Dim gAssembly     ' JSON des instances d'un CATProduct
 Dim gAssemblyCount
 Dim gPartDoc      ' PartDocument en cours d'export
+Dim gProbes       ' JSON des sondes : ce que l'automatisation repond pour les courbes dont les donnees manquent
+Dim gProbeCount
+Dim gProbeSeen    ' sondes deja faites (dictionnaire type|motif -> nombre)
 
 '--- utilitaires --------------------------------------------------------------------------------------------------------
 
@@ -571,6 +574,81 @@ Function NurbsJson(e)
 End Function
 
 ' proprietes propres a une courbe d'esquisse, hors points de depart et d'arrivee (arcs de cercle, ellipses, NURBS)
+' sonde un objet d'esquisse dont les donnees manquent : quels noms de proprietes et de methodes repondent (une fois par type et par motif, 2 exemplaires au plus).
+' Le resultat ("probes" dans le JSON) sert a regler la macro d'apres le vrai CATIA.
+Sub ProbeObject(e, tn, why)
+    Dim props, calls, i, v, okp, okc, a(8), key
+    On Error Resume Next
+    key = tn & "|" & why
+    If Not gProbeSeen.Exists(key) Then gProbeSeen.Add key, 0
+    If gProbeSeen(key) >= 2 Then Exit Sub
+    gProbeSeen(key) = gProbeSeen(key) + 1
+    props = Array("Name", "Degree", "Order", "Knots", "KnotVector", "Weights", "IsClosed", "Closed", "Periodic", "ControlPoints", "Poles", "ControlPointsCount", "NumberOfControlPoints", "NbControlPoints", "PolesCount", "ControlPointCount", "PointsCount", "Points", "CenterPoint", "Center", "StartPoint", "EndPoint", "Radius", "StartAngle", "EndAngle", "Construction", "Count", "Length", "Area", "Parameters", "FitPoints", "InterpolationPoints", "Tangents", "Curvature")
+    okp = ""
+    For i = 0 To UBound(props)
+        Err.Clear
+        v = Empty
+        v = Eval("e." & props(i))
+        If Err.Number = 0 Then
+            If Len(okp) > 0 Then okp = okp & ", "
+            If IsArray(v) Then
+                okp = okp & J(props(i)) & ": " & ArrayJson(v)
+            Else
+                okp = okp & J(props(i)) & ": " & V2J(v)
+            End If
+        Else
+            Err.Clear
+            Set v = Nothing
+            Set v = Eval("e." & props(i))
+            If Err.Number = 0 Then
+                If Len(okp) > 0 Then okp = okp & ", "
+                okp = okp & J(props(i)) & ": " & J("object:" & TypeName(v))
+            End If
+        End If
+        Err.Clear
+    Next
+    calls = Array("GetCenter", "GetCenterPoint", "GetRadius", "GetStartPoint", "GetEndPoint", "GetNumberOfControlPoints", "GetControlPointsCount", "GetNumberOfPoles", "GetDegree", "GetOrder", "GetNumberOfKnots", "GetPointCount", "GetNbPoints")
+    okc = ""
+    For i = 0 To UBound(calls)
+        Err.Clear
+        For v = 0 To 8
+            a(v) = 0
+        Next
+        Execute "e." & calls(i) & " a"
+        If Err.Number = 0 Then
+            If Len(okc) > 0 Then okc = okc & ", "
+            okc = okc & J(calls(i)) & ": " & ArrayJson(a)
+        End If
+        Err.Clear
+    Next
+    calls = Array("GetControlPoint", "GetPole", "GetKnot", "GetWeight", "GetPoint", "GetPointAtParam", "GetFitPoint", "GetTangent")
+    For i = 0 To UBound(calls)
+        Err.Clear
+        For v = 0 To 8
+            a(v) = 0
+        Next
+        Execute "e." & calls(i) & " 1, a"
+        If Err.Number = 0 Then
+            If Len(okc) > 0 Then okc = okc & ", "
+            okc = okc & J(calls(i) & "(1,a)") & ": " & ArrayJson(a)
+        End If
+        Err.Clear
+    Next
+    If gProbeCount > 0 Then gProbes = gProbes & "," & vbLf
+    gProbes = gProbes & "    {""type"": " & J(tn) & ", ""why"": " & J(why) & ", ""name"": " & J(TryProp(e, "Name")) & ", ""properties"": {" & okp & "}, ""calls"": {" & okc & "}}"
+    gProbeCount = gProbeCount + 1
+End Sub
+
+' centre d'un cercle : CenterPoint, sinon variantes de l'automatisation, sinon sonde
+Function CircleCenter(e)
+    Dim c
+    c = PointXY(TryObj(e, "CenterPoint"))
+    If c = "null" Then c = CallOut(e, "GetCenter", "", 2)
+    If c = "null" Then c = CallOut(e, "GetCenterPoint", "", 2)
+    If c = "null" Then ProbeObject e, "Circle2D", "cercle sans centre"
+    CircleCenter = c
+End Function
+
 Function CurveExtras(e, tn)
     Dim t
     t = ""
@@ -581,7 +659,9 @@ Function CurveExtras(e, tn)
         t = ", ""center"": " & PointXY(TryObj(e, "CenterPoint")) & ", ""major_radius"": " & V2J(TryProp(e, "MajorRadius")) & ", ""minor_radius"": " & V2J(TryProp(e, "MinorRadius"))
         t = t & ", ""angle"": " & V2J(TryProp(e, "Angle")) & ", ""start_angle"": " & V2J(TryProp(e, "StartAngle")) & ", ""end_angle"": " & V2J(TryProp(e, "EndAngle"))
     ElseIf tn <> "Point2D" And tn <> "Line2D" And tn <> "Axis2D" Then
-        t = ", ""nurbs"": " & NurbsJson(e)
+        t = NurbsJson(e)
+        If t = "null" Then ProbeObject e, tn, "courbe sans poles"
+        t = ", ""nurbs"": " & t
     End If
     CurveExtras = t
 End Function
@@ -605,7 +685,7 @@ Sub EmitSketch(sk, path, parentPath)
                 ElseIf tn = "Line2D" Then
                     geoms = geoms & ", ""start"": " & PointXY(TryObj(e, "StartPoint")) & ", ""end"": " & PointXY(TryObj(e, "EndPoint"))
                 ElseIf tn = "Circle2D" Then
-                    geoms = geoms & ", ""center"": " & PointXY(TryObj(e, "CenterPoint")) & ", ""radius"": " & V2J(TryProp(e, "Radius")) & CurveExtras(e, tn)
+                    geoms = geoms & ", ""center"": " & CircleCenter(e) & ", ""radius"": " & V2J(TryProp(e, "Radius")) & CurveExtras(e, tn)
                 ElseIf tn = "Ellipse2D" Then
                     geoms = geoms & CurveExtras(e, tn)
                 Else
@@ -834,7 +914,9 @@ Sub ExportPartSteps(partDoc, part)
         n = hbs.Count
         For i = 1 To n
             Set c = TryItem(hbs, i)
-            If Not c Is Nothing Then ExportSetStep partDoc, c, scope, CStr(TryProp(c, "Name"))
+            If Not c Is Nothing Then
+                If InStr(1, CStr(TryProp(c, "Name")), "xtern", 1) = 0 Then ExportSetStep partDoc, c, scope, CStr(TryProp(c, "Name"))
+            End If
         Next
     End If
     Set bs = TryObj(part, "Bodies")
@@ -962,6 +1044,9 @@ Sub CATMain()
     gAllSketches = 0
     gStepFiles = ""
     gStepCount = 0
+    gProbes = ""
+    gProbeCount = 0
+    Set gProbeSeen = CreateObject("Scripting.Dictionary")
     gAssembly = ""
     gAssemblyCount = 0
     Set gSeen = CreateObject("Scripting.Dictionary")
@@ -987,7 +1072,7 @@ Sub CATMain()
     Set conf = TryObj(CATIA, "SystemConfiguration")
     version = ""
     If Not conf Is Nothing Then version = CStr(TryProp(conf, "Version")) & "." & CStr(TryProp(conf, "Release")) & " SP" & CStr(TryProp(conf, "ServicePack"))
-    gOut = "{" & vbLf & "  ""format"": ""catia-knowledge-export""," & vbLf & "  ""version"": 2," & vbLf & "  ""generator"": ""ExportKnowledge v3""," & vbLf
+    gOut = "{" & vbLf & "  ""format"": ""catia-knowledge-export""," & vbLf & "  ""version"": 2," & vbLf & "  ""generator"": ""ExportKnowledge v3.1""," & vbLf
     gOut = gOut & "  ""catia_release"": " & J(version) & "," & vbLf & "  ""exported_document"": " & J(doc.Name) & "," & vbLf & "  ""parts"": [" & vbLf
     firstPart(0) = True
     If tn = "PartDocument" Then
@@ -1007,7 +1092,7 @@ Sub CATMain()
         End If
         On Error GoTo 0
     End If
-    gOut = gOut & vbLf & "  ]," & vbLf & "  ""assembly"": [" & vbLf & gAssembly & vbLf & "  ]," & vbLf & "  ""step_files"": [" & vbLf & gStepFiles & vbLf & "  ]," & vbLf
+    gOut = gOut & vbLf & "  ]," & vbLf & "  ""assembly"": [" & vbLf & gAssembly & vbLf & "  ]," & vbLf & "  ""step_files"": [" & vbLf & gStepFiles & vbLf & "  ]," & vbLf & "  ""probes"": [" & vbLf & gProbes & vbLf & "  ]," & vbLf
     gOut = gOut & "  ""errors"": [" & vbLf & gErrors & vbLf & "  ]," & vbLf
     gOut = gOut & "  ""counts"": {""parameters"": " & gParamCount & ", ""relations"": " & gRelCount & ", ""construction_elements"": " & gAllNodes & ", ""sketches"": " & gAllSketches & ", ""errors"": " & gErrCount & "}" & vbLf & "}" & vbLf
     WriteUtf8 path, gOut

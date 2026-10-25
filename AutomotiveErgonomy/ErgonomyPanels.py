@@ -60,6 +60,17 @@ class Mannequin2DDialog(QtWidgets.QDialog):
         self.forward.addItems(["+X", "-X"])
         self.forward.setToolTip("Sens de l'avant du véhicule dans le document. -X : l'axe X du véhicule pointe vers l'arrière (repère CATIA), le mannequin est retourné autour du point H")
         form.addRow("Avant du véhicule :", self.forward)
+        for key, label in (("pedal_x", "Pédale, x (avant)"), ("pedal_z", "Pédale, z (haut)")):
+            box = QtWidgets.QDoubleSpinBox()
+            box.setRange(-3000.0, 3000.0)
+            box.setDecimals(3)
+            box.setSuffix(" mm")
+            box.setToolTip("Point de contact du pied sur la pédale, relatif au point H (donnée de la conception pédale)")
+            self.posture[key] = box
+            form.addRow(label + " :", box)
+        self.pedal_active = QtWidgets.QCheckBox("Semelle dirigée du talon vers la pédale")
+        self.pedal_active.setToolTip("Cinématique Libre_Direction_pedale : l'angle semelle-tibia devient un résultat au lieu d'une donnée")
+        form.addRow("", self.pedal_active)
         self.catia_button = QtWidgets.QPushButton("Posture du modèle CATIA")
         self.catia_button.setToolTip("Talon à 710 mm devant et 299 mm sous le point H, main à (330 ; 360), buste à 25°, angle semelle-tibia du percentile (H50 : 93,944°, H95 : 84,25°)")
         self.catia_button.clicked.connect(lambda: self.set_posture(B.catia_posture(self.combos["type_de_mannequin"].currentText())))
@@ -98,7 +109,8 @@ class Mannequin2DDialog(QtWidgets.QDialog):
     def posture_values(self):
         p = self.posture
         return {"talon": (p["talon_x"].value(), p["talon_z"].value()), "hand": (p["hand_x"].value(), p["hand_z"].value()),
-                "torso": p["torso"].value(), "shoe_tibia": p["shoe_tibia"].value()}
+                "torso": p["torso"].value(), "shoe_tibia": p["shoe_tibia"].value(),
+                "pedal": (p["pedal_x"].value(), p["pedal_z"].value()) if self.pedal_active.isChecked() else None}
 
     def _profile_changed(self, profile):
         """Si la posture affichée est celle du modèle CATIA d'un autre percentile, passe à celle du nouveau percentile."""
@@ -110,7 +122,9 @@ class Mannequin2DDialog(QtWidgets.QDialog):
 
     @staticmethod
     def _flat(posture):
-        return [posture["talon"][0], posture["talon"][1], posture["hand"][0], posture["hand"][1], posture["torso"], posture["shoe_tibia"]]
+        pedal = posture.get("pedal") or (0.0, 0.0)
+        return [posture["talon"][0], posture["talon"][1], posture["hand"][0], posture["hand"][1], posture["torso"], posture["shoe_tibia"], pedal[0], pedal[1],
+                1.0 if posture.get("pedal") else 0.0]
 
     def h_value(self):
         return (self.hpoint["x"].value(), self.hpoint["y"].value(), self.hpoint["z"].value())
@@ -123,6 +137,11 @@ class Mannequin2DDialog(QtWidgets.QDialog):
         p["hand_z"].setValue(posture["hand"][1])
         p["torso"].setValue(posture["torso"])
         p["shoe_tibia"].setValue(posture["shoe_tibia"])
+        pedal = posture.get("pedal")
+        if pedal is not None:
+            p["pedal_x"].setValue(pedal[0])
+            p["pedal_z"].setValue(pedal[1])
+        self.pedal_active.setChecked(pedal is not None)
 
     def refresh(self):
         skeleton = B.find_skeleton(self.doc)

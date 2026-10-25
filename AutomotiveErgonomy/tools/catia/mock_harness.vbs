@@ -169,6 +169,10 @@ Class ProductDocument
     Public Name, FullName, Product
 End Class
 
+Class Spline2D
+    Public Name, StartPoint, EndPoint, Construction, Degree
+End Class
+
 Class Curve2D
     Public Name, StartPoint, EndPoint, Construction, Degree, Poles
     Public Property Get ControlPointsCount()
@@ -421,7 +425,14 @@ Set cst1.FirstElement = ref1
 Set sk1 = New Sketch
 sk1.Name = "Esquisse.1"
 Set sk1.Support = ref1
-Set sk1.GeometricElements = MakeColl(Array(p0, p1, c1, arc1, nb1))
+Dim sp1
+Set sp1 = New Spline2D
+sp1.Name = "Spline.1"
+Set sp1.StartPoint = p0
+Set sp1.EndPoint = p1
+sp1.Construction = False
+sp1.Degree = 3
+Set sk1.GeometricElements = MakeColl(Array(p0, p1, c1, arc1, nb1, sp1))
 Set sk1.Constraints = MakeColl(Array(cst1))
 sk1.Activity = True
 Set pad1 = New Pad

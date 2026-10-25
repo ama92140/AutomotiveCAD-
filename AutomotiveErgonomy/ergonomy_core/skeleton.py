@@ -61,9 +61,10 @@ def _wrap(angle):
     return (angle + math.pi) % (2 * math.pi) - math.pi
 
 
-def _leg(dims, talon, shoe_tibia):
-    """(cheville, genou, direction de la semelle en rad) pour l'angle semelle-tibia imposé (degrés)."""
-    target = math.radians(shoe_tibia)
+def _leg(dims, talon, shoe_tibia, theta=None):
+    """(cheville, genou, direction de la semelle en rad) pour l'angle semelle-tibia imposé (degrés) ; si ``theta`` (rad) est donné, la semelle a cette direction
+    (cinématique « Libre_Direction_pedale » : la semelle va du talon au point pédale) et ``shoe_tibia`` est ignoré."""
+    target = math.radians(shoe_tibia) if shoe_tibia is not None else 0.0
 
     def build(theta):
         u = (math.cos(theta), math.sin(theta))
@@ -71,6 +72,9 @@ def _leg(dims, talon, shoe_tibia):
         ankle = _add(talon, _add(_scale(u, dims["DH_Cheville"]), _scale(n, dims["DV_Cheville"])))
         knee = _circle_intersection((0.0, 0.0), dims["Longueur_cuisse"], ankle, dims["Longueur_tibia"], +1)
         return ankle, knee
+
+    if theta is not None:
+        return build(theta) + (theta,)
 
     def error(theta):
         ankle, knee = build(theta)
@@ -102,11 +106,12 @@ def _leg(dims, talon, shoe_tibia):
     raise ValueError("aucune orientation de semelle ne donne l'angle semelle-tibia de %.1f° avec ces positions de H et du talon" % shoe_tibia)
 
 
-def solve(dims, talon, hand, torso_angle=25.0, shoe_tibia=93.944):
+def solve(dims, talon, hand, torso_angle=25.0, shoe_tibia=93.944, pedal=None):
     """Points articulaires {nom: (x, z)} du mannequin.
 
     ``dims`` : dimensions du percentile (dimensions_for) ; ``talon`` et ``hand`` : positions relatives au point H, x vers l'avant ;
-    ``torso_angle`` : inclinaison du buste en arrière de la verticale (°) ; ``shoe_tibia`` : angle semelle-tibia (°)."""
+    ``torso_angle`` : inclinaison du buste en arrière de la verticale (°) ; ``shoe_tibia`` : angle semelle-tibia (°) ;
+    ``pedal`` : point pédale (x, z relatifs au point H) : s'il est donné, la semelle est dirigée du talon vers ce point et ``shoe_tibia`` est un résultat."""
     a = math.radians(torso_angle)
     shoulder = (-dims["Longueur_buste"] * math.sin(a), dims["Longueur_buste"] * math.cos(a))
     to_hip = _scale(_sub((0.0, 0.0), shoulder), 1.0 / dims["Longueur_buste"])
@@ -114,14 +119,17 @@ def solve(dims, talon, hand, torso_angle=25.0, shoe_tibia=93.944):
     centre = (neck[0], neck[1] + dims["DV_Oeil_Cou"])
     eye = (centre[0] + dims["DH_Oeil_Tete"], centre[1])
     top = (centre[0], centre[1] + dims["DV_Oeil_Tete"])
-    ankle, knee, theta = _leg(dims, talon, shoe_tibia)
+    theta_fixed = None
+    if pedal is not None:
+        theta_fixed = math.atan2(pedal[1] - talon[1], pedal[0] - talon[0])
+    ankle, knee, theta = _leg(dims, talon, shoe_tibia, theta_fixed)
     toe = _add(talon, (dims["Longueur_pied"] * math.cos(theta), dims["Longueur_pied"] * math.sin(theta)))
     forearm = dims["Longueur_avant_bras"] + dims["Longueur_main"]
     elbow = _circle_intersection(shoulder, dims["Longueur_bras"], hand, forearm, -1)
     wrist = _add(elbow, _scale(_sub(hand, elbow), dims["Longueur_avant_bras"] / forearm))
     return {"H": (0.0, 0.0), "epaule": shoulder, "cou": neck, "centre_tete": centre, "oeil": eye, "tete_haut": top, "coude": elbow, "poignet": wrist,
             "main": tuple(hand), "genou": knee, "cheville": ankle, "talon": tuple(talon), "bout_pied": toe,
-            "angle_semelle_horizontale": math.degrees(theta)}
+            "angle_semelle_horizontale": math.degrees(theta), "angle_semelle_tibia": math.degrees(_wrap(math.atan2(knee[1] - ankle[1], knee[0] - ankle[0]) - theta))}
 
 
 def dimensions_for(profile):
