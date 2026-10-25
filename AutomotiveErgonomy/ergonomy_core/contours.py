@@ -22,9 +22,10 @@ SEGMENT_SPECS = {
     # dans ce STEP l'origine (0, 0) est le genou et le point nommé PT_GENOU (415, 0) est en réalité la hanche : le fémur est dessiné du genou vers le point H
     "cuisse": {"file": "Cuisse_H50.stp", "origin": None, "direction": "PT_GENOU", "skeleton": ("genou", "H"), "flip": True},
     "tibia": {"file": "Tibia_H50.stp", "origin": "PT_GENOU", "direction": "PT_CHEVILLE", "skeleton": ("genou", "cheville"), "flip": True},
-    # le pied est dessiné avec z le long de la semelle (vers les orteils) et x vers la jambe ; son talon est le coin (xmin, zmin) du contour : dessous de
-    # la semelle et arrière du talon
-    "pied": {"file": "Pied_H50.stp", "origin": "bbox_min", "direction": (0.0, 1.0), "skeleton": ("talon", "bout_pied"), "flip": True},
+    # Pied : la courbe est celle de l'esquisse CATIA dont l'origine est le point talon, mais le STEP a son origine ailleurs (hauteur de cheville). Le talon est le
+    # sommet d'abscisse minimale du contour (coin entre la semelle du talon et l'arrière du pied) ; la semelle va de ce sommet à l'orteil le plus éloigné
+    # (283 mm pour une longueur de pied de 282). Le contour est dessiné avec x vers la jambe et z vers les orteils, d'où le retournement.
+    "pied": {"file": "Pied_H50.stp", "origin": "foot_heel", "direction": "foot_toe", "skeleton": ("talon", "bout_pied"), "flip": True},
 }
 
 _NUMBER = r"([-+0-9.Ee]+)"
@@ -97,13 +98,15 @@ def apply(transform, points):
 def _segment_transform(name, skeleton_points, path, flip=None):
     spec = SEGMENT_SPECS[name]
     points = named_points(path)
-    if spec["origin"] == "bbox_min":
+    if spec["origin"] == "foot_heel":
         curves = read_curves(path)
-        local_origin = (min(x for c in curves for x, _z in c), min(z for c in curves for _x, z in c))
+        local_origin = min((p for c in curves for p in c), key=lambda p: (round(p[0], 3), p[1]))
+        toe = max((p for c in curves for p in c), key=lambda p: math.hypot(p[0] - local_origin[0], p[1] - local_origin[1]))
+        local_dir = (toe[0] - local_origin[0], toe[1] - local_origin[1])
     else:
         local_origin = points[spec["origin"]] if spec["origin"] else (0.0, 0.0)
-    direction = spec["direction"]
-    local_dir = direction if isinstance(direction, tuple) else (points[direction][0] - local_origin[0], points[direction][1] - local_origin[1])
+        direction = spec["direction"]
+        local_dir = direction if isinstance(direction, tuple) else (points[direction][0] - local_origin[0], points[direction][1] - local_origin[1])
     a, b = spec["skeleton"]
     skel_origin = skeleton_points[spec.get("anchor", a)]
     skel_dir = (skeleton_points[b][0] - skeleton_points[a][0], skeleton_points[b][1] - skeleton_points[a][1])

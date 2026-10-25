@@ -565,3 +565,11 @@ def test_the_thigh_has_its_large_end_at_the_hip_and_the_foot_heel_on_the_heel_po
     foot = [p for curve in CT.place_segment("pied", pts, folder) for p in curve]
     talon = pts["talon"]
     assert min(math.hypot(x - talon[0], z - talon[1]) for x, z in foot) < 30                               # le talon du contour touche le point talon
+
+
+def test_the_foot_contour_spans_from_the_heel_point_to_the_toe_end_of_the_skeleton():
+    folder = P.contours_dir("H50")
+    pts = K.solve(K.dimensions_for("H50"), talon=(710.016449, -298.866), hand=(330, 360), torso_angle=25, shoe_tibia=93.944)
+    foot = [p for curve in CT.place_segment("pied", pts, folder) for p in curve]
+    for name in ("talon", "bout_pied"):
+        assert min(math.hypot(x - pts[name][0], z - pts[name][1]) for x, z in foot) < 3.0, name             # sommet du talon et orteil du contour sur les points du squelette
