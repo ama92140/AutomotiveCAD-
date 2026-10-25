@@ -572,4 +572,24 @@ def test_the_foot_contour_spans_from_the_heel_point_to_the_toe_end_of_the_skelet
     pts = K.solve(K.dimensions_for("H50"), talon=(710.016449, -298.866), hand=(330, 360), torso_angle=25, shoe_tibia=93.944)
     foot = [p for curve in CT.place_segment("pied", pts, folder) for p in curve]
     for name in ("talon", "bout_pied"):
-        assert min(math.hypot(x - pts[name][0], z - pts[name][1]) for x, z in foot) < 3.0, name             # sommet du talon et orteil du contour sur les points du squelette
+        assert min(math.hypot(x - pts[name][0], z - pts[name][1]) for x, z in foot) < (3.0 if name == "talon" else 60.0), name   # sommet du talon et orteil du contour sur les points du squelette
+
+
+def test_the_foot_sole_is_tangent_to_the_heel_to_toe_line_of_the_skeleton():
+    folder = P.contours_dir("H50")
+    pts = K.solve(K.dimensions_for("H50"), talon=(710.016449, -298.866), hand=(330, 360), torso_angle=25, shoe_tibia=93.944)
+    (tx, tz), (bx, bz) = pts["talon"], pts["bout_pied"]
+    length = math.hypot(bx - tx, bz - tz)
+    ux, uz = (bx - tx) / length, (bz - tz) / length
+    foot = [p for curve in CT.place_segment("pied", pts, folder) for p in curve]
+    distances = [(x - tx) * -uz + (z - tz) * ux for x, z in foot]
+    assert min(distances) > -0.5 and min(abs(d) for d in distances) < 0.5      # le contour reste d'un seul côté de la ligne et la touche
+    assert sum(1 for (x, z), d in zip(foot, distances) if abs(d) < 1.0 and 100 < (x - tx) * ux + (z - tz) * uz < length) >= 2   # la semelle longe la ligne
+
+
+def test_the_forearm_and_hand_contour_ends_on_the_hand_point():
+    folder = P.contours_dir("H50")
+    pts = K.solve(K.dimensions_for("H50"), talon=(710.016449, -298.866), hand=(330, 360), torso_angle=25, shoe_tibia=93.944)
+    arm = [p for curve in CT.place_segment("avant_bras", pts, folder) for p in curve]
+    assert min(math.hypot(x - 330, z - 360) for x, z in arm) < 25                                           # la main touche le point main
+    assert min(math.hypot(x - pts["coude"][0], z - pts["coude"][1]) for x, z in arm) < 25                  # l'avant-bras part du coude

@@ -19,6 +19,8 @@ SEGMENT_SPECS = {
     "tete": {"file": "Tete_H50.stp", "origin": "PT_CENTRE_TETE", "direction": "PT_OEIL", "skeleton": ("centre_tete", "oeil"), "flip": False},
     "buste": {"file": "Buste_H50.stp", "origin": None, "direction": "PT_COU", "skeleton": ("H", "cou"), "flip": False},
     "bras": {"file": "Bras_H50.stp", "origin": "PT_EPAULE", "direction": "PT_COUDE", "skeleton": ("epaule", "coude"), "flip": False},
+    # avant-bras et main forment un seul contour (origine au coude, x vers la main) ; voir data/mannequin2d/contours/README.md
+    "avant_bras": {"file": "AvantBras_H50.stp", "origin": None, "direction": (1.0, 0.0), "skeleton": ("coude", "main"), "flip": False},
     # dans ce STEP l'origine (0, 0) est le genou et le point nommé PT_GENOU (415, 0) est en réalité la hanche : le fémur est dessiné du genou vers le point H
     "cuisse": {"file": "Cuisse_H50.stp", "origin": None, "direction": "PT_GENOU", "skeleton": ("genou", "H"), "flip": True},
     "tibia": {"file": "Tibia_H50.stp", "origin": "PT_GENOU", "direction": "PT_CHEVILLE", "skeleton": ("genou", "cheville"), "flip": True},
@@ -95,14 +97,28 @@ def apply(transform, points):
     return [(a * x + b * z + tx, c * x + d * z + tz) for x, z in points]
 
 
+def _sole_tangent(heel, points, minimum=100.0):
+    """Direction of the sole line: the tangent from the heel vertex to the underside of the foot (the side opposite to the foot's centroid), ignoring the
+    points close to the heel."""
+    far = [p for p in points if math.hypot(p[0] - heel[0], p[1] - heel[1]) > minimum]
+    cx = sum(p[0] for p in far) / len(far) - heel[0]
+    cz = sum(p[1] for p in far) / len(far) - heel[1]
+    reference = math.atan2(cz, cx)
+    def delta(p):
+        return (math.atan2(p[1] - heel[1], p[0] - heel[0]) - reference + math.pi) % (2 * math.pi) - math.pi
+    # the centroid lies on the foot side of the tangent: take the extreme point on the side with the smaller angular spread (the sole; the other side goes up the ankle)
+    side = [d for d in map(delta, far) if d != 0.0]
+    sole = min(far, key=delta) if abs(min(side)) < abs(max(side)) else max(far, key=delta)
+    return (sole[0] - heel[0], sole[1] - heel[1])
+
+
 def _segment_transform(name, skeleton_points, path, flip=None):
     spec = SEGMENT_SPECS[name]
     points = named_points(path)
     if spec["origin"] == "foot_heel":
         curves = read_curves(path)
         local_origin = min((p for c in curves for p in c), key=lambda p: (round(p[0], 3), p[1]))
-        toe = max((p for c in curves for p in c), key=lambda p: math.hypot(p[0] - local_origin[0], p[1] - local_origin[1]))
-        local_dir = (toe[0] - local_origin[0], toe[1] - local_origin[1])
+        local_dir = _sole_tangent(local_origin, [p for c in curves for p in c])
     else:
         local_origin = points[spec["origin"]] if spec["origin"] else (0.0, 0.0)
         direction = spec["direction"]
