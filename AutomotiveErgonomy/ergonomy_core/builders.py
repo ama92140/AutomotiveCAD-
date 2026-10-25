@@ -359,6 +359,8 @@ class SkeletonProxy:
             obj.setEditorMode(name, 1)
         obj.addProperty("App::PropertyString", "Erreur", "Mesures", "Raison pour laquelle le squelette n'a pas pu être calculé").Erreur = ""
         obj.setEditorMode("Erreur", 1)
+        obj.addProperty("App::PropertyString", "Confort", "Mesures", "Angles articulaires hors des limites de moindre inconfort pour la conduite (vide si tous sont dans les limites)").Confort = ""
+        obj.setEditorMode("Confort", 1)
 
     def execute(self, obj):
         from ergonomy_core import skeleton as K
@@ -373,6 +375,8 @@ class SkeletonProxy:
         obj.SoleAngle = points["angle_semelle_horizontale"]
         angles = K.joint_angles(points)
         obj.HipAngle, obj.KneeAngle, obj.AnkleAngle, obj.ElbowAngle = angles["hanche"], angles["genou"], angles["cheville"], angles["coude"]
+        from ergonomy_core import comfort as CF
+        obj.Confort = CF.out_of_limits(points, float(obj.TorsoAngle.Value if hasattr(obj.TorsoAngle, "Value") else obj.TorsoAngle))
 
         sign = forward_sign(obj)
 

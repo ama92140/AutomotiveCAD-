@@ -184,7 +184,11 @@ class Mannequin2DDialog(QtWidgets.QDialog):
         if skeleton.Erreur:
             self._show("Paramètres appliqués (%s), mais %s" % (path, skeleton.Erreur), error=True)
             return True
-        self._show("Paramètres appliqués et écrits dans %s ; squelette %s mis à jour." % (path, skeleton.Profil))
+        text = "Paramètres appliqués et écrits dans %s ; squelette %s mis à jour." % (path, skeleton.Profil)
+        if skeleton.Confort:
+            self._show(text + " Hors limites de confort : %s." % skeleton.Confort, error=True)
+        else:
+            self._show(text + " Tous les angles sont dans les limites de confort.")
         return True
 
     def _reveal(self, skeleton):

@@ -1,0 +1,29 @@
+{
+  "source": "Formation e-learning « Ergonomie physique et amenagements interieurs - Point Hx et Travelbox » (travel box, angles de moindre inconfort, relation de confort Hx)",
+  "points": {
+    "H": "point hanche de l'occupant d'un siege ; il existe plusieurs points H",
+    "point_H_siege": "associe au siege complet garni, fixe par rapport au siege (SAE J826, machine point H)",
+    "Hx": "position de la hanche du mannequin moyen (ref50 / H50) dans la voiture",
+    "H_F05_H95": "positions de la hanche des mannequins F05 et H95 pour les positions de reglage extremes du siege (avant et arriere de la glissiere)",
+    "travel_box": "lieu des points H (siege) atteignables selon les possibilites de reglage du siege"
+  },
+  "angles_de_moindre_inconfort_conduite_deg": {
+    "A1": {"min": 20, "max": 30, "sens": "inclinaison du buste"},
+    "A2": {"min": 95, "max": 120, "sens": "hanche (buste - cuisse)"},
+    "A3": {"min": 95, "max": 135, "sens": "genou (cuisse - jambe)"},
+    "A4": {"min": 86, "max": 105, "sens": "cheville (tibia - pied)"},
+    "A5": {"min": 0, "max": 45, "sens": "epaule (tronc - bras)", "abduction_main_supportee": {"min": 0, "max": 20}},
+    "A6": {"min": 80, "max": 170, "sens": "coude (bras - avant-bras)"},
+    "A7": {"min": 170, "max": 190, "sens": "poignet : flexion 170, extension 190 ; inclinaison radiale 180, cubitale 190"},
+    "regle": "la structure dimensionnelle du poste doit etre telle qu'en position de conduite tous les angles articulaires du conducteur, quelle que soit sa taille, soient a l'interieur des limites de confort"
+  },
+  "relation_de_confort_membre_inferieur_ref50": {
+    "angle_cuisse_horizontale": "lie a la hauteur d'assise, constant a 18 deg jusqu'a 330 mm de hauteur d'assise",
+    "angle_cheville": "constant : flexion de 4 deg (tibia-pied 86 deg, soit 78 deg entre la semelle et le tibia ; la semelle fait 8 deg avec le pied) ; acceptable de 62 deg (cheville flechie de 20 deg) a 112 deg (extension de 30 deg), l'angle de moindre inconfort minimal augmentant quand on accelere",
+    "angle_buste": "fige a 25 deg (rang 1)",
+    "relation_Hx": "elle tient son nom du fait que l'on determine, en fonction de la hauteur d'assise, la position en X du point hanche H du mannequin ref50",
+    "verification": "ergonomy_core.comfort.relation_hx retrouve la courbe de confort du modele CATIA (data/pedalier/courbe_confort.json) a 0,3 mm pres de 150 a 330 mm de hauteur d'assise ; au-dela l'angle de cuisse diminue (13 deg a 400 mm, -26 deg a 690 mm avec une semelle a 32 deg)",
+    "categories_de_vehicule": "les ellipses de la figure situent, de la plus haute a la plus basse hauteur d'assise : MPV et VU, SUV, hatch et sedan, coupe"
+  },
+  "zone_volant_angles_retenus_deg": {"bras_min": 5, "bras_max": 40, "bras_confort": 40, "avant_bras_min": 90, "avant_bras_max": 160, "avant_bras_confort": 90, "limite_prise_en_main": 5}
+}

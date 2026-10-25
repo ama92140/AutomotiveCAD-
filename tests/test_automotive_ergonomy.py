@@ -949,3 +949,43 @@ def test_the_pedalier_position_search_returns_the_seat_height_and_can_place_the_
     assert skeleton.HPoint.x == pytest.approx(r["hx"][0], abs=1e-6) and skeleton.Erreur == "" and abs(skeleton.AnkleAngle.Value - 78.0) < 0.5
     with pytest.raises(ValueError):
         PL.search_position(doc, "F05", "debut")                                  # pas de contact F05 dans l'épure
+
+
+# ------------------------------------------------------------------------- angles de moindre inconfort et relation de confort
+def test_the_comfort_relation_rebuilds_the_comfort_curve_of_the_h50_up_to_330_mm_of_seat_height():
+    from ergonomy_core import comfort as CF
+    from ergonomy_core import position as PS
+    dims = K.dimensions_for("H50")
+    curve = PS.load_comfort_curve()
+    for height in (150.0, 200.0, 250.0, 300.0, 330.0):
+        dx, sole = CF.relation_hx(dims, height)
+        assert PS.comfort_height(dx, curve) == pytest.approx(height, abs=0.5), height              # cuisse à 18°, tibia-semelle à 78° : la courbe CATIA est retrouvée
+    dx, sole = CF.relation_hx(dims, 300.0)
+    assert dx == pytest.approx(708.5, abs=0.5) and sole == pytest.approx(52.0, abs=0.2)          # Hx de référence : H à 708,5 mm du talon
+    with pytest.raises(ValueError):
+        CF.relation_hx(dims, 370.0)                                                              # au-delà de 330 mm l'angle de cuisse n'est plus constant
+
+
+def test_the_catia_posture_is_inside_the_comfort_limits_and_a_stretched_arm_is_reported():
+    from ergonomy_core import comfort as CF
+    posture = B.catia_posture("H50")
+    pts = K.solve(K.dimensions_for("H50"), posture["talon"], posture["hand"], posture["torso"], posture["shoe_tibia"])
+    result = CF.check(pts, posture["torso"])
+    assert all(v[3] for v in result.values()) and result["A4"][0] == pytest.approx(101.944, abs=0.01)       # posture CATIA : cheville 93,9 + 8, dans 86-105
+    assert result["A5"][0] == pytest.approx(20.43, abs=0.05) and result["A6"][0] == pytest.approx(110.17, abs=0.05) and result["A2"][0] == pytest.approx(98.59, abs=0.05)
+    assert CF.out_of_limits(pts, 25.0) == ""
+    assert CF.check(pts, 25.0, CF.WHEEL_ZONE)["A5"][3] and CF.check(pts, 25.0, CF.WHEEL_ZONE)["A6"][3]
+    close = K.solve(K.dimensions_for("H50"), posture["talon"], (100.0, 330.0), 25.0, posture["shoe_tibia"])               # main près du buste : coude trop fermé
+    assert "A6 coude (bras - avant-bras) 56.0°" in CF.out_of_limits(close, 25.0)
+    reach = K.solve(K.dimensions_for("H50"), posture["talon"], (425.0, 340.0), 25.0, posture["shoe_tibia"])           # bras presque tendu
+    assert CF.out_of_limits(reach, 25.0) == "" and "A5" in CF.out_of_limits(reach, 25.0, CF.WHEEL_ZONE)             # confort 0-45° mais zone volant 5-40°
+    tilted = CF.out_of_limits(pts, 40.0)
+    assert "A1" in tilted and "40.0°" in tilted
+
+
+def test_the_skeleton_lists_the_angles_outside_the_comfort_limits(doc):
+    sk = B.create_skeleton(doc)
+    assert sk.Confort == ""
+    sk.TorsoAngle = 40.0
+    doc.recompute()
+    assert "A1" in sk.Confort and sk.Erreur == ""
