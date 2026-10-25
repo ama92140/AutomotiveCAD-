@@ -405,8 +405,11 @@ def create_skeleton(doc, profile=None, hand_offset=None):
     obj.Profil = profile or (str(mannequin.type_de_mannequin) if mannequin is not None else "H50")
     h = App.Vector(pdc.HPoint)
     obj.HPoint = h
-    obj.HeelPoint = h + App.Vector(CATIA_POSTURE["talon"][0], 0.0, CATIA_POSTURE["talon"][1])
-    obj.HandPoint = h + (App.Vector(*hand_offset) if hand_offset else App.Vector(CATIA_POSTURE["hand"][0], 0.0, CATIA_POSTURE["hand"][1]))
+    posture = catia_posture(str(obj.Profil))
+    obj.HeelPoint = h + App.Vector(posture["talon"][0], 0.0, posture["talon"][1])
+    obj.HandPoint = h + (App.Vector(*hand_offset) if hand_offset else App.Vector(posture["hand"][0], 0.0, posture["hand"][1]))
+    obj.TorsoAngle = posture["torso"]
+    obj.ShoeTibiaAngle = posture["shoe_tibia"]
     doc.recompute()
     show_skeleton(obj)
     return obj
@@ -483,6 +486,15 @@ class SkeletonViewProvider:
 
 #: posture du modèle CATIA ERGOMAN2D (H50, Libre_Talon_cheville) : talon, main (x vers l'avant, z vers le haut, relatifs au point H), angles
 CATIA_POSTURE = {"talon": (710.016449, -298.866), "hand": (330.0, 360.0), "torso": 25.0, "shoe_tibia": 93.944}
+
+#: posture de chaque percentile dans les modèles CATIA (talon et main identiques, l'angle semelle-tibia résulte de la distance talon-pédale de 207 mm)
+CATIA_POSTURES = {"H50": CATIA_POSTURE,
+                  "H95": {"talon": (710.016183, -298.866199), "hand": (330.0, 360.0), "torso": 25.0, "shoe_tibia": 84.2504177}}
+
+
+def catia_posture(profile):
+    """Posture du modèle CATIA pour un percentile (celle du H50 à défaut)."""
+    return dict(CATIA_POSTURES.get(profile, CATIA_POSTURE))
 
 
 def forward_sign(sk):

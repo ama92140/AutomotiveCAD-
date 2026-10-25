@@ -60,9 +60,10 @@ class Mannequin2DDialog(QtWidgets.QDialog):
         self.forward.addItems(["+X", "-X"])
         self.forward.setToolTip("Sens de l'avant du véhicule dans le document. -X : l'axe X du véhicule pointe vers l'arrière (repère CATIA), le mannequin est retourné autour du point H")
         form.addRow("Avant du véhicule :", self.forward)
-        self.catia_button = QtWidgets.QPushButton("Posture du modèle CATIA (H50)")
-        self.catia_button.setToolTip("Talon à 710 mm devant et 299 mm sous le point H, main à (330 ; 360), buste à 25°, angle semelle-tibia 93,944°")
-        self.catia_button.clicked.connect(lambda: self.set_posture(B.CATIA_POSTURE))
+        self.catia_button = QtWidgets.QPushButton("Posture du modèle CATIA")
+        self.catia_button.setToolTip("Talon à 710 mm devant et 299 mm sous le point H, main à (330 ; 360), buste à 25°, angle semelle-tibia du percentile (H50 : 93,944°, H95 : 84,25°)")
+        self.catia_button.clicked.connect(lambda: self.set_posture(B.catia_posture(self.combos["type_de_mannequin"].currentText())))
+        self.combos["type_de_mannequin"].currentTextChanged.connect(self._profile_changed)
         form.addRow("", self.catia_button)
         layout.addLayout(form)
         self.path_label = QtWidgets.QLabel()
@@ -98,6 +99,18 @@ class Mannequin2DDialog(QtWidgets.QDialog):
         p = self.posture
         return {"talon": (p["talon_x"].value(), p["talon_z"].value()), "hand": (p["hand_x"].value(), p["hand_z"].value()),
                 "torso": p["torso"].value(), "shoe_tibia": p["shoe_tibia"].value()}
+
+    def _profile_changed(self, profile):
+        """Si la posture affichée est celle du modèle CATIA d'un autre percentile, passe à celle du nouveau percentile."""
+        current = self.posture_values()
+        for name, posture in B.CATIA_POSTURES.items():
+            if name != profile and all(abs(a - b) < 1e-3 for a, b in zip(self._flat(current), self._flat(posture))):
+                self.set_posture(B.catia_posture(profile))
+                return
+
+    @staticmethod
+    def _flat(posture):
+        return [posture["talon"][0], posture["talon"][1], posture["hand"][0], posture["hand"][1], posture["torso"], posture["shoe_tibia"]]
 
     def h_value(self):
         return (self.hpoint["x"].value(), self.hpoint["y"].value(), self.hpoint["z"].value())

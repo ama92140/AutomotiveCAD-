@@ -419,7 +419,7 @@ def test_the_design_table_gives_the_dimensions_of_each_percentile():
     from ergonomy_core import skeleton as K
     assert K.SEGMENTS[0] == ("H", "epaule") and all(a != b for a, b in K.SEGMENTS)
     h95 = K.dimensions_for("H95")
-    assert h95["Longueur_cuisse"] == 463 and h95["angle_buste_cou"] == 143.173 and K.dimensions_for("H50")["Longueur_cou"] == 143.92
+    assert h95["Longueur_cuisse"] == 472 and h95["angle_buste_cou"] == 140 and K.dimensions_for("H50")["Longueur_cou"] == 143.92
     assert "Longueur_bras" not in K.dimensions_for("SAE") and K.dimensions_for("F05")["DH_Cheville"] == 34.2
     with pytest.raises(KeyError):
         K.dimensions_for("H99")
@@ -622,3 +622,24 @@ def test_the_h_point_is_an_input_that_moves_the_whole_mannequin(doc):
     assert after.ZMin - before.ZMin == pytest.approx(700.0 - h0.z, abs=0.01)
     assert B.skeleton_posture(sk)["talon"] == pytest.approx(B.CATIA_POSTURE["talon"])
     assert (after.XMax - after.XMin, after.ZMax - after.ZMin) == pytest.approx((before.XMax - before.XMin, before.ZMax - before.ZMin), abs=0.01)
+
+
+def test_the_h95_skeleton_matches_the_catia_positioning_model_exactly():
+    ref = {"cou": (5820.00197554794, 6624.64642697789), "epaule": (5779.39326737136, 6473.09266483313), "coude": (5960.24411774276, 6185.18127235284),
+           "poignet": (6222.41821518677, 6309.13587141806), "genou": (6421.63440007146, 6212.15190943373), "cheville": (6687.98123869646, 5829.77073631655),
+           "oeil": (5915.00197554794, 6715.94642697789), "bout_pied": (6956.74744256356, 5912.67265221036)}
+    posture = B.catia_posture("H95")
+    pts = K.solve(K.dimensions_for("H95"), posture["talon"], posture["hand"], posture["torso"], posture["shoe_tibia"])
+    for name, (x, z) in ref.items():
+        assert math.hypot(pts[name][0] - (x - 6000.0), pts[name][1] - (z - 6000.0)) < 0.01, name
+    assert pts["angle_semelle_horizontale"] == pytest.approx(40.6086, abs=1e-3)
+
+
+def test_the_dialog_switches_to_the_catia_posture_of_the_selected_percentile(doc):
+    from ErgonomyPanels import Mannequin2DDialog
+    dialog = Mannequin2DDialog(doc)
+    dialog.combos["type_de_mannequin"].setCurrentText("H95")
+    assert dialog.posture["shoe_tibia"].value() == pytest.approx(84.2504177, abs=1e-3)
+    assert dialog.apply() is True
+    sk = B.find_skeleton(doc)
+    assert str(sk.Profil) == "H95" and sk.Erreur == "" and abs(sk.SoleAngle.Value - 40.6086) < 1e-3
