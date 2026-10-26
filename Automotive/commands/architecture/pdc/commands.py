@@ -23,6 +23,10 @@ except ImportError:                                    # pragma: no cover
         from PySide2 import QtWidgets
 
 PDC_DEFS = [
+    ("Projet", "Automotive_ArchPDC_Projet", "Projet PDC : paramètres",
+     "Instancie le projet : point Hx du H50, glissière (inclinaison, cran, décalages F05 / H05 / H95), déplacements haut et bas du siège, hauteur d'assise et angles du volant ; "
+     "les valeurs des modèles CATIA ne sont que des valeurs génériques par défaut",
+     "projet"),
     ("Pédalier", "Automotive_ArchPDC_PedalierImport", "Pédalier : importer les exports CATIA",
      "Lit les exports de la macro CATIA (accélérateur, débrayage, frein, repose-pied, ergonomie transversale) : une forme par pédale et le point H du véhicule",
      "pedalier_import"),
@@ -86,6 +90,65 @@ def _doc():
     if doc is None:
         doc = FreeCAD.newDocument("Architecture_PDC")
     return doc
+
+
+def _ask_projet(values):
+    """Boîte de saisie des paramètres du projet ; None si annulée. ``values`` : dictionnaire de ``projet`` (ou de ``projet_doc.get``)."""
+    dialog = QtWidgets.QDialog(_main_window())
+    dialog.setWindowTitle("Projet PDC : paramètres")
+    form = QtWidgets.QFormLayout(dialog)
+    note = QtWidgets.QLabel("Les valeurs des modèles CATIA sont génériques : renseignez celles du projet.")
+    note.setWordWrap(True)
+    form.addRow(note)
+    hx = values["hx"] or (1300.0, -350.0, 500.0)
+    fields = (("hx_x", "Point Hx du H50, X (vers l'arrière)", hx[0], -20000.0, 20000.0, " mm"), ("hx_y", "Point Hx, Y", hx[1], -20000.0, 20000.0, " mm"),
+              ("hx_z", "Point Hx, Z", hx[2], -20000.0, 20000.0, " mm"), ("slide_angle", "Inclinaison de la glissière", values["slide_angle"], 0.0, 15.0, " °"),
+              ("slide_step", "Cran de la glissière", values["slide_step"], 0.0, 100.0, " mm"),
+              ("F05", "Décalage F05 vers l'avant", values["travel"]["F05"], 0.0, 400.0, " mm"), ("H05", "Décalage H05 vers l'avant", values["travel"]["H05"], 0.0, 400.0, " mm"),
+              ("H95", "Décalage H95 vers l'arrière", values["travel"]["H95"], 0.0, 400.0, " mm"),
+              ("up_x", "Déplacement haut, dX", values["riser_up"][0], -200.0, 200.0, " mm"), ("up_z", "Déplacement haut, dZ", values["riser_up"][1], -200.0, 200.0, " mm"),
+              ("down_x", "Déplacement bas, dX", values["riser_down"][0], -200.0, 200.0, " mm"), ("down_z", "Déplacement bas, dZ", values["riser_down"][1], -200.0, 200.0, " mm"),
+              ("seat", "Hauteur d'assise du H50", values["seat_height"], 100.0, 690.0, " mm"), ("w_bas", "Angle du volant, bas", values["wheel_angles"]["bas"], 5.0, 60.0, " °"),
+              ("w_nom", "Angle du volant, nominal", values["wheel_angles"]["nominal"], 5.0, 60.0, " °"), ("w_haut", "Angle du volant, haut", values["wheel_angles"]["haut"], 5.0, 60.0, " °"))
+    boxes = {}
+    for key, label, value, low, high, unit in fields:
+        box = QtWidgets.QDoubleSpinBox()
+        box.setRange(low, high)
+        box.setDecimals(3)
+        box.setSuffix(unit)
+        box.setValue(float(value))
+        boxes[key] = box
+        form.addRow(label + " :", box)
+    buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
+    buttons.accepted.connect(dialog.accept)
+    buttons.rejected.connect(dialog.reject)
+    form.addRow(buttons)
+    if dialog.exec_() != QtWidgets.QDialog.Accepted:
+        return None
+    v = {k: b.value() for k, b in boxes.items()}
+    return {"hx": (v["hx_x"], v["hx_y"], v["hx_z"]), "slide_angle": v["slide_angle"], "slide_step": v["slide_step"], "travel": {"F05": v["F05"], "H05": v["H05"], "H95": v["H95"]},
+            "riser_up": (v["up_x"], v["up_z"]), "riser_down": (v["down_x"], v["down_z"]), "seat_height": v["seat"],
+            "wheel_angles": {"bas": v["w_bas"], "nominal": v["w_nom"], "haut": v["w_haut"]}}
+
+
+def action_projet() -> None:
+    _ergonomy()
+    from ergonomy_core import projet, projet_doc
+    doc = _doc()
+    values = _ask_projet(projet_doc.get(doc))
+    if values is None:
+        return
+    doc.openTransaction("Projet PDC")
+    try:
+        projet_doc.update(doc, values)
+        points = projet.seat_points(projet_doc.get(doc))
+    except Exception as exc:
+        doc.abortTransaction()
+        _say("Projet PDC", "Paramètres non appliqués : %s" % exc, error=True)
+        return
+    doc.commitTransaction()
+    lines = ["%s : H nominal X %.1f / Z %.1f" % (name, pts["nominal"][0], pts["nominal"][1]) for name, pts in points.items()]
+    _say("Projet PDC", "Projet instancié.%s%s" % (chr(10), chr(10).join(lines)))
 
 
 def action_pedalier_import() -> None:
@@ -234,8 +297,12 @@ def action_volant() -> None:
     from ergonomy_core import pedalier, volant_doc
     doc = _doc()
     group = pedalier.find_group(doc)
+    from ergonomy_core import projet_doc
+    project = projet_doc.get(doc)
     default_h = (1300.0, -350.0, 500.0)
-    if group is not None and group.HPoint.Length > 0:
+    if project["hx"] is not None:
+        default_h = tuple(project["hx"])
+    elif group is not None and group.HPoint.Length > 0:
         default_h = (group.HPoint.x, group.HPoint.y, group.HPoint.z)
     values = _ask_volant(default_h)
     if values is None:
@@ -256,7 +323,7 @@ def action_volant() -> None:
     _say("Zone volant", text)
 
 
-ACTIONS = {"pedalier_position": action_pedalier_position, "pedalier_import": action_pedalier_import, "pedalier_mannequin": action_pedalier_mannequin, "pedalier_rebuild": action_pedalier_rebuild,
+ACTIONS = {"projet": action_projet, "pedalier_position": action_pedalier_position, "pedalier_import": action_pedalier_import, "pedalier_mannequin": action_pedalier_mannequin, "pedalier_rebuild": action_pedalier_rebuild,
            "colonne": action_colonne, "volant": action_volant}
 
 

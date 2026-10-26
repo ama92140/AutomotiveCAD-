@@ -244,7 +244,7 @@ class AutomotiveWorkbench(Gui.Workbench):
 
             # Acces direct aux zones ArchLat depuis Automotive, pratique pour ton workflow.
             _append_menu_safe(self, ["Automotive", "Architecture Latérale"], zone_cmds)
-            for _group in ("Pédalier", "Colonnes", "Volant"):
+            for _group in ("Projet", "Pédalier", "Colonnes", "Volant"):
                 _append_menu_safe(self, ["Automotive", "Architecture PDC", _group], _safe_pdc_group(ArchPDCCommands, _group))
 
             # Toolbars separees pour rendre les commandes visibles.
@@ -335,7 +335,7 @@ class ArchPDCWorkbench(Gui.Workbench):
             ArchPDCCommands = _safe_import("ArchPDCCommands", "ArchPDCCommands")
             _safe_register_commands(ArchPDCCommands, "ArchPDCCommands")
 
-            for _group in ("Pédalier", "Colonnes", "Volant"):
+            for _group in ("Projet", "Pédalier", "Colonnes", "Volant"):
                 cmds = _safe_pdc_group(ArchPDCCommands, _group)
                 _append_menu_safe(self, ["Architecture PDC", _group], cmds)
                 _append_toolbar_safe(self, "Architecture PDC - " + _group, cmds)

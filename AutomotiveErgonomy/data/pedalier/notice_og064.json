@@ -55,12 +55,13 @@
   "decisions": {
     "dimensions": "table de reference = positionnement v1.2 (cuisse H95 472 mm) ; la table pedalier v2.0 reste disponible pour retrouver les angles calcules par l'epure CATIA",
     "talon": "point talon de l'epure d'accelerateur pour tous les percentiles (option repose_pied conservee pour comparaison)",
-    "point_H_par_percentile": "le H de chaque percentile se deduit du Hx de reference sur la droite de la glissiere (inclinaison Angle_de_glissiere = 4 deg, vers le bas en reculant) : H95 +100 mm (retrouve 1306,756 ; 393,024), F05 -110 mm, H05 -55 mm (valeur du modele zone volant ; 110 dans Glissiere de l'ergonomie transversale : a confirmer)",
+    "point_H_par_percentile": "loi de glissiere : le siege coulisse sur une droite inclinee (3, 4, 5, 6 deg... selon le projet) par crans de 10 mm ; on travaille sur la droite nominale qui passe par le Hx du H50 ; le F05 (et le H05) est decale de X mm vers l'avant, le H95 de X mm vers l'arriere, X ramene au cran ; deux autres deplacements, haut et bas (rehausse), decalent ensuite le point H (dX, dZ du projet). Avec les valeurs generiques du modele (4 deg, H95 +100 mm) le H95 (1306,756 ; 393,024) est retrouve a 0,001 mm",
     "hauteur_d_assise": "resultat possible d'une recherche de position Hx / pedale selon les contraintes d'architecture et d'ergonomie (370 mm dans le modele volant) ; pas une donnee d'entree figee",
     "signe_Y": "on suit le modele CATIA (Y negatif cote conducteur)",
     "a_verifier_par_l_utilisateur": [
       "H50 fin de course d'accelerateur (94,7 contre 96,26 deg)",
       "distance talon-pedale 190 / 207 / 182,5 mm"
-    ]
+    ],
+    "valeurs_generiques": "les valeurs des fichiers CATIA (Hx, hauteur d'assise, angle de glissiere 4 deg, courses 55/100/110 mm, angles de volant 27/29/31, deplacements haut/bas +-35 mm) sont generiques : chaque projet les instancie (objet ProjetPDC, commande Architecture PDC > Projet PDC : parametres)"
   }
 }

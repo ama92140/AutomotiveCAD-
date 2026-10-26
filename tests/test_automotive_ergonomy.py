@@ -802,7 +802,7 @@ def _arch_pdc():
 def test_the_architecture_pdc_workbench_declares_pedalier_columns_and_steering_wheel_commands():
     arch, cmds = _arch_pdc()
     ids = arch.pdc_commands()
-    assert len(ids) == len(set(ids)) == 6 and all(i.startswith("Automotive_ArchPDC_") for i in ids)
+    assert len(ids) == len(set(ids)) == 7 and all(i.startswith("Automotive_ArchPDC_") for i in ids)
     assert arch.pdc_group_commands("Pédalier") == ["Automotive_ArchPDC_PedalierImport", "Automotive_ArchPDC_PedalierMannequin", "Automotive_ArchPDC_PedalierPosition", "Automotive_ArchPDC_PedalierRebuild"]
     assert arch.pdc_group_commands("Colonnes") == ["Automotive_ArchPDC_Colonne"] and arch.pdc_group_commands("Volant") == ["Automotive_ArchPDC_Volant"]
     assert {c[0] for c in cmds.PDC_DEFS} == set(arch.GROUPS) and all(d[4] in cmds.ACTIONS for d in cmds.PDC_DEFS)
@@ -1044,3 +1044,59 @@ def test_the_architecture_pdc_wheel_command_draws_the_zone(doc, monkeypatch):
     count = len(said)
     cmds.action_volant()                                                                      # annulé : rien de plus
     assert len(said) == count
+
+
+# ------------------------------------------------------------------------- projet PDC : valeurs instanciées, loi de glissière à crans, déplacements haut et bas
+def test_the_slide_law_moves_the_seat_along_the_inclined_line_by_notches():
+    from ergonomy_core import projet as PR
+    project = PR.defaults()
+    project.update(hx=(1207.0, -350.0, 400.0), slide_angle=6.0, slide_step=10.0)
+    project["travel"] = {"F05": 114.0, "H05": 55.0, "H95": 96.0}
+    assert PR.snap(114.0, 10.0) == 110.0 and PR.snap(96.0, 10.0) == 100.0 and PR.snap(7.0, 0) == 7.0
+    assert PR.signed_travel(project, "H50") == 0.0 and PR.signed_travel(project, "F05") == -110.0 and PR.signed_travel(project, "H95") == 100.0     # F05 vers l'avant, H95 vers l'arrière
+    f05, h95 = PR.slide_point((1207.0, 400.0), project, "F05"), PR.slide_point((1207.0, 400.0), project, "H95")
+    a = math.radians(6.0)
+    assert h95 == pytest.approx((1207.0 + 100.0 * math.cos(a), 400.0 - 100.0 * math.sin(a))) and f05 == pytest.approx((1207.0 - 110.0 * math.cos(a), 400.0 + 110.0 * math.sin(a)))
+    points = PR.seat_points(project)
+    assert points["H50"]["nominal"] == (1207.0, 400.0) and points["H50"]["haut"] == (1207.0 - 35.0, 400.0 + 35.0) and points["H95"]["bas"] == pytest.approx((h95[0] + 35.0, h95[1] - 35.0))
+    with pytest.raises(ValueError):
+        PR.seat_points(PR.defaults())                                           # Hx non renseigné : valeurs génériques non instanciées
+    with pytest.raises(ValueError):
+        PR.signed_travel(project, "SAE")
+
+
+def test_the_project_object_stores_the_instantiated_values_and_drives_the_pedalier(tmp_path, doc):
+    from ergonomy_core import pedalier as PL
+    from ergonomy_core import projet_doc as PJ
+    assert PJ.find(doc) is None and PJ.get(doc)["instantiated"] is False and PJ.get(doc)["hx"] is None
+    accel = _write_export(tmp_path, "accel", {"X_Point_Talon_Accel": 498.5016, "Z_Point_Talon_Accel": 100.0, "Y_Plan_Accel": -160.0, "X_Articulation": 230.0, "Z_Articulation": 373.0,
+                                              "H50_X_Contact_Deb_Course": 386.0835, "H50_Z_Contact_Deb_Course": 243.7651, "H95_X_Contact_Deb_Course": 378.8343,
+                                              "H95_Z_Contact_Deb_Course": 252.1684, "H50_Angle_Tibia_Semelle_Debut_Course": 78.0})
+    trans = _write_export(tmp_path, "trans", {"X_HX": 1207.0, "Y_HX": -350.0, "Z_HX": 400.0, "Angle_de_glissiere": 4.0, "Course_H95": 100.0})
+    PL.import_files(doc, [accel, trans])
+    generic = PL.place_mannequin(doc, "H95", "debut")                           # projet non instancié : Hx et glissière de l'export importé (valeurs génériques)
+    assert generic.HPoint.x == pytest.approx(1207.0 + 100.0 * math.cos(math.radians(4.0)), abs=1e-3)
+    PJ.update(doc, {"hx": (1250.0, -360.0, 420.0), "slide_angle": 6.0, "slide_step": 10.0, "travel": {"H95": 87.0}})        # 87 mm -> cran de 90 mm
+    obj = PJ.find(doc)
+    assert obj.Instancie and obj.HxDonne and obj.AngleGlissiere == 6.0 and PJ.get(doc)["hx"] == (1250.0, -360.0, 420.0)
+    sk = PL.place_mannequin(doc, "H95", "debut")
+    assert sk.HPoint.x == pytest.approx(1250.0 + 90.0 * math.cos(math.radians(6.0)), abs=1e-3) and sk.HPoint.z == pytest.approx(420.0 - 90.0 * math.sin(math.radians(6.0)), abs=1e-3)
+    assert sk.HPoint.y == pytest.approx(-360.0) and sk.Erreur == ""
+
+
+def test_the_architecture_pdc_project_command_instantiates_the_project_and_the_wheel_command_uses_it(doc, monkeypatch):
+    from ergonomy_core import projet_doc as PJ
+    arch, cmds = _arch_pdc()
+    App.setActiveDocument(doc.Name)
+    said = []
+    monkeypatch.setattr(cmds, "_say", lambda title, text, error=False: said.append((title, text, error)))
+    values = {"hx": (1250.0, -350.0, 480.0), "slide_angle": 5.0, "slide_step": 10.0, "travel": {"F05": 120.0, "H05": 60.0, "H95": 90.0}, "riser_up": (-30.0, 30.0),
+              "riser_down": (30.0, -30.0), "seat_height": 350.0, "wheel_angles": {"bas": 26.0, "nominal": 28.0, "haut": 30.0}}
+    monkeypatch.setattr(cmds, "_ask_projet", lambda current: values)
+    cmds.action_projet()
+    assert said[-1][0] == "Projet PDC" and not said[-1][2] and "H50 : H nominal X 1250.0 / Z 480.0" in said[-1][1] and "F05 : H nominal" in said[-1][1]
+    assert PJ.get(doc)["travel"]["F05"] == 120.0 and PJ.get(doc)["wheel_angles"]["nominal"] == 28.0 and PJ.get(doc)["instantiated"]
+    asked = []
+    monkeypatch.setattr(cmds, "_ask_volant", lambda default_h: asked.append(default_h) or None)
+    cmds.action_volant()
+    assert asked == [(1250.0, -350.0, 480.0)]                                      # le volant part du Hx instancié

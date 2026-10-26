@@ -18,7 +18,7 @@ import FreeCADGui
 _BDIR = os.path.dirname(__file__)
 _REGISTERED = False
 
-GROUPS = ("Pédalier", "Colonnes", "Volant")
+GROUPS = ("Projet", "Pédalier", "Colonnes", "Volant")
 
 
 def _ensure_root_on_syspath() -> None:

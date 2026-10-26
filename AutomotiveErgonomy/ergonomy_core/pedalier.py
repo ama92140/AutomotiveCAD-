@@ -117,6 +117,21 @@ def import_files(doc, paths):
     return "\n".join(notes), created
 
 
+def _project(doc, group, store):
+    """(paramètres du projet, point Hx de référence) : le Hx et la loi de glissière du projet (``projet_doc``) l'emportent ; tant que le projet n'est pas instancié, le Hx et
+    la glissière viennent de l'export du pédalier importé (valeurs génériques du modèle CATIA), à défaut des valeurs génériques de ``projet``."""
+    from ergonomy_core import projet_doc as PJ
+    project = PJ.get(doc)
+    ref = App.Vector(*project["hx"]) if project["hx"] is not None else (App.Vector(group.HPoint) if group is not None and group.HPoint.Length > 0 else None)
+    if not project["instantiated"]:
+        slide = store.get("glissiere", {})
+        if slide.get("angle") is not None:
+            project["slide_angle"] = slide["angle"]
+        if slide.get("course_H95") is not None:
+            project["travel"]["H95"] = slide["course_H95"]
+    return project, ref
+
+
 def place_mannequin(doc, profile=None, stage="debut", table="positionnement_v1_2", heel="accelerateur"):
     """Pose le mannequin 2D sur la pédale d'accélérateur : point H du percentile (sur la droite de la glissière à partir du Hx de référence), talon de l'épure,
     point pédale = contact de ``stage`` ("debut" ou "fin" de course), avant du véhicule vers -X, semelle dirigée du talon vers la pédale.
@@ -128,16 +143,11 @@ def place_mannequin(doc, profile=None, stage="debut", table="positionnement_v1_2
         raise ValueError("importez d'abord l'épure d'accélérateur du pédalier")
     mannequin = B.find_mannequin2d(doc)
     profile = profile or (str(mannequin.type_de_mannequin) if mannequin is not None else "H50")
-    hx = App.Vector(group.HPoint)
-    if hx.Length == 0:
-        raise ValueError("importez l'ergonomie transversale du pédalier (point H)")
-    slide = store.get("glissiere", {})
-    travel = dict(PD.SLIDE_TRAVEL)
-    if slide.get("course_H95") is not None:
-        travel["H95"] = slide["course_H95"]
-    if profile not in travel:
-        raise ValueError("pas de course de glissière connue pour %s" % profile)
-    h_x, h_z = PD.seat_h_point((hx.x, hx.z), profile, slide.get("angle", 4.0), travel)
+    from ergonomy_core import projet as PR
+    project, hx = _project(doc, group, store)
+    if hx is None:
+        raise ValueError("renseignez le point Hx du projet (Projet PDC) ou importez l'ergonomie transversale du pédalier")
+    h_x, h_z = PR.slide_point((hx.x, hx.z), project, profile)
     hx = App.Vector(h_x, hx.y, h_z)
     stored = store["accelerateur"]
     accel = dict(stored, talon=tuple(stored["talon"]),
@@ -165,11 +175,9 @@ def _dims(profile, table):
     return K.dimensions_for(profile, table)
 
 
-def _slide_h(ref, profile, slide):
-    travel = dict(PD.SLIDE_TRAVEL)
-    if slide.get("course_H95") is not None:
-        travel["H95"] = slide["course_H95"]
-    return PD.seat_h_point((ref.x, ref.z), profile, slide.get("angle", 4.0), travel)
+def _slide_h(ref, profile, project):
+    from ergonomy_core import projet as PR
+    return PR.slide_point((ref.x, ref.z), project, profile)
 
 
 def search_position(doc, profile=None, stage="debut", tibia_angle=None, table="positionnement_v1_2", apply=False):
@@ -198,9 +206,9 @@ def search_position(doc, profile=None, stage="debut", tibia_angle=None, table="p
     hx_vehicle = (talon_v[0] + found["profondeur_assise"], talon_v[1] + found["hauteur_assise"])
     result = {"hx": hx_vehicle, "hauteur_assise": found["hauteur_assise"], "profondeur_assise": found["profondeur_assise"], "tibia_angle": angle,
               "approximation": not found["courbe_reelle"]}
-    ref = group.HPoint
-    if ref.Length > 0:
-        h_slide = _slide_h(ref, profile, store.get("glissiere", {}))
+    project, ref = _project(doc, group, store)
+    if ref is not None:
+        h_slide = _slide_h(ref, profile, project)
         result["h_glissiere"] = h_slide
         result["ecart_glissiere"] = ((hx_vehicle[0] - h_slide[0]) ** 2 + (hx_vehicle[1] - h_slide[1]) ** 2) ** 0.5
     if apply:
