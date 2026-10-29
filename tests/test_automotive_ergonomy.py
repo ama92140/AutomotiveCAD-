@@ -872,7 +872,7 @@ def test_the_steering_column_measures_follow_the_catia_conventions(tmp_path, doc
     assert CL.wheel_in_mannequin_frame(column, (1300.0, -350.0, 500.0)) == pytest.approx((344.5, 189.5))
     text, _col = CD.import_file(doc, path)
     group = CD.find_group(doc)
-    assert {o.Label for o in group.Group} == {"Colonne : segments", "Colonne : crémaillère"} and "cardans 52.8° en B et 80.7° en C" in text
+    assert {o.Label for o in group.Group} >= {"Colonne : segments", "Colonne : crémaillère"} and "cardans 52.8° en B et 80.7° en C" in text
     with pytest.raises(ValueError):
         CL.read(X.load(_write_export(tmp_path, "autre2", {"Truc": 1.0})))
 
@@ -1146,3 +1146,25 @@ def test_the_macro_v34_exports_the_definition_of_wire_and_surface_elements(mock_
     nodes = {n["name"]: n for _d, n in X.construction_nodes(data)}
     assert nodes["Ligne_buste"]["definition"]["Point1"] == {"ref": "Point.1"}          # références par nom : distances, angles, axes et supports pour les translations, rotations, plans…
     assert nodes["PT_HX"]["definition"] == {}
+
+
+def test_the_steering_column_adjustments_reproduce_the_catia_cardan_angles(tmp_path):
+    from ergonomy_core import colonne as CL
+    path = _write_export(tmp_path, "colonne2", {"X_Point_A": 955.5, "Y_Point_A": -370.0, "Z_Point_A": 689.5, "X_Point_B": 408.949091686, "Y_Point_B": -382.603401390, "Z_Point_B": 459.762378069,
+                                                "X_Point_C": 221.757, "Y_Point_C": -94.592, "Z_Point_C": 295.901, "X_Point_D": 159.073, "Y_Point_D": -192.2, "Z_Point_D": 114.881,
+                                                "X_Pt1_axe_cremaillere": 177.5, "Y_Pt1_axe_cremaillere": 300.0, "Z_Pt1_axe_cremaillere": 108.5, "X_Pt2_axe_cremaillere": 177.5,
+                                                "Y_Pt2_axe_cremaillere": -300.0, "Z_Pt2_axe_cremaillere": 108.5, "rayon_cremaillere": 19.5, "reglage_haut": 20.0, "reglage_bas": -20.0,
+                                                "reglage_court": -30.0, "reglage_long": 30.0, "distance_boitier Pt B": 55.0, "Hauteur_boitier_AB": 30.0})
+    column = CL.read(X.load(path))
+    assert CL.pivot(column) == pytest.approx((448.006, -381.703, 508.731), abs=0.03)                    # pivot du modèle CATIA : 55 mm de B vers A, 30 mm au-dessus de l'axe
+    height = CL.height_positions(column)
+    assert height["haut"]["A"] == pytest.approx((948.444, -370.163, 708.213), abs=0.01) and height["bas"]["A"] == pytest.approx((961.857, -369.853, 670.538), abs=0.01)
+    assert height["haut"]["angle"] == pytest.approx(2.1267, abs=1e-3) and height["bas"]["angle"] == pytest.approx(-2.1267, abs=1e-3)
+    assert (height["haut"]["cardan_B"], height["haut"]["cardan_C"]) == pytest.approx((52.179, 80.796), abs=0.005)       # Angle_de_cardan_en_B+ / C+ du modèle
+    assert (height["bas"]["cardan_B"], height["bas"]["cardan_C"]) == pytest.approx((53.588, 80.518), abs=0.005)        # Angle_de_cardan_en_B- / C- du modèle
+    assert math.dist(height["haut"]["B"], (410.39, -382.57, 458.16)) < 0.05 and math.dist(height["haut"]["B"], column["points"]["C"]) == pytest.approx(380.581, abs=0.01)
+    depth = CL.depth_positions(column)
+    assert depth["court"]["A"] == pytest.approx((927.850, -370.638, 677.878), abs=0.01) and depth["long"]["A"] == pytest.approx((983.150, -369.362, 701.122), abs=0.01)
+    column["settings_type"] = "AB fixe"
+    with pytest.raises(ValueError):
+        CL.height_positions(column)

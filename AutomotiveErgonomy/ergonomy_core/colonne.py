@@ -11,7 +11,11 @@ du véhicule : x vers l'arrière, y, z vers le haut, mm. Les conventions d'angle
 - BC : inclinaison sous l'horizontale, devers = atan(Δy / √(Δx² + Δz²)) ;
 - CD : inclinaison = atan(|Δx| / |Δz|) (par rapport à la verticale), devers = atan(Δy / √(Δx² + Δz²)) ;
 - angle de cardan en B = angle entre les vecteurs AB et BC, en C = angle entre BC et CD ;
-- le pignon D est à la distance ``rayon_cremaillere`` de l'axe de la crémaillère.
+- le pignon D est à la distance ``rayon_cremaillere`` de l'axe de la crémaillère ;
+- réglage en hauteur (type « AB variable, BC fixe ») : le pivot O est à ``distance_boitier Pt B`` de B le long de l'axe de colonne vers A, puis à ``Hauteur_boitier_AB`` au-dessus
+  de l'axe (dans le plan vertical de la colonne) ; A tourne autour de O, axe normal à ce plan, de +-2·asin(réglage / (2·OA)) (réglage = débattement de A en mm, OA = distance O-A) ;
+  l'axe tourné passe par le nouveau A et B glisse sur cet axe jusqu'à la distance BC de C (C ne bouge pas) ;
+- réglage en profondeur : A coulisse de ``reglage_court`` / ``reglage_long`` mm le long de l'axe AB (B et C fixes).
 
 Aucun import FreeCAD (les fonctions qui dessinent sont dans ``colonne_doc``).
 """
@@ -99,6 +103,82 @@ def measures(points, rack=None):
         foot = _add(p1, tuple(t * x for x in axis))
         out["distance_D_axe_cremaillere"] = _norm(_sub(D, foot))
     return out
+
+
+def _unit(v):
+    n = _norm(v)
+    return tuple(x / n for x in v)
+
+
+def _cross(a, b):
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+
+def pivot(column):
+    """Pivot O du réglage en hauteur : de B vers A à ``distance_boitier Pt B`` puis ``Hauteur_boitier_AB`` au-dessus de l'axe de colonne (plan vertical) ; ValueError sans ces réglages."""
+    s = column["settings"]
+    if s.get("distance_boitier Pt B") is None or s.get("Hauteur_boitier_AB") is None:
+        raise ValueError("distance du boîtier au point B et hauteur du boîtier non donnés")
+    a, b = column["points"]["A"], column["points"]["B"]
+    u = _unit(_sub(a, b))
+    z = (0.0, 0.0, 1.0)
+    up = _unit(tuple(zc - _dot(z, u) * uc for zc, uc in zip(z, u)))
+    return tuple(bc + s["distance_boitier Pt B"] * uc + s["Hauteur_boitier_AB"] * pc for bc, uc, pc in zip(b, u, up))
+
+
+def _rotate(p, pivot_point, axis, angle_deg):
+    k = _unit(axis)
+    v = _sub(p, pivot_point)
+    c, s = math.cos(math.radians(angle_deg)), math.sin(math.radians(angle_deg))
+    kv = _cross(k, v)
+    kd = _dot(k, v) * (1.0 - c)
+    return tuple(pc + vc * c + kvc * s + kc * kd for pc, vc, kvc, kc in zip(pivot_point, v, kv, k))
+
+
+def height_positions(column):
+    """Positions extrêmes du réglage en hauteur du type « AB variable, BC fixe » : ``{"haut"|"bas": {"A", "B", "cardan_B", "cardan_C", "angle"}}``. A tourne autour du pivot
+    (``pivot``) de +-2·asin(réglage / (2·OA)) ; B glisse sur l'axe tourné jusqu'à la distance BC de C. Retrouve les angles de cardan du modèle CATIA à 0,001°. ValueError si les
+    réglages manquent ou si le type de réglage n'est pas « AB variable,BC fixe » (seul type vérifié)."""
+    if column.get("settings_type") not in (None, "AB variable,BC fixe"):
+        raise ValueError("réglage en hauteur vérifié seulement pour « AB variable,BC fixe » (type du modèle : %s)" % column.get("settings_type"))
+    s = column["settings"]
+    if s.get("reglage_haut") is None or s.get("reglage_bas") is None:
+        raise ValueError("réglages en hauteur non donnés")
+    pts = column["points"]
+    a, b, c, d = (pts[k] for k in "ABCD")
+    o = pivot(column)
+    oa = _norm(_sub(a, o))
+    u = _unit(_sub(a, b))
+    axis = _cross(u, (0.0, 0.0, 1.0))
+    bc = _norm(_sub(c, b))
+    out = {}
+    for name, stroke in (("haut", s["reglage_haut"]), ("bas", s["reglage_bas"])):
+        angle = 2.0 * math.degrees(math.asin(abs(stroke) / (2.0 * oa)))
+        direction = 1.0 if name == "haut" else -1.0
+        a2 = _rotate(a, o, axis, direction * angle)
+        b_rigid = _rotate(b, o, axis, direction * angle)
+        axis_dir = _unit(_sub(b_rigid, a2))
+        w = _sub(a2, c)
+        bq = 2.0 * _dot(w, axis_dir)
+        cq = _dot(w, w) - bc * bc
+        disc = bq * bq - 4.0 * cq
+        if disc < 0:
+            raise ValueError("BC ne rejoint pas l'axe de colonne tourné pour le réglage %s" % name)
+        roots = [(-bq - math.sqrt(disc)) / 2.0, (-bq + math.sqrt(disc)) / 2.0]
+        b2 = min((tuple(ac + t * dc for ac, dc in zip(a2, axis_dir)) for t in roots), key=lambda p: _norm(_sub(p, b_rigid)))
+        out[name] = {"A": a2, "B": b2, "angle": direction * angle, "cardan_B": _angle(_sub(b2, a2), _sub(c, b2)), "cardan_C": _angle(_sub(c, b2), _sub(d, c))}
+    return out
+
+
+def depth_positions(column):
+    """Positions extrêmes du réglage en profondeur : ``{"court"|"long": {"A": ...}}`` ; A coulisse de ``reglage_court`` (négatif : vers B) / ``reglage_long`` mm le long de l'axe BA,
+    B et C restent fixes. ValueError si les réglages manquent."""
+    s = column["settings"]
+    if s.get("reglage_court") is None or s.get("reglage_long") is None:
+        raise ValueError("réglages en profondeur non donnés")
+    a, b = column["points"]["A"], column["points"]["B"]
+    u = _unit(_sub(a, b))
+    return {"court": {"A": tuple(ac + s["reglage_court"] * uc for ac, uc in zip(a, u))}, "long": {"A": tuple(ac + s["reglage_long"] * uc for ac, uc in zip(a, u))}}
 
 
 def check(column):

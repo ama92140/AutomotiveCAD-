@@ -40,6 +40,12 @@ def shapes(column):
         if wheel.get("rayon_jante"):
             circles.append(Part.makeCircle(wheel["rayon_jante"], _vec(wheel["centre"]), normal))
         out["Colonne : volant"] = Part.makeCompound(circles)
+    try:
+        adjust = [Part.makeLine(_vec(v["A"]), _vec(v["B"])) for v in CL.height_positions(column).values()]
+        adjust += [Part.Vertex(_vec(v["A"])) for v in CL.depth_positions(column).values()]
+        out["Colonne : réglages"] = Part.makeCompound(adjust)
+    except ValueError:
+        pass                                    # réglages absents ou type de réglage non vérifié : rien à tracer
     p1, p2, radius = column["rack"]
     axis = _vec(p2) - _vec(p1)
     rack = [Part.makeLine(_vec(p1), _vec(p2))]
@@ -71,9 +77,15 @@ def import_file(doc, path):
     doc.recompute()
     m = CL.measures(column["points"], column["rack"])
     worst = max((abs(v[2]) for v in CL.check(column).values()), default=0.0)
+    adjust_text = ""
+    try:
+        h = CL.height_positions(column)
+        adjust_text = " Réglage en hauteur : cardans %.2f° / %.2f° en haut, %.2f° / %.2f° en bas." % (h["haut"]["cardan_B"], h["haut"]["cardan_C"], h["bas"]["cardan_B"], h["bas"]["cardan_C"])
+    except ValueError:
+        pass
     text = ("Colonne « %s », configuration « %s » : AB %.1f mm (inclinaison %.1f°, devers %.2f°), BC %.1f mm, CD %.1f mm ; cardans %.1f° en B et %.1f° en C ; "
             "réglages hauteur %+.0f/%+.0f mm, profondeur %+.0f/%+.0f mm. Écart maximal avec les valeurs du modèle : %.3g." % (
                 column["type"], column["configuration"], m["distance_AB"], m["inclinaison_AB"], m["devers_AB"], m["longueur_BC"], m["distance_CD"], m["angle_cardan_B"],
                 m["angle_cardan_C"], column["settings"].get("reglage_haut") or 0, column["settings"].get("reglage_bas") or 0, column["settings"].get("reglage_long") or 0,
-                column["settings"].get("reglage_court") or 0, worst))
+                column["settings"].get("reglage_court") or 0, worst)) + adjust_text
     return text, column
