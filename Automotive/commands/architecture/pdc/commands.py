@@ -44,6 +44,9 @@ PDC_DEFS = [
     ("Volant", "Automotive_ArchPDC_Volant", "Volant : zone d'implantation (H50)",
      "Calcule et trace la zone où doit se trouver le centre du volant pour le H50 (portée des bras, cuisse, genou et colonne) selon le point Hx, la hauteur d'assise et l'angle du volant",
      "volant"),
+    ("Volant", "Automotive_ArchPDC_VolantPlage", "Volant : plage de réglage (hauteur + profondeur)",
+     "Trace la plage de réglage que le volant doit couvrir en hauteur et en profondeur : deux axes de colonne et deux arcs autour du pivot, à partir des points haut tiré et bas poussé",
+     "volant_plage"),
 ]
 
 
@@ -244,6 +247,61 @@ def action_pedalier_rebuild() -> None:
     _say("Pédalier", text)
 
 
+def _ask_plage(project):
+    """Boîte de saisie de la plage de réglage du volant : points haut tiré et bas poussé (X, Z), Y du plan, angles de colonne et débattement ; None si annulée."""
+    dialog = QtWidgets.QDialog(_main_window())
+    dialog.setWindowTitle("Plage de réglage du volant")
+    form = QtWidgets.QFormLayout(dialog)
+    note = QtWidgets.QLabel("Les points haut tiré et bas poussé viennent des zones d'atteinte (courbe H95 2015, limite de confort F05) : valeurs génériques du modèle CATIA par défaut.")
+    note.setWordWrap(True)
+    form.addRow(note)
+    hx = project["hx"] or (1300.0, -350.0, 500.0)
+    angles = project["wheel_angles"]
+    fields = (("ht_x", "Point haut tiré, X", 993.794, -20000.0, 20000.0, " mm"), ("ht_z", "Point haut tiré, Z", 878.442, -20000.0, 20000.0, " mm"),
+              ("bp_x", "Point bas poussé, X", 967.257, -20000.0, 20000.0, " mm"), ("bp_z", "Point bas poussé, Z", 816.300, -20000.0, 20000.0, " mm"),
+              ("y", "Plan Y", hx[1], -20000.0, 20000.0, " mm"), ("a_haut", "Angle de colonne, haut", angles["haut"], 5.0, 60.0, " °"),
+              ("a_bas", "Angle de colonne, bas", angles["bas"], 5.0, 60.0, " °"), ("deb", "Débattement du volant", 50.0, 0.0, 300.0, " mm"))
+    boxes = {}
+    for key, label, value, low, high, unit in fields:
+        box = QtWidgets.QDoubleSpinBox()
+        box.setRange(low, high)
+        box.setDecimals(3)
+        box.setSuffix(unit)
+        box.setValue(float(value))
+        boxes[key] = box
+        form.addRow(label + " :", box)
+    buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
+    buttons.accepted.connect(dialog.accept)
+    buttons.rejected.connect(dialog.reject)
+    form.addRow(buttons)
+    if dialog.exec_() != QtWidgets.QDialog.Accepted:
+        return None
+    return {k: b.value() for k, b in boxes.items()}
+
+
+def action_volant_plage() -> None:
+    _ergonomy()
+    from ergonomy_core import projet_doc, volant_doc
+    doc = _doc()
+    values = _ask_plage(projet_doc.get(doc))
+    if values is None:
+        return
+    doc.openTransaction("Plage de réglage du volant")
+    try:
+        text, _zone = volant_doc.build_plage(doc, values["y"], (values["ht_x"], values["ht_z"]), (values["bp_x"], values["bp_z"]), values["a_haut"], values["a_bas"], values["deb"])
+    except Exception as exc:
+        doc.abortTransaction()
+        _say("Plage de réglage du volant", "Calcul impossible : %s" % exc, error=True)
+        return
+    doc.commitTransaction()
+    try:
+        import FreeCADGui
+        FreeCADGui.SendMsgToActiveView("ViewFit")
+    except Exception:
+        pass
+    _say("Plage de réglage du volant", text)
+
+
 def action_colonne() -> None:
     _ergonomy()
     from ergonomy_core import colonne_doc
@@ -323,7 +381,7 @@ def action_volant() -> None:
     _say("Zone volant", text)
 
 
-ACTIONS = {"projet": action_projet, "pedalier_position": action_pedalier_position, "pedalier_import": action_pedalier_import, "pedalier_mannequin": action_pedalier_mannequin, "pedalier_rebuild": action_pedalier_rebuild,
+ACTIONS = {"volant_plage": action_volant_plage, "projet": action_projet, "pedalier_position": action_pedalier_position, "pedalier_import": action_pedalier_import, "pedalier_mannequin": action_pedalier_mannequin, "pedalier_rebuild": action_pedalier_rebuild,
            "colonne": action_colonne, "volant": action_volant}
 
 

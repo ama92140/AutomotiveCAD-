@@ -802,9 +802,9 @@ def _arch_pdc():
 def test_the_architecture_pdc_workbench_declares_pedalier_columns_and_steering_wheel_commands():
     arch, cmds = _arch_pdc()
     ids = arch.pdc_commands()
-    assert len(ids) == len(set(ids)) == 7 and all(i.startswith("Automotive_ArchPDC_") for i in ids)
+    assert len(ids) == len(set(ids)) == 8 and all(i.startswith("Automotive_ArchPDC_") for i in ids)
     assert arch.pdc_group_commands("Pédalier") == ["Automotive_ArchPDC_PedalierImport", "Automotive_ArchPDC_PedalierMannequin", "Automotive_ArchPDC_PedalierPosition", "Automotive_ArchPDC_PedalierRebuild"]
-    assert arch.pdc_group_commands("Colonnes") == ["Automotive_ArchPDC_Colonne"] and arch.pdc_group_commands("Volant") == ["Automotive_ArchPDC_Volant"]
+    assert arch.pdc_group_commands("Colonnes") == ["Automotive_ArchPDC_Colonne"] and arch.pdc_group_commands("Volant") == ["Automotive_ArchPDC_Volant", "Automotive_ArchPDC_VolantPlage"]
     assert {c[0] for c in cmds.PDC_DEFS} == set(arch.GROUPS) and all(d[4] in cmds.ACTIONS for d in cmds.PDC_DEFS)
     assert cmds.ergonomy_path() == str(WB)
     source = (REPO_ROOT / "Automotive" / "InitGui.py").read_text(encoding="utf-8")
@@ -1168,3 +1168,29 @@ def test_the_steering_column_adjustments_reproduce_the_catia_cardan_angles(tmp_p
     column["settings_type"] = "AB fixe"
     with pytest.raises(ValueError):
         CL.height_positions(column)
+
+
+def test_the_wheel_adjustment_range_rebuilds_the_catia_height_and_depth_zone(doc, monkeypatch):
+    from ergonomy_core import reglage_volant as RV
+    from ergonomy_core import volant_doc as VD
+    zone = RV.plage_hauteur_profondeur((993.793978524824, 878.441750100761), (967.25733987733, 816.299678130305))
+    assert zone["centre"] == pytest.approx((461.458, 558.582), abs=0.01) and (zone["r_int"], zone["r_ext"]) == pytest.approx((567.67, 621.04), abs=0.01)
+    for got, want in zip(zone["sommets"], [(948.0, 851.0), (993.8, 878.4), (1014.8, 840.5), (967.3, 816.3)]):
+        assert math.dist(got, want) < 0.1                                                    # sommets de la zone « hauteur + profondeur avec rehausse » du modèle CATIA
+    assert zone["point_a"] == pytest.approx((981.14, 846.65), abs=0.6)
+    short = RV.plage_hauteur_profondeur((993.794, 878.442), (975.0, 825.0))                  # écart de rayons inférieur au débattement : rayon extérieur = intérieur + 50
+    assert short["r_ext"] - short["r_int"] == pytest.approx(50.0, abs=1e-6)
+    with pytest.raises(ValueError):
+        RV.plage_hauteur_profondeur((993.794, 878.442), (967.257, 816.300), 30.0, 30.0)
+    text, _z = VD.build_plage(doc, -350.0, (993.794, 878.442), (967.257, 816.300))
+    group = doc.getObject(VD.PLAGE_GROUP)
+    assert {o.Label for o in group.Group} == {"Plage de réglage : contour", "Plage de réglage : repères"} and "rayons 567.7 à 621.0 mm" in text
+    contour = next(o for o in group.Group if o.Label == "Plage de réglage : contour")
+    assert len(contour.Shape.Edges) == 4 and contour.Shape.BoundBox.YMin == pytest.approx(-350.0) and contour.Shape.BoundBox.XMax == pytest.approx(1014.8, abs=0.5)
+    arch, cmds = _arch_pdc()
+    App.setActiveDocument(doc.Name)
+    said = []
+    monkeypatch.setattr(cmds, "_say", lambda title, text, error=False: said.append((title, text, error)))
+    monkeypatch.setattr(cmds, "_ask_plage", lambda project: {"ht_x": 993.794, "ht_z": 878.442, "bp_x": 967.257, "bp_z": 816.3, "y": -350.0, "a_haut": 31.0, "a_bas": 27.0, "deb": 50.0})
+    cmds.action_volant_plage()
+    assert said[-1][0] == "Plage de réglage du volant" and not said[-1][2]

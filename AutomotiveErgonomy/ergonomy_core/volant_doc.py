@@ -73,6 +73,47 @@ def zone_shapes(zone, h, y, params=None):
     return shapes
 
 
+PLAGE_GROUP = "PlageReglageVolant"
+
+
+def _arc(centre, radius, p_start, p_end, y):
+    """Arc de cercle (plan Y) de rayon ``radius`` autour de ``centre`` entre deux points du cercle, par le plus court chemin."""
+    bx, bz = (p_start[0] - centre[0]) + (p_end[0] - centre[0]), (p_start[1] - centre[1]) + (p_end[1] - centre[1])
+    norm = math.hypot(bx, bz)
+    mid = (centre[0] + radius * bx / norm, centre[1] + radius * bz / norm)
+    return Part.Arc(_v(p_start, y), _v(mid, y), _v(p_end, y)).toShape()
+
+
+def build_plage(doc, y, haut_tire, bas_pousse, angle_haut=31.0, angle_bas=27.0, debattement=50.0):
+    """Trace la plage de réglage du volant en hauteur et profondeur (voir ``reglage_volant``) dans le plan Y ``y`` : deux axes de colonne, deux arcs, centre de pivot et point A.
+    Un tracé précédent est remplacé. Renvoie ``(texte, zone)``."""
+    from ergonomy_core import reglage_volant as RV
+    zone = RV.plage_hauteur_profondeur(haut_tire, bas_pousse, angle_haut, angle_bas, debattement)
+    old = doc.getObject(PLAGE_GROUP)
+    if old is not None:
+        for o in list(old.Group):
+            doc.removeObject(o.Name)
+        doc.removeObject(old.Name)
+    group = doc.addObject("App::DocumentObjectGroup", PLAGE_GROUP)
+    group.Label = "Plage de réglage du volant"
+    v1, v2, v3, v4 = zone["sommets"]
+    centre = zone["centre"]
+    edges = [Part.makeLine(_v(v1, y), _v(v2, y)), _arc(centre, math.dist(centre, v2), v2, v3, y), Part.makeLine(_v(v3, y), _v(v4, y)), _arc(centre, math.dist(centre, v1), v4, v1, y)]
+    for label, shape in (("Plage de réglage : contour", Part.makeCompound(edges)),
+                         ("Plage de réglage : repères", Part.makeCompound([Part.Vertex(_v(zone["point_a"], y)), Part.Vertex(_v(centre, y)), Part.Vertex(_v(haut_tire, y)),
+                                                                           Part.Vertex(_v(bas_pousse, y))]))):
+        obj = doc.addObject("Part::Feature", "".join(c if c.isalnum() else "_" for c in label))
+        obj.Label = label
+        obj.Shape = shape
+        group.addObject(obj)
+    doc.recompute()
+    text = ("Plage de réglage hauteur + profondeur : centre de pivot X %.1f / Z %.1f, rayons %.1f à %.1f mm (débattement %.1f mm), axes à %.0f° et %.0f° ; point A X %.1f / Z %.1f ; "
+            "X de %.0f à %.0f mm, Z de %.0f à %.0f mm." % (centre[0], centre[1], zone["r_int"], zone["r_ext"], zone["r_ext"] - zone["r_int"], angle_haut, angle_bas, zone["point_a"][0],
+                                                          zone["point_a"][1], min(q[0] for q in zone["sommets"]), max(q[0] for q in zone["sommets"]),
+                                                          min(q[1] for q in zone["sommets"]), max(q[1] for q in zone["sommets"])))
+    return text, zone
+
+
 def build(doc, h_point, seat_height=365.0, params=None, project=None):
     """Calcule et trace la zone du H50 pour le point H ``h_point`` = (X, Y, Z) du véhicule (X vers l'arrière) et la hauteur d'assise : le sol du pied est à Z_H - hauteur d'assise.
     Un tracé précédent est remplacé. Avec ``project`` (dictionnaire de ``projet``), les zones des déplacements haut et bas du siège sont tracées aussi (point H par la loi de
