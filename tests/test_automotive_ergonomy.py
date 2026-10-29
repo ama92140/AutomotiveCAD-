@@ -1138,3 +1138,11 @@ def test_the_wheel_zone_is_drawn_for_the_high_and_low_seat_positions_with_the_ri
     expected = {"haut": [(1033.5, 947.1), (1036.9, 892.0), (931.3, 828.5), (903.2, 837.3), (920.1, 947.1)], "bas": [(1052.8, 880.6), (1055.3, 832.8), (972.5, 790.6), (917.8, 812.6), (931.1, 880.6)]}
     for key, (_h, z) in zone["variants"].items():
         assert max(math.dist(a, b) for a, b in zip(z["vertices"], expected[key])) < 1.0               # zones Haut / Bas du modèle CATIA à moins de 1 mm (point H par la loi de rehausse)
+
+
+def test_the_macro_v34_exports_the_definition_of_wire_and_surface_elements(mock_export):
+    data = X.load(str(mock_export))
+    assert data["generator"].startswith("ExportKnowledge v3.4")
+    nodes = {n["name"]: n for _d, n in X.construction_nodes(data)}
+    assert nodes["Ligne_buste"]["definition"]["Point1"] == {"ref": "Point.1"}          # références par nom : distances, angles, axes et supports pour les translations, rotations, plans…
+    assert nodes["PT_HX"]["definition"] == {}

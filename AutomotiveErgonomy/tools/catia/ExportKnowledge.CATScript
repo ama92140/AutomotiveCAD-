@@ -460,6 +460,42 @@ Function CoordJson(feature, tn)
     If tn = "HybridShapePointCoord" Then CoordJson = CallOut(feature, "GetCoordinates", "", 3)
 End Function
 
+' definition d'un element de fil ou de surface : valeurs et references des proprietes d'automatisation courantes qui repondent (distance et direction d'une translation,
+' angle et axe d'une rotation, points d'une droite, support d'un plan...) ; les references sont donnees par leur nom
+Function DefinitionJson(feature, tn)
+    Dim names, i, v, o, out
+    On Error Resume Next
+    If InStr(tn, "HybridShape") <> 1 Then
+        DefinitionJson = "null"
+        Exit Function
+    End If
+    names = Array("Distance", "Angle", "Axis", "Direction", "Point", "Point1", "Point2", "Origin", "Curve", "Support", "Plane", "Plane1", "Plane2", "ElemToTranslate", "ElemToRotate", "Elem", "Element", "ElemToSymmetry", "Ratio", "Radius", "Length", "Fraction", "Offset", "Orientation", "VectorType", "Reference", "Surface", "Profile", "FirstPoint", "SecondPoint", "StartPoint", "EndPoint", "ReferenceDirection", "Dir", "Normal", "Center", "Limit1", "Limit2", "Type", "Tangency", "Continuity")
+    out = ""
+    For i = 0 To UBound(names)
+        Err.Clear
+        v = Empty
+        v = Eval("feature." & names(i))
+        If Err.Number = 0 Then
+            If Len(out) > 0 Then out = out & ", "
+            If IsArray(v) Then
+                out = out & J(names(i)) & ": " & ArrayJson(v)
+            Else
+                out = out & J(names(i)) & ": " & V2J(v)
+            End If
+        Else
+            Err.Clear
+            Set o = Nothing
+            Set o = Eval("feature." & names(i))
+            If Err.Number = 0 And Not o Is Nothing Then
+                If Len(out) > 0 Then out = out & ", "
+                out = out & J(names(i)) & ": {""ref"": " & J(RefName(o)) & "}"
+            End If
+        End If
+        Err.Clear
+    Next
+    DefinitionJson = "{" & out & "}"
+End Function
+
 Sub EmitNode(kind, name, path, parentPath, typ, idx, feature)
     Dim inputs, params
     If gNodeCount >= 6000 Then
@@ -480,7 +516,7 @@ Sub EmitNode(kind, name, path, parentPath, typ, idx, feature)
         gNodes = gNodes & ", ""activity"": " & V2J(TryProp(feature, "Activity")) & ", ""comment"": " & V2J(TryProp(feature, "Comment"))
     End If
     If Not feature Is Nothing Then
-        gNodes = gNodes & ", ""coordinates"": " & CoordJson(feature, typ) & ", ""resolved"": " & ResolvedJson(feature, typ)
+        gNodes = gNodes & ", ""coordinates"": " & CoordJson(feature, typ) & ", ""resolved"": " & ResolvedJson(feature, typ) & ", ""definition"": " & DefinitionJson(feature, typ)
     End If
     gNodes = gNodes & ", ""inputs"": " & inputs & ", ""parameters"": " & params & "}"
     gNodeCount = gNodeCount + 1
@@ -1133,7 +1169,7 @@ Sub CATMain()
     Set conf = TryObj(CATIA, "SystemConfiguration")
     version = ""
     If Not conf Is Nothing Then version = CStr(TryProp(conf, "Version")) & "." & CStr(TryProp(conf, "Release")) & " SP" & CStr(TryProp(conf, "ServicePack"))
-    gOut = "{" & vbLf & "  ""format"": ""catia-knowledge-export""," & vbLf & "  ""version"": 2," & vbLf & "  ""generator"": ""ExportKnowledge v3.3""," & vbLf
+    gOut = "{" & vbLf & "  ""format"": ""catia-knowledge-export""," & vbLf & "  ""version"": 2," & vbLf & "  ""generator"": ""ExportKnowledge v3.4""," & vbLf
     gOut = gOut & "  ""catia_release"": " & J(version) & "," & vbLf & "  ""exported_document"": " & J(doc.Name) & "," & vbLf & "  ""parts"": [" & vbLf
     firstPart(0) = True
     If tn = "PartDocument" Then
