@@ -39,6 +39,10 @@ def _create(doc):
     add("App::PropertyFloat", "CourseArriereH95", "Décalage du H95 vers l'arrière depuis le Hx du H50, le long de la glissière (mm)", g["travel"]["H95"])
     add("App::PropertyVector", "DeplacementHaut", "Déplacement haut du siège (dX, 0, dZ) en mm", App.Vector(g["riser_up"][0], 0, g["riser_up"][1]))
     add("App::PropertyVector", "DeplacementBas", "Déplacement bas du siège (dX, 0, dZ) en mm", App.Vector(g["riser_down"][0], 0, g["riser_down"][1]))
+    add("App::PropertyVector", "ArcPedale", "Arc de la pédale du H50 : centre à (dX vers l'avant, 0, dZ) du Hx nominal ; le rayon est dans RayonArcPedale", App.Vector(g["pedal_arc"][0], 0, g["pedal_arc"][1]))
+    add("App::PropertyFloat", "RayonArcPedale", "Rayon de l'arc de la pédale (mm)", g["pedal_arc"][2])
+    add("App::PropertyFloat", "DistanceTalonPedale", "Distance talon - point pédale du H50 (mm)", g["heel_pedal_distance"])
+    add("App::PropertyFloat", "AngleTibiaSemelle", "Angle tibia - semelle du H50 (degrés)", g["tibia_sole"])
     add("App::PropertyFloat", "HauteurAssise", "Hauteur d'assise du H50 (mm)", g["seat_height"])
     add("App::PropertyFloat", "AngleVolantBas", "Angle du volant, position basse (degrés)", g["wheel_angles"]["bas"])
     add("App::PropertyFloat", "AngleVolant", "Angle du volant, position nominale (degrés)", g["wheel_angles"]["nominal"])
@@ -56,6 +60,7 @@ def get(doc, create=False):
     return {"hx": (obj.Hx.x, obj.Hx.y, obj.Hx.z) if obj.HxDonne else None, "slide_angle": obj.AngleGlissiere, "slide_step": obj.Cran,
             "travel": {"F05": obj.CourseAvantF05, "H05": obj.CourseAvantH05, "H95": obj.CourseArriereH95},
             "riser_up": (obj.DeplacementHaut.x, obj.DeplacementHaut.z), "riser_down": (obj.DeplacementBas.x, obj.DeplacementBas.z), "seat_height": obj.HauteurAssise,
+            "pedal_arc": (obj.ArcPedale.x, obj.ArcPedale.z, obj.RayonArcPedale), "heel_pedal_distance": obj.DistanceTalonPedale, "tibia_sole": obj.AngleTibiaSemelle,
             "wheel_angles": {"bas": obj.AngleVolantBas, "nominal": obj.AngleVolant, "haut": obj.AngleVolantHaut}, "instantiated": bool(obj.Instancie)}
 
 
@@ -67,6 +72,12 @@ def update(doc, values):
         obj.HxDonne = True
     mapping = {"slide_angle": "AngleGlissiere", "slide_step": "Cran", "seat_height": "HauteurAssise"}
     for key, prop in mapping.items():
+        if key in values:
+            setattr(obj, prop, float(values[key]))
+    if "pedal_arc" in values:
+        obj.ArcPedale = App.Vector(values["pedal_arc"][0], 0, values["pedal_arc"][1])
+        obj.RayonArcPedale = float(values["pedal_arc"][2])
+    for key, prop in (("heel_pedal_distance", "DistanceTalonPedale"), ("tibia_sole", "AngleTibiaSemelle")):
         if key in values:
             setattr(obj, prop, float(values[key]))
     for profile, prop in (("F05", "CourseAvantF05"), ("H05", "CourseAvantH05"), ("H95", "CourseArriereH95")):

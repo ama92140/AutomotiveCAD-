@@ -62,6 +62,7 @@
       "H50 fin de course d'accelerateur (94,7 contre 96,26 deg)",
       "distance talon-pedale 190 / 207 / 182,5 mm"
     ],
-    "valeurs_generiques": "les valeurs des fichiers CATIA (Hx, hauteur d'assise, angle de glissiere 4 deg, courses 55/100/110 mm, angles de volant 27/29/31, deplacements haut/bas +-35 mm) sont generiques : chaque projet les instancie (objet ProjetPDC, commande Architecture PDC > Projet PDC : parametres)"
+    "valeurs_generiques": "les valeurs des fichiers CATIA (Hx, hauteur d'assise, angle de glissiere 4 deg, courses 55/100/110 mm, angles de volant 27/29/31, deplacements haut/bas +-35 mm) sont generiques : chaque projet les instancie (objet ProjetPDC, commande Architecture PDC > Projet PDC : parametres)",
+    "loi_de_rehausse_H50": "les parametres Parametres_rehausse (deltaX/deltaZ_PT_H_Haut et _Bas, par rapport au Hx ; -35/35 et 35/-35 dans l'export du modele zone volant, -15/25 et 13/-25 dans un autre exemplaire) donnent le point de passage de la droite de rehausse haute ou basse, parallele a la glissiere. Le point H du H50 est sur cette droite la ou le point pedale (a 190 mm du talon sur la semelle a 78 deg du tibia, talon au sol a la distance de la courbe de confort) est sur l'arc de la pedale (esquisse Squelette_H50, Cercle.2 : centre a 653,371 mm vers l'avant et 109,017 mm sous le Hx nominal, rayon 174,142 mm). Retrouve H50_Haut (1294,936 ; 532,907) a 0,13 mm et H50_Bas (1314,211 ; 466,454) a 0,53 mm ; implemente par projet.riser_h50"
   }
 }

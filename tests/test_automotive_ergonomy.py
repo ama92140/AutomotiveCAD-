@@ -1057,7 +1057,7 @@ def test_the_slide_law_moves_the_seat_along_the_inclined_line_by_notches():
     f05, h95 = PR.slide_point((1207.0, 400.0), project, "F05"), PR.slide_point((1207.0, 400.0), project, "H95")
     a = math.radians(6.0)
     assert h95 == pytest.approx((1207.0 + 100.0 * math.cos(a), 400.0 - 100.0 * math.sin(a))) and f05 == pytest.approx((1207.0 - 110.0 * math.cos(a), 400.0 + 110.0 * math.sin(a)))
-    points = PR.seat_points(project)
+    points = PR.seat_points(project, rule=False)
     assert points["H50"]["nominal"] == (1207.0, 400.0) and points["H50"]["haut"] == (1207.0 - 35.0, 400.0 + 35.0) and points["H95"]["bas"] == pytest.approx((h95[0] + 35.0, h95[1] - 35.0))
     with pytest.raises(ValueError):
         PR.seat_points(PR.defaults())                                           # Hx non renseigné : valeurs génériques non instanciées
@@ -1100,3 +1100,41 @@ def test_the_architecture_pdc_project_command_instantiates_the_project_and_the_w
     monkeypatch.setattr(cmds, "_ask_volant", lambda default_h: asked.append(default_h) or None)
     cmds.action_volant()
     assert asked == [(1250.0, -350.0, 480.0)]                                      # le volant part du Hx instancié
+
+
+def test_the_riser_law_puts_the_pedal_point_on_the_pedal_arc_like_the_catia_h50_high_and_low_positions(doc):
+    from ergonomy_core import projet as PR
+    from ergonomy_core import projet_doc as PJ
+    project = PR.defaults()
+    project.update(hx=(1300.0, -350.0, 500.0), slide_angle=4.0, seat_height=365.0)        # valeurs du modèle zone volant : rehausse (-35 ; 35) / (35 ; -35)
+    haut, bas = PR.riser_h50(project, "haut"), PR.riser_h50(project, "bas")
+    assert math.dist(haut, (1294.936, 532.907)) < 0.2 and math.dist(bas, (1314.211, 466.454)) < 0.6        # points H50_Haut et H50_Bas du modèle CATIA
+    tan = math.tan(math.radians(4.0))
+    assert haut[1] == pytest.approx(535.0 - (haut[0] - 1265.0) * tan, abs=1e-6) and bas[1] == pytest.approx(465.0 - (bas[0] - 1335.0) * tan, abs=1e-6)     # sur la droite de rehausse
+    points = PR.seat_points(project)
+    assert points["H50"]["haut"] == haut and points["H50"]["bas"] == bas and points["H50"]["nominal"] == (1300.0, 500.0)
+    simple = PR.seat_points(project, rule=False)
+    assert simple["H50"]["haut"] == (1265.0, 535.0) and simple["H95"]["bas"] == pytest.approx((simple["H95"]["nominal"][0] + 35.0, simple["H95"]["nominal"][1] - 35.0))
+    mine = dict(project, riser_up=(-15.0, 25.0), riser_down=(13.0, -25.0))                                  # rehausse (-15 ; 25) / (13 ; -25) d'un autre exemplaire du modèle
+    h2, b2 = PR.riser_h50(mine, "haut"), PR.riser_h50(mine, "bas")
+    assert h2 == pytest.approx((1295.893, 524.238), abs=0.01) and b2 == pytest.approx((1308.791, 475.294), abs=0.01)
+    assert h2[1] == pytest.approx(525.0 - (h2[0] - 1285.0) * tan, abs=1e-6)                                  # le point de passage définit la droite
+    with pytest.raises(ValueError):
+        PR.riser_h50(PR.defaults(), "haut")
+    PJ.update(doc, dict(project, travel={}))
+    got = PJ.get(doc)
+    assert got["pedal_arc"] == (653.371, -109.017, 174.142) and got["heel_pedal_distance"] == 190.0 and got["tibia_sole"] == 78.0
+
+
+def test_the_wheel_zone_is_drawn_for_the_high_and_low_seat_positions_with_the_riser_law(doc):
+    from ergonomy_core import projet as PR
+    from ergonomy_core import volant_doc as VD
+    project = PR.defaults()
+    project.update(hx=(1300.0, -350.0, 500.0))
+    text, zone = VD.build(doc, (1300.0, -350.0, 500.0), 365.0, project=project)
+    group = VD.find_group(doc)
+    assert {o.Label for o in group.Group} >= {"Zone volant : contour", "Zone volant : contour haut", "Zone volant : contour bas"}
+    assert set(zone["variants"]) == {"haut", "bas"} and "Position haut" in text and "Position bas" in text
+    expected = {"haut": [(1033.5, 947.1), (1036.9, 892.0), (931.3, 828.5), (903.2, 837.3), (920.1, 947.1)], "bas": [(1052.8, 880.6), (1055.3, 832.8), (972.5, 790.6), (917.8, 812.6), (931.1, 880.6)]}
+    for key, (_h, z) in zone["variants"].items():
+        assert max(math.dist(a, b) for a, b in zip(z["vertices"], expected[key])) < 1.0               # zones Haut / Bas du modèle CATIA à moins de 1 mm (point H par la loi de rehausse)

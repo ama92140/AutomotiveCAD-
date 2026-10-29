@@ -309,7 +309,7 @@ def action_volant() -> None:
         return
     doc.openTransaction("Zone volant")
     try:
-        text, _zone = volant_doc.build(doc, (values["x"], values["y"], values["z"]), values["seat"], {"angle_volant": values["angle"]})
+        text, _zone = volant_doc.build(doc, (values["x"], values["y"], values["z"]), values["seat"], {"angle_volant": values["angle"]}, project=projet_doc.get(doc))
     except Exception as exc:
         doc.abortTransaction()
         _say("Zone volant", "Calcul impossible : %s" % exc, error=True)

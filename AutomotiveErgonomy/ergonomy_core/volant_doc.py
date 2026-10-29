@@ -73,9 +73,10 @@ def zone_shapes(zone, h, y, params=None):
     return shapes
 
 
-def build(doc, h_point, seat_height=365.0, params=None):
+def build(doc, h_point, seat_height=365.0, params=None, project=None):
     """Calcule et trace la zone du H50 pour le point H ``h_point`` = (X, Y, Z) du véhicule (X vers l'arrière) et la hauteur d'assise : le sol du pied est à Z_H - hauteur d'assise.
-    Un tracé précédent est remplacé. Renvoie ``(texte, zone)``."""
+    Un tracé précédent est remplacé. Avec ``project`` (dictionnaire de ``projet``), les zones des déplacements haut et bas du siège sont tracées aussi (point H par la loi de
+    rehausse ``projet.riser_h50``, angle de volant haut / bas du projet). Renvoie ``(texte, zone)``."""
     zone = V.zone_h50_from_hx((h_point[0], h_point[2]), seat_height=seat_height, params=params)
     old = find_group(doc)
     if old is not None:
@@ -93,10 +94,30 @@ def build(doc, h_point, seat_height=365.0, params=None):
         obj.Label = label
         obj.Shape = shape
         group.addObject(obj)
+    variants = {}
+    if project is not None:
+        from ergonomy_core import projet as PR
+        project = dict(project, hx=tuple(h_point), seat_height=seat_height)
+        for key in ("haut", "bas"):
+            try:
+                h_var = PR.seat_points(project)["H50"][key]
+                z_var = V.zone_h50_from_hx(h_var, floor_z=h_point[2] - seat_height, params=dict(params or {}, angle_volant=project["wheel_angles"][key]))
+            except ValueError:
+                continue
+            variants[key] = (h_var, z_var)
+            for label, shape in zone_shapes(z_var, h_var, h_point[1], params).items():
+                if label == "Zone volant : contour":
+                    obj = doc.addObject("Part::Feature", "Zone_volant_contour_" + key)
+                    obj.Label = "Zone volant : contour %s" % key
+                    obj.Shape = shape
+                    group.addObject(obj)
     doc.recompute()
     xs = [q[0] for q in zone["vertices"]]
     zs = [q[1] for q in zone["vertices"]]
     text = ("Zone d'implantation du centre volant (H50, H en X %.1f / Z %.1f, hauteur d'assise %.0f mm, talon au sol à X %.1f) : X de %.0f à %.0f mm, Z de %.0f à %.0f mm ; "
             "portée minimale %.1f mm, cuisse %.2f° + %.0f°." % (h_point[0], h_point[2], seat_height, zone["talon"][0], min(xs), max(xs), min(zs), max(zs),
                                                                 zone["geometry"]["reach_min"], zone["geometry"]["thigh_real"], (params or V.H50_DEFAULTS).get("angle_cuisse", 4.0)))
+    for key, (h_var, z_var) in variants.items():
+        text += " Position %s : H en X %.1f / Z %.1f, X de %.0f à %.0f mm." % (key, h_var[0], h_var[1], min(q[0] for q in z_var["vertices"]), max(q[0] for q in z_var["vertices"]))
+    zone["variants"] = variants
     return text, zone
