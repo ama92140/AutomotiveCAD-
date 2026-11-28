@@ -17,7 +17,7 @@ powershell -File tools/re/ghidra_headless_import.ps1 `
 ```
 
 Parameters: `-Binary` (required), `-OutDir` (required), `-Project` (default `autoform-re`),
-`-ProjectDir` (Ghidra project location, kept outside the repo), `-GhidraHome`, `-JavaHome`.
+`-ProjectDir` (Ghidra project location, kept outside the repo; default `%LOCALAPPDATA%utoform-reghidra-projects`), `-GhidraHome`, `-JavaHome`.
 
 The wrapper sets `JAVA_HOME`, runs `analyzeHeadless -import ... -overwrite` with auto-analysis, then
 runs `ghidra_scripts/ExportFunctions.java` as post-script. It writes
