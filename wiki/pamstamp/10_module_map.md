@@ -61,7 +61,7 @@ Exécutables : `pamcsm.exe`, `pamcsm_dp.exe`, `pamcsm_sp.exe` (solveur), `Launch
 
 ## Bibliothèques tierces observées
 
-- Runtimes Intel Fortran/OpenMP (distincts de MKL) : `libifcoremd`, `libmmd`, `svml_dispmd`, `libiomp5md` ; MatWizard embarque les mêmes runtimes. Intel MKL (`mkl_core`, `mkl_avx2`, `mkl_avx512`, `mkl_def`, `mkl_rt`…) est présent dans `Solverpython38DLLs` (pile Python embarquée, hors périmètre profilé) ; aucun `mkl_*` directement dans `Solverbin` (vérifié : 0 fichier).
+- Runtimes Intel Fortran/OpenMP (distincts de MKL) : `libifcoremd`, `libmmd`, `svml_dispmd`, `libiomp5md` ; MatWizard embarque les mêmes runtimes. Intel MKL (`mkl_core`, `mkl_avx2`, `mkl_avx512`, `mkl_def`, `mkl_rt`…) est présent dans `Solver\python38\DLLs` (pile Python embarquée, hors périmètre profilé) ; aucun `mkl_*` directement dans `Solver\bin` (vérifié : 0 fichier).
 - MPI : Intel MPI (`Solver\mpirt\impi\2018.3` et `2019.9`, `impi.dll`, `mpiexec`, `libfabric.dll`) ; `libpcmpi64.dll` (HP/Platform MPI) dans GUI `[libpcmpi64.dll:export/HPMPIHP_Comm_id]`.
 - HDF5 : `hdf5.dll`, `hdf5_cpp`, `hdf5_hl` (Solver) et `hdf5dll.dll` (GUI), avec `szip`, `szlibdll`, `zlib1`, `aec`.
 - Datakit : `GUI\dk_converters\dtk_cad2iges.exe` + `dtkConfig.dtk` ; aucune DLL `dtk_*` visible, donc présence sous forme d'exécutable seulement.
