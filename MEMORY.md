@@ -1,0 +1,1 @@
+- [AutoForm RE](wiki/autoform/README.md) : analyse inverse AutoForm AFplus R12F (index, méthode, pistes FreeCAD), branche `feature/autoform-re`.
