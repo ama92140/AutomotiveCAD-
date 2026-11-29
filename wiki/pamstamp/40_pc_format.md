@@ -15,7 +15,7 @@ Corpus : 23 fichiers `*.pc` livrés dans `...\PAM-STAMP\2022.0\Binary-64Bit\Solv
   1. **Directives simples** `MOT valeur...` sur une ligne (`INPUTVERSION`, `SOLVER`, `ANALYSIS`, `UNIT`, `RESTARTFILES`, `DATACHECK`, `SIGNAL`) [EXP_mat185_0.pc@L8-L12].
   2. **Blocs à mots-clés** `NOM / ... END_NOM`, dont le corps est une liste `MOT valeur` en format libre (`RUNEND/`, `OCTRL /`, `TCTRL /`, `ECTRL /`, `CATEXP/`, `PRCTRL/`, `NUMPAR/`) [EXP_mat185_0.pc@L17-L41].
   3. **Cartes à champs fixes** `NOM /` suivies de valeurs en colonnes (largeur 8 ou 16 selon la carte) : `NODE`, `SHELL`, `SOLID`, `MATER`, `PART`, `FUNCT`, `BOUNC`, `RBODY`, `DIS3D`, `SECFO`, `CNTAC`, etc.
-- Le nom de carte est suivi d'un séparateur `/` (avec ou sans espace : `NODE  /`, `RUNEND/`, `PRCTRL/`) ; 24+ types de cartes distincts de ce type recensés (voir §4).
+- Le nom de carte est suivi d'un séparateur `/` (avec ou sans espace : `NODE  /`, `RUNEND/`, `PRCTRL/`) ; une quarantaine de types de cartes distincts recensés (voir §4).
 - Cartes à sous-lignes : une ligne `NAME <texte>` donne le titre de l'entité (382 occurrences) ; les listes d'entités se font par `NOD`/`ELE`/`PART` + identifiants, terminées par `END` [EXP_mat185_0.pc@L261-L264 ; EXP_mat185_0.pc@L271-L273].
 - Marqueur de fin `ENDDATA` : présent dans un seul fichier [EXP_mat185_0.pc@L278] ; donc optionnel.
 - Un en-tête `INPUTVERSION` (2004, 2006, 2008, 2010, 2011, 2022 selon les fichiers) identifie la version du format ; 14 fichiers sur 23 sont en 2022.
@@ -43,7 +43,7 @@ Corpus : 23 fichiers `*.pc` livrés dans `...\PAM-STAMP\2022.0\Binary-64Bit\Solv
 - Une ligne par nœud : identifiant (entier) puis trois coordonnées réelles x, y, z. Exemple : `NODE  /    20177            12.5            -45.             0.0` [EXP_mat185_0.pc@L186 environ ; mm3d_user_damage.pc@L255].
 - Carte la plus volumineuse : 18 481 occurrences sur le corpus (EXP_mat85_all et failtyp12 dominent). Établi.
 - Présumé : x, y, z en unités du système `UNIT`. Les réels peuvent être écrits sans zéro final (`12.5`, `11.`).
-- Un cas particulier de malformation dans un exemple (`21.7.14285714285714`, deux points décimaux, ligne `NODE / 6`) [EXP_mat380_cos3d.pc@L54] : probablement un défaut de l'exemple (non résolu : comment le lecteur le traite).
+- Cas révélateur : `21.7.14285714285714` [EXP_mat380_cos3d.pc@L54] est en fait deux champs de 16 colonnes collés (`21.` puis `7.14285714285714`, ce dernier remplissant exactement 16 caractères). Cela établit des colonnes fixes sans séparateur (présumé : largeur 16).
 
 ### 3.2 Éléments — `SHELL /`, `SOLID /`
 - `SHELL /` : identifiant d'élément, identifiant de PART, puis 4 nœuds (quadrangle) [EXP_mat185_0.pc@L187 ; failtyp12.pc@L6013 : `SHELL /     7596      13    6034    6897    6892       0`, cas triangle avec un nœud nul/répété — présumé].
@@ -66,7 +66,7 @@ Corpus : 23 fichiers `*.pc` livrés dans `...\PAM-STAMP\2022.0\Binary-64Bit\Solv
 - `CNTAC /` : interface de contact (id, type, paramètres dont `T1SL`, `T2SL`, `ISENS`, pénalités) [failtyp12.pc@L12034-L12039]. `CNTAD /` (3) apparaît en support. Présumé uniquement pour la sémantique des paramètres.
 - `DBEAD /` : jonc de retenue (drawbead), spécifique emboutissage, avec lois `CBEND1..8` [STAMP_EXP_fricmo15_cnt_nts.pc@L5770-L5772]. 6 occurrences.
 - `DIS3D /` : discret (ressort/lien 3D) et `SECFO /` : sections de force pour sorties [EXP_Rupmo15_MPCPlink.pc@L950-L966 ; genpro_linear_spring.pc].
-- `THNOD /`, `THELE /` : sorties historiques sur nœud ou élément (`NOD`/`ELE` + `END`) [EXP_mat185_0.pc@L271-L273 pour THELE ; EXP_mat185_0.pc@L275-L278 pour THNOD + `ENDDATA`].
+- `THNOD /`, `THELE /` : sorties historiques sur nœud ou élément (`NOD`/`ELE` + `END`) [EXP_mat185_0.pc@L271-L273 pour THELE ; EXP_mat185_0.pc@L274-L278 pour THNOD + `ENDDATA`].
 
 ## 4. Récurrences et variations entre les 23 decks
 
@@ -86,5 +86,5 @@ Corpus : 23 fichiers `*.pc` livrés dans `...\PAM-STAMP\2022.0\Binary-64Bit\Solv
 
 - Règles exactes de découpage en colonnes de chaque carte (largeurs 8/16, champs collés) : seule la lecture du parseur les établit.
 - Sémantique complète des champs `ISINT`, `ISHG`, `ISTRAT`, `IFROZ`, `ISENS`, `PENKIN`, `TLSTIF`, des cartes `PINCH`, `GENINT`, `TIED`, `SPRGBM`, `LOOKU`, `FRAME`, `GROUP`, `SYMPL`, `CCTRL`.
-- Traitement par le lecteur des lignes anormales (double point décimal dans [EXP_mat380_cos3d.pc@L54]) et rôle exact d'`ENDDATA` (un seul deck).
+- Rôle exact d'`ENDDATA` (un seul deck) et comportement du lecteur en cas de dépassement de largeur de champ.
 - Les numéros de ligne cités avec « environ » sont approximatifs ; ceux sans qualificatif ont été relevés par `grep -n`.
