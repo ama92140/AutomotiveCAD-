@@ -7,9 +7,14 @@ import ghidra.program.model.listing.*;
 public class MultiXrefs extends GhidraScript {
   public void run() throws Exception {
     FunctionManager fm = currentProgram.getFunctionManager();
+    // One pass over all functions: index by name and by entry-point string. First match wins.
+    java.util.Map<String, Function> byKey = new java.util.HashMap<>();
+    for (Function g : fm.getFunctions(true)) {
+      byKey.putIfAbsent(g.getName(), g);
+      byKey.putIfAbsent(g.getEntryPoint().toString(), g);
+    }
     for (String t : getScriptArgs()) {
-      Function f = null;
-      for (Function g : fm.getFunctions(true)) { if (g.getName().equals(t) || g.getEntryPoint().toString().equals(t)) { f = g; break; } }
+      Function f = byKey.get(t);
       if (f == null) { println("NF\t" + t); continue; }
       println("FUNC\t" + f.getName() + "\t" + f.getEntryPoint() + "\tbody=" + f.getBody().getNumAddresses());
       for (Function c : f.getCallingFunctions(monitor)) println("  CALLER\t" + c.getEntryPoint() + "\t" + c.getName());

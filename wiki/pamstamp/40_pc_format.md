@@ -14,7 +14,7 @@ Corpus : 23 fichiers `*.pc` livrés dans `...\PAM-STAMP\2022.0\Binary-64Bit\Solv
 - Trois familles de cartes :
   1. **Directives simples** `MOT valeur...` sur une ligne (`INPUTVERSION`, `SOLVER`, `ANALYSIS`, `UNIT`, `RESTARTFILES`, `DATACHECK`, `SIGNAL`) [EXP_mat185_0.pc@L8-L13].
   2. **Blocs à mots-clés** `NOM / ... END_NOM`, dont le corps est une liste `MOT valeur` en format libre (`RUNEND/`, `OCTRL /`, `TCTRL /`, `ECTRL /`, `CATEXP/`, `PRCTRL/`, `NUMPAR/`) [EXP_mat185_0.pc@L16-L51].
-  3. **Cartes à champs fixes** `NOM /` suivies de valeurs en colonnes (largeur 8 ou 16 selon la carte) : `NODE`, `SHELL`, `SOLID`, `MATER`, `PART`, `FUNCT`, `BOUNC`, `RBODY`, `DIS3D`, `SECFO`, `CNTAC`, etc.
+  3. **Cartes à champs fixes** `NOM /` suivies de valeurs en colonnes (largeur 8 ou 16 selon la carte, *présumé* — voir plus bas) : `NODE`, `SHELL`, `SOLID`, `MATER`, `PART`, `FUNCT`, `BOUNC`, `RBODY`, `DIS3D`, `SECFO`, `CNTAC`, etc.
 - Le nom de carte est suivi d'un séparateur `/` (avec ou sans espace : `NODE  /`, `RUNEND/`, `PRCTRL/`) ; une quarantaine de types de cartes distincts recensés (voir §4).
 - Cartes à sous-lignes : une ligne `NAME <texte>` donne le titre de l'entité (382 occurrences) ; les listes d'entités se font par `NOD`/`ELE`/`PART` + identifiants, terminées par `END` [EXP_mat185_0.pc@L261-L264 pour BOUNC ; EXP_mat185_0.pc@L270-L273 pour THELE].
 - Marqueur de fin `ENDDATA` : présent dans un seul fichier [EXP_mat185_0.pc@L278] ; donc optionnel.

@@ -26,7 +26,7 @@ Ce dossier rassemble les fiches d'une analyse inverse de PAM-STAMP 2022.0 (ESI),
 
 ## 4. Comparaison AutoForm et PAM-STAMP
 
-Les colonnes reprennent uniquement ce que `30_solver_pipeline.md` (PAM-STAMP) et la fiche solveur AutoForm établissent. Le côté AutoForm provient de `wiki/autoform/30_solver_pipeline.md`, `40_af_format.md` et `README.md` (lus dans le worktree voisin `autoform-re`).
+Les colonnes reprennent uniquement ce que `30_solver_pipeline.md` (PAM-STAMP) et la fiche solveur AutoForm établissent. Le côté AutoForm provient de `wiki/autoform/30_solver_pipeline.md`, `40_af_format.md` et `README.md` (lus dans le worktree voisin `autoform-re` — fiches d'une branche non fusionnée, non vérifiables depuis cette branche).
 
 | Axe | AutoForm AFplus R12F | PAM-STAMP 2022.0 |
 |---|---|---|
@@ -36,14 +36,14 @@ Les colonnes reprennent uniquement ce que `30_solver_pipeline.md` (PAM-STAMP) et
 | Format d'entrée | `.af` : variante A (table de presse ASCII `#Mesh` / `Points` / `Normals` / `Facets`) établie sur échantillons ; variante B (projet) conteneur de la famille HDF5, signature traitée comme hypothèse, disposition non résolue. | `.pc` : deck ASCII lisible, mots-clés en colonne 1, cartes à champs fixes (largeurs 8/16 présumées), commentaires `$`, versionné par `INPUTVERSION` (2004 à 2022) ; établi sur 23 exemples. Vérification côté analyseur du binaire différée. |
 | Format résultat | Non traité par les fiches AutoForm au-delà du conteneur projet HDF5 hypothétique. | Écriture des résultats ERF sur HDF5 présumée d'après les noms (`libcsm_erf_dp`, `erf_*`, `erfiolib`, `hdf5.dll`) [libcsm_erf_dp.dll:export/CERF_CREATE_EXTLINKS] ; format d'octets non analysé, non vérifié. |
 
-Constat transversal (établi) : les deux produits séparent le noyau de calcul de l'interface et ne communiquent avec lui que par fichiers ou conteneur ; seul PAM-STAMP expose en clair son entrée de calcul (deck texte).
+Constat transversal (présumé) : les deux produits séparent le noyau de calcul de l'interface — établi pour PAM-STAMP par l'absence d'imports croisés [10_module_map.md], seulement présumé pour AutoForm. PAM-STAMP expose un deck d'entrée complet en clair (texte) ; côté AutoForm, seule la variante A (table de presse ASCII) est lisible, le projet `.af` restant un conteneur de la famille HDF5.
 
 ## 5. Pistes pour le workbench FreeCAD
 
 Pistes en aval, sans code ici. Plusieurs reposent sur de l'inférence ; les réserves sont rappelées.
 
 1. **Format d'entrée texte lisible pour l'interop et le diff** (source : `40_pc_format.md`, établi). Le deck `.pc` est un ASCII commenté, cartes nommées et versionné par `INPUTVERSION`, donc versionnable avec Git et comparable par `diff`. Piste : exporter le modèle de simulation FreeCAD vers un deck texte analogue (nœuds, éléments, matériaux, conditions limites, contact) plutôt que vers un binaire opaque. Réserve : règles de colonnes exactes non résolues.
-2. **Choix explicite ou implicite selon le cas d'emboutissage** (source : `30_solver_pipeline.md` §2 et §6). PAM-STAMP bascule entre les deux modes par un drapeau global unique, AutoForm est incrémental implicite. Piste : le connecteur de simulation expose un paramètre de schéma (explicite pour dynamique, impact et fort contact ; implicite pour quasi-statique) plutôt qu'un solveur figé. Réserve : sémantique physique de l'implicite PAM-STAMP non résolue.
+2. **Choix explicite ou implicite selon le cas d'emboutissage** (source : `30_solver_pipeline.md` §2 et §6). PAM-STAMP bascule entre les deux modes par un drapeau global unique ; AutoForm semble incrémental implicite (présumé). Piste : le connecteur de simulation expose un paramètre de schéma (explicite pour dynamique, impact et fort contact ; implicite pour quasi-statique) plutôt qu'un solveur figé. Réserve : sémantique physique de l'implicite PAM-STAMP non résolue.
 3. **Connecteur de simulation structuré comme le pilotage observé** (source : `30_solver_pipeline.md` §3 et §4, avec la fiche AutoForm ; inspiration Salome). Cycle explicite force, pas stable global (minimum de plusieurs contributions : élément, contact, mass scaling), sorties et critères d'arrêt convergeant en un point unique ; côté AutoForm, rejet de pas avec rollback. Piste : un squelette de pilote où le calcul du pas critique, les sorties périodiques et les arrêts (temps, course d'outil, limite CPU) sont des étapes séparées et testables. Réserve : intégration réelle des noyaux physiques présumée.
 4. **Lecture du format résultat ERF/HDF5** (source : `10_module_map.md`, présumé). Les résultats passent par une couche ERF au-dessus de HDF5 (liens externes `CERF_CREATE_EXTLINKS`). Piste : un lecteur de résultats basé sur HDF5 pour visualiser un maillage et des champs dans FreeCAD, et un stockage HDF5 versionné pour les résultats FreeCAD, en gardant `.FCStd` pour la géométrie. Réserve : structure des groupes ERF non analysée ; analyse sur échantillons de résultats à mener d'abord.
 5. **Sélection de chemin de calcul et exécution distribuée découplées du noyau** (source : `30_solver_pipeline.md` §2 et §6 ; `10_module_map.md`). Dispatch à l'exécution (multiversionnage CPU présumé), enveloppe MPI `MPW_*`, lecture XML de pilotage par `SolverFramework`. Piste : isoler, dans le connecteur, une couche mince « lancement et communication » (processus ou MPI) distincte du modèle, conformément au principe noyau léger + plugins. Réserve : rôle de `SolverFramework` présumé d'après les noms.
@@ -58,6 +58,6 @@ Pistes en aval, sans code ici. Plusieurs reposent sur de l'inférence ; les rés
 ## 7. Limites
 
 - Analyse statique uniquement ; aucune exécution du solveur, comportements d'exécution non vérifiés.
-- Seule la boucle explicite `FUN_185809eb0` et `PAMTSTEP` sont décompilées ; implicite, noyaux physiques, OpenMP et solveur linéaire restent non résolus (voir `30_solver_pipeline.md` §8).
+- Les fonctions dont la structure de contrôle a été lue sont le sélecteur `PAMCSM_SOLVE`, le répartiteur `PAMSOL`, la boucle explicite `FUN_185809eb0` et le calcul de pas `PAMTSTEP`/`FUN_18580c440` ; l'entrée implicite `IMP_SOLUTION_STATIC_NL` n'est connue que par sa liste d'appelés. Noyaux physiques, topologie de l'implicite, OpenMP et solveur linéaire restent non résolus (voir `30_solver_pipeline.md` §8).
 - Format `.pc` établi sur les exemples livrés ; format des résultats ERF non analysé en détail.
 - La comparaison AutoForm repose sur les fiches de `wiki/autoform/` (autre branche), non revérifiées sur le binaire AutoForm.

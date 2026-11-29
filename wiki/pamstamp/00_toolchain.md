@@ -15,14 +15,14 @@ Cadre : analyse d'interopérabilité et d'apprentissage (mécanismes et rôles u
 
 - `extract_pe_metadata.ps1` : triage PE d'un répertoire (taille, exports, dépendances, RTTI MSVC par balayage d'octets) vers un CSV. Paramètre `-BinDir` ; le script n'est pas récursif, il est donc lancé par sous-répertoire (GUI, IOlib, MatWizard, Optimizer, Solver\bin, Solver\bin\lib*, etc.). Les DLL tierces dont le nom commence par `mkl|Qt|boost|hoops|xerces|tbb|msvcp|vcruntime|concrt|vcomp|libiomp` sont exclues du CSV (MKL, `mkl_*`, n'apparaît que dans `Solver\python38\DLLs`, non profilé) ; elles sont recensées à part dans la carte des modules.
 - `ghidra_headless_import.ps1` : import headless + export de la liste des fonctions (`-Project`, `-ProjectDir`, `-OutDir`).
-- `ghidra_scripts/` : `ExportFunctions.java`, `DecompileFunction.java`, `FunctionXrefs.java`, `SearchStrings.java` (requêtes sur le projet).
+- `ghidra_scripts/` : `ExportFunctions.java`, `DecompileFunction.java`, `FunctionXrefs.java`, `SearchStrings.java`, plus `MultiXrefs.java` (appelants/appelés de plusieurs fonctions) et `MultiDecomp.java` (décompilation de plusieurs fonctions en une session) — requêtes sur le projet.
 
 ## Paramètres propres à PAM-STAMP
 
-- Projet Ghidra : `pamstamp-re`, dans `C:\Users\ama92\AppData\Local\pamstamp-re\ghidra-projects` (hors dépôt, ne pas committer).
+- Projet Ghidra : `pamstamp-re`, dans `%LOCALAPPDATA%\pamstamp-re\ghidra-projects` (hors dépôt, ne pas committer).
 - Gros binaires : `GHIDRA_HEADLESS_MAXMEM=20G`.
-- Note : le cœur solveur `libcsm_core_dp.dll` (≈ 140 Mo, 24 167 exports) est en cours d'analyse dans le projet `pamstamp-re` pour la tâche 3. La tâche 1 (carte des modules) n'utilise que les métadonnées PE (dumpbin) et ne touche pas à ce projet.
-- Validation de la chaîne headless sur une petite DLL PAM-STAMP : non rejouée dans la tâche 1 pour ne pas concurrencer le job Ghidra en cours ; statut non résolu jusqu'à la fin de ce job.
+- Note : le cœur solveur `libcsm_core_dp.dll` (≈ 147 Mo / 140 Mio, 24 167 exports) a été importé et analysé dans le projet `pamstamp-re` (base analysée ≈ 1,4 Go) ; il est ensuite interrogé sans ré-analyse (`-process … -noanalysis`). La carte des modules n'utilise, elle, que les métadonnées PE (dumpbin) et ne touche pas à ce projet.
+- Validation de la chaîne headless : confirmée par l'import et l'analyse complète de `libcsm_core_dp.dll`, puis par les requêtes `-noanalysis` (décompilation, xrefs, recherche de chaînes) ayant produit `30_solver_pipeline.md`.
 
 ## Conventions
 
