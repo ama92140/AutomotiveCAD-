@@ -10,7 +10,7 @@ param(
     [Parameter(Mandatory = $true)][string]$Binary,
     [string]$Project = 'autoform-re',
     [Parameter(Mandatory = $true)][string]$OutDir,
-    [string]$ProjectDir = (Join-Path $env:LOCALAPPDATA 'autoform-re/ghidra-projects'),
+    [string]$ProjectDir = (Join-Path $(if ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } elseif ($env:USERPROFILE) { $env:USERPROFILE } else { 'C:/Tools' }) 'autoform-re/ghidra-projects'),
     [string]$GhidraHome = 'C:/Tools/ghidra1214/ghidra_12.1.4_PUBLIC',
     [string]$JavaHome = 'C:/Tools/jdk25/jdk-25.0.5.1+2'
 )

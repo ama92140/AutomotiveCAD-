@@ -10,7 +10,7 @@ Le suffixe `.af` recouvre au moins **deux formats sans rapport structurel** :
 | Variante | Origine des preuves | Conteneur |
 |---|---|---|
 | **A. `.af` « table de presse »** (maillage) | 4 échantillons livrés dans `ProgramData\AutoForm\AFplus\R12F\presses\` | **ASCII**, sections nommées |
-| **B. `.af` « projet / simulation »** | code décompilé de `Persistence_AfhFile.dll` / `Persistence_AfFileIO.dll` ; **aucun échantillon sur disque** | **binaire**, famille HDF5 (signature propre 16 octets) |
+| **B. `.af` « projet / simulation »** | code décompilé de `Persistence_AfhFile.dll` / `Persistence_AfFileIO.dll` ; **aucun échantillon sur disque** | **binaire**, famille HDF5 (signature propre de 16 octets : hypothèse H-B1, non établie) |
 
 Tout ce qui suit indique explicitement la variante. Les conclusions de A ne s'appliquent pas à B et inversement.
 
@@ -98,5 +98,5 @@ Aucun échantillon de ce type n'est présent sur le disque : **toutes les affirm
 
 1. Obtenir un `.af` projet non sensible (ou en générer un via l'application) et vérifier les 16 premiers octets, la position de la signature HDF5 et l'enchaînement superblock.
 2. Si un tel fichier existe, `h5dump -n`/`h5ls` (lecture seule) peut échouer à cause de la signature modifiée ; tester sur une copie avec les 16 octets remplacés est une piste (sur copie uniquement, jamais sur l'original).
-3. Tracer les appelants de la fonction de test de signature (FUN_18001b600) et du pilote `AFH_drv_*` pour fixer le décalage.
+3. Tracer les appelants de la fonction de test d'un fichier AFD (FUN_18001b600 ; hypothèse : signature du `.af` projet, H-B1) et du pilote `AFH_drv_*` pour fixer le décalage.
 4. Identifier le lecteur du format `#Mesh` (probablement un module de géométrie d'outillage de presse) pour confirmer la grammaire de la variante A.

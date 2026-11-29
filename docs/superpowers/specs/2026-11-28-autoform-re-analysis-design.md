@@ -1,7 +1,7 @@
 # Analyse par rétro-ingénierie d'AutoForm AFplus R12F
 
 **Date :** 2026-11-28
-**Branche :** feature/as-p0-core
+**Branche :** feature/as-p0-core (exécuté sur la branche feature/autoform-re, worktree)
 **Statut :** design — en attente de validation humaine
 
 ## Intention et pourquoi

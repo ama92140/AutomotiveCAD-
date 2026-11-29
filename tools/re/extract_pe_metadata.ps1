@@ -12,12 +12,14 @@ param(
     [string]$Dumpbin = ''
 )
 
+if (-not (Test-Path -LiteralPath $BinDir)) { throw "BinDir not found: $BinDir" }
+
 # Locate dumpbin: explicit param, PATH, then any Visual Studio install.
 if (-not $Dumpbin) {
     $cmd = Get-Command dumpbin -ErrorAction SilentlyContinue
     if ($cmd) { $Dumpbin = $cmd.Source }
     else {
-        $Dumpbin = (Get-ChildItem 'C:\Program Files*\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe' -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+        $Dumpbin = (Get-ChildItem 'C:\Program Files*\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe' -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1).FullName
     }
 }
 if (-not $Dumpbin -or -not (Test-Path $Dumpbin)) { throw 'dumpbin not found' }

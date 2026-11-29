@@ -1,5 +1,7 @@
 # Analyse RE d'AutoForm AFplus R12F — Plan d'implémentation
 
+> Exécuté sur la branche `feature/autoform-re` (worktree).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Comprendre le fonctionnement interne d'AutoForm AFplus R12F (pipeline de forming + algos clés) par RE statique/dynamique, en traçant chaque conclusion à une preuve, pour nourrir le workbench FreeCAD.
