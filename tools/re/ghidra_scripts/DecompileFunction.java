@@ -30,15 +30,18 @@ public class DecompileFunction extends GhidraScript {
 
         int timeout = args.length >= 2 ? Integer.parseInt(args[1]) : 120;
         DecompInterface decomp = new DecompInterface();
-        decomp.openProgram(currentProgram);
-        DecompileResults res = decomp.decompileFunction(f, timeout, monitor);
-        if (res != null && res.decompileCompleted()) {
-            println("=== DECOMPILED C ===");
-            println(res.getDecompiledFunction().getC());
-        } else {
-            println("DECOMP FAILED: " + (res != null ? res.getErrorMessage() : "null"));
+        try {
+            decomp.openProgram(currentProgram);
+            DecompileResults res = decomp.decompileFunction(f, timeout, monitor);
+            if (res != null && res.decompileCompleted()) {
+                println("=== DECOMPILED C ===");
+                println(res.getDecompiledFunction().getC());
+            } else {
+                println("DECOMP FAILED: " + (res != null ? res.getErrorMessage() : "null"));
+            }
+        } finally {
+            decomp.dispose();
         }
-        decomp.dispose();
     }
 
     private Function resolve(String target) {
