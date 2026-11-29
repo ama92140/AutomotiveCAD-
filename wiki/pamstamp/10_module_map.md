@@ -4,7 +4,7 @@ Racine : `C:\Program Files\ESI Group\PAM-STAMP\2022.0\` (lecture seule). Méthod
 
 ## Vue d'ensemble
 
-`Binary-64Bit` contient six groupes fonctionnels ; `Common` et `SolverManager` sont à la racine 2022.0. Décompte brut des fichiers (Python 3.8 embarqué, MPI Intel et CRT inclus) : GUI 99 DLL / 39 EXE, Solver 233 DLL / 56 EXE, IOlib 6 / 1, MatWizard 6 / 1, Optimizer 5 / 10, BM-Stamp 0 / 0. Le CSV de profilage (hors dépôt) couvre 176 DLL au niveau de chaque dossier de modules PAM-STAMP, hors tierces filtrées et hors `python38`, `ucrt`, `mpirt`.
+`Binary-64Bit` contient six groupes fonctionnels ; `Common` et `SolverManager` sont à la racine 2022.0. Décompte brut des fichiers (Python 3.8 embarqué, MPI Intel et CRT inclus) : GUI 99 DLL / 39 EXE, Solver 233 DLL / 56 EXE, IOlib 6 / 1, MatWizard 6 / 1, Optimizer 5 / 10, BM-Stamp 0 / 0. Le CSV de profilage (hors dépôt) couvre 176 DLL au niveau de chaque dossier de modules PAM-STAMP, hors tierces filtrées et hors `python38`, `ucrt`, `mpirt`. L'écart avec les 233 DLL brutes du Solver (≈ 120 DLL non profilées) correspond à la pile Python 3.8 embarquée (`Solver\python38`, dont MKL), aux CRT `ucrt` (42), à Intel MPI (`mpirt`) et à `engines-1_1` (OpenSSL), plus les tierces filtrées par le script.
 
 | Groupe | Contenu | DLL profilées | Rôle |
 |---|---|---|---|
@@ -26,19 +26,19 @@ Les bibliothèques de calcul existent en variantes `_dp` (double précision) et 
 | `libcsm_core_dp.dll` / `_sp` (≈ 147 Mo) | cœur du solveur : 24 167 exports de style Fortran (éléments, conditions limites, champs) | `[libcsm_core_dp.dll:export/ACOUS_BC_ELEM_F]`, `[libcsm_core_dp.dll:export/ACCEL4]` |
 | `libcsm_plugin_dp.dll` | adaptateur du cœur au framework solveur (fabrique `createSolver`) | `[libcsm_plugin_dp.dll:export/createSolver]`, `[libcsm_plugin_dp.dll:rtti/SMXSolver]` |
 | `SolverFramework.dll` | pilote d'exécution (driver, MPI, lecture XML Xerces) | `[SolverFramework.dll:export/?Execute@Driver@@QEAAHPEAVMPIManager@@@Z]` |
-| `libcsm_metal_dp.dll` | lois de comportement métal, via le parseur de modèles `epcparser.dll` | `[libcsm_metal_dp.dll:export/CMETAL_GETHV]`, `[epcparser.dll:rtti/MMAT]` |
+| `libcsm_metal_dp.dll` | lois de comportement métal (présumé), via le parseur de modèles `epcparser.dll` | `[libcsm_metal_dp.dll:export/CMETAL_GETHV]`, `[epcparser.dll:rtti/MMAT]` |
 | `libcsm_ioinv_dp.dll` | lecture du modèle d'entrée (conditions limites, flexion, serre-flan) | `[libcsm_ioinv_dp.dll:export/CIOINV_GETMESH]`, `[libcsm_ioinv_dp.dll:rtti/BCBlock]` |
 | `libstamp\libcsm_iosl_dp.dll` | E/S par domaine (variantes `libstamp`, `libcomposite`, `libvps`) | `[libcsm_iosl_dp.dll:export/CIOSL_COUNTMESH]` |
 | `libuser\libcsm_user_dp.dll` | points d'entrée pour matériaux utilisateur | `[libcsm_user_dp.dll:export/IMP_USRMAT180_SLV]` |
 | `libepy38\libcsm_epy_dp.dll` | évaluateur d'expressions Python 3.8 | `[libcsm_epy_dp.dll:export/EPY_EVALUATOR_CREATE]` |
-| `libcsm_erf_dp.dll`, `erf_*` | écriture des résultats (ERF sur HDF5) | `[libcsm_erf_dp.dll:export/CERF_CREATE_EXTLINKS]`, `[erf_cpp_dp.dll:export/?Accept@ErfBlockBase@@UEAA?AW4_ErfErrorCode@@AEAVErfBaseVisitor@@@Z]` |
+| `libcsm_erf_dp.dll`, `erf_*` | écriture des résultats ERF sur HDF5 (présumé) | `[libcsm_erf_dp.dll:export/CERF_CREATE_EXTLINKS]`, `[erf_cpp_dp.dll:export/?Accept@ErfBlockBase@@UEAA?AW4_ErfErrorCode@@AEAVErfBaseVisitor@@@Z]` |
 | `libcsm_sdm_dp.dll`, `SimulationDataModel.dll`, `CATGEN.dll` | modèle de données de simulation partagé | `[libcsm_sdm_dp.dll:export/FCATGEN_ASSIGN_COMPONENT]`, `[SimulationDataModel.dll:rtti/FieldProfile]` |
 | `libcsm_acv_dp.dll` | acoustique / éléments de frontière (présumé) | `[libcsm_acv_dp.dll:export/CACV_BEM_ENTRY]` |
 | `libfpm{sp,dp}_{sp,dp}.dll` | méthode de particules (présumé) | `[libfpmdp_dp.dll:export/FPM_GET_SIZE_PARTICLES]` |
 | `MEC.dll`, `MECPlugin.dll`, `Ann.dll` | contact / voisinage (présumé) | `[MEC.dll:export/MEC_C_Compute_Distance]`, `[Ann.dll:export/?tri_ann@@YAXPEAJPEAPEAXJ@Z]` |
 | `PCReader.dll` | lecture de référentiels de maillage du modèle (présumé) | `[PCReader.dll:rtti/PCReader]`, `[PCReader.dll:rtti/MeshReference]` |
-| `FMIPlugin.dll`, `FTireVPSController.dll` | co-simulation FMI / pneumatique | `[FMIPlugin.dll:rtti/PluginFmiSolver]`, `[FTireVPSController.dll:export/ftdCalculateForces]` |
-| `rayon.dll` (86 Mo) | bibliothèque monolithique liée à Ann/MEC/HDF5 ; rôle non résolu | `[rayon.dll:export/?ASCII_OP4_READ_DAMPING_VALUES@@YA_J]` |
+| `FMIPlugin.dll`, `FTireVPSController.dll` | co-simulation FMI / pneumatique (présumé) | `[FMIPlugin.dll:rtti/PluginFmiSolver]`, `[FTireVPSController.dll:export/ftdCalculateForces]` |
+| `rayon.dll` (86 Mo) | bibliothèque monolithique liée à Ann/MEC/HDF5 ; rôle non résolu | `[rayon.dll:export/?ALLOCATEMAINZONENAME@@YAPEADXZ]` |
 | `libpels.dll` (214 Mo) | BLAS/LAPACK embarqués + couche de licence ; licence non analysée | `[libpels.dll:export/CAXPY]`, `[libpels.dll:export/CBDSQR]` |
 
 Exécutables : `pamcsm.exe`, `pamcsm_dp.exe`, `pamcsm_sp.exe` (solveur), `LaunchSTAMP_Solver-x64.exe` (lanceur), `xmx.exe`, `WinTail.exe` (suivi de log).
@@ -61,7 +61,7 @@ Exécutables : `pamcsm.exe`, `pamcsm_dp.exe`, `pamcsm_sp.exe` (solveur), `Launch
 
 ## Bibliothèques tierces observées
 
-- Intel Fortran/MKL-famille : `libifcoremd`, `libmmd`, `svml_dispmd`, `libiomp5md` (OpenMP) ; MatWizard embarque les mêmes runtimes. Aucune DLL `mkl_*` n'est présente au niveau profilé.
+- Runtimes Intel Fortran/OpenMP (distincts de MKL) : `libifcoremd`, `libmmd`, `svml_dispmd`, `libiomp5md` ; MatWizard embarque les mêmes runtimes. Intel MKL (`mkl_core`, `mkl_avx2`, `mkl_avx512`, `mkl_def`, `mkl_rt`…) est présent dans `Solverpython38DLLs` (pile Python embarquée, hors périmètre profilé) ; aucun `mkl_*` directement dans `Solverbin` (vérifié : 0 fichier).
 - MPI : Intel MPI (`Solver\mpirt\impi\2018.3` et `2019.9`, `impi.dll`, `mpiexec`, `libfabric.dll`) ; `libpcmpi64.dll` (HP/Platform MPI) dans GUI `[libpcmpi64.dll:export/HPMPIHP_Comm_id]`.
 - HDF5 : `hdf5.dll`, `hdf5_cpp`, `hdf5_hl` (Solver) et `hdf5dll.dll` (GUI), avec `szip`, `szlibdll`, `zlib1`, `aec`.
 - Datakit : `GUI\dk_converters\dtk_cad2iges.exe` + `dtkConfig.dtk` ; aucune DLL `dtk_*` visible, donc présence sous forme d'exécutable seulement.

@@ -13,7 +13,7 @@ Cadre : analyse d'interopérabilité et d'apprentissage (mécanismes et rôles u
 
 ## Scripts (`tools/re/`)
 
-- `extract_pe_metadata.ps1` : triage PE d'un répertoire (taille, exports, dépendances, RTTI MSVC par balayage d'octets) vers un CSV. Paramètre `-BinDir` ; le script n'est pas récursif, il est donc lancé par sous-répertoire (GUI, IOlib, MatWizard, Optimizer, Solver\bin, Solver\bin\lib*, etc.). Les DLL tierces dont le nom commence par `mkl|Qt|boost|hoops|xerces|tbb|msvcp|vcruntime|concrt|vcomp|libiomp` sont exclues du CSV ; elles sont recensées à part dans la carte des modules.
+- `extract_pe_metadata.ps1` : triage PE d'un répertoire (taille, exports, dépendances, RTTI MSVC par balayage d'octets) vers un CSV. Paramètre `-BinDir` ; le script n'est pas récursif, il est donc lancé par sous-répertoire (GUI, IOlib, MatWizard, Optimizer, Solver\bin, Solver\bin\lib*, etc.). Les DLL tierces dont le nom commence par `mkl|Qt|boost|hoops|xerces|tbb|msvcp|vcruntime|concrt|vcomp|libiomp` sont exclues du CSV (MKL, `mkl_*`, n'apparaît que dans `Solver\python38\DLLs`, non profilé) ; elles sont recensées à part dans la carte des modules.
 - `ghidra_headless_import.ps1` : import headless + export de la liste des fonctions (`-Project`, `-ProjectDir`, `-OutDir`).
 - `ghidra_scripts/` : `ExportFunctions.java`, `DecompileFunction.java`, `FunctionXrefs.java`, `SearchStrings.java` (requêtes sur le projet).
 
