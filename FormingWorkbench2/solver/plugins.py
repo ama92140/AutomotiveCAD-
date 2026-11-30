@@ -52,14 +52,22 @@ CALLBACK_NAMES = [
 class PluginRegistry:
     """Collects hook callables and dispatches calls to them."""
 
-    def __init__(self):
+    def __init__(self, with_defaults: bool = False):
+        self._with_defaults = with_defaults
         self.callbacks: Dict[str, List] = {name: [] for name in CALLBACK_NAMES}
         self.modules: List[Any] = []
+        self.load_errors: List[tuple] = []
+        if with_defaults:
+            self.register_module(sys.modules[__name__])
 
     def clear(self):
+        """Drop all plugins; re-install the default no-ops if enabled."""
         for name in CALLBACK_NAMES:
             self.callbacks[name] = []
         self.modules = []
+        self.load_errors = []
+        if self._with_defaults:
+            self.register_module(sys.modules[__name__])
 
     def register_module(self, module):
         for name in CALLBACK_NAMES:
@@ -87,16 +95,19 @@ class PluginRegistry:
                 spec.loader.exec_module(module)
                 self.register_module(module)
                 count += 1
-            except Exception:
+            except Exception as exc:
                 sys.modules.pop(spec.name, None)
+                self.load_errors.append((filename, repr(exc)))
         return count
 
     def call(self, name: str, *args, **kwargs) -> list:
-        """Call every callback registered under ``name``; return results."""
+        """Call every callback registered under ``name``; return results.
+
+        On a registry created with defaults, the default callback result sits
+        at index 0 of the returned list. Consumers must reduce each hook with
+        its own neutral element (product -> 1.0, sum -> 0.0).
+        """
         return [fn(*args, **kwargs) for fn in self.callbacks.get(name, [])]
-
-
-REGISTRY = PluginRegistry()
 
 
 # Default implementations: no-ops (friction is a neutral multiplier).
@@ -136,8 +147,5 @@ def fc_post_increment(ctx):
     return None
 
 
-def install_defaults():
-    REGISTRY.register_module(sys.modules[__name__])
-
-
-install_defaults()
+# Created last so the default callbacks above exist when it self-registers.
+REGISTRY = PluginRegistry(with_defaults=True)
