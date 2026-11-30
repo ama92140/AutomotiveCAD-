@@ -1,1 +1,2 @@
 - [AutoForm RE](wiki/autoform/README.md) : analyse inverse AutoForm AFplus R12F (index, méthode, pistes FreeCAD), branche `feature/autoform-re`.
+- [FormingWorkbench2](wiki/formingworkbench2.md) : workbench d'emboutissage clean-room (pilotage explicite/implicite inspiré de la RE, deck `FORMINGDECK 2`, résultats HDF5/JSON), branche `feature/formingworkbench2`.
