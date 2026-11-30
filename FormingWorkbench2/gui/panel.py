@@ -8,7 +8,7 @@ _dock = None
 
 
 def _build():
-    from PySide import QtCore, QtWidgets
+    from PySide import QtWidgets
 
     class _Panel(QtWidgets.QWidget):
         def __init__(self):
@@ -46,12 +46,20 @@ def _build():
             from FormingWorkbench2.gui import commands
             self.cancel = False
             self.bar.setValue(0)
-            project = commands._project()
-            out, _ = commands.run_solver(
-                project, progress=self._progress,
-                should_cancel=lambda: self.cancel)
-            self.fill(out.history)
-            project.Document.recompute()
+            self.run_btn.setEnabled(False)
+            try:
+                project = commands._project()
+                out, _ = commands.run_solver(
+                    project, progress=self._progress,
+                    should_cancel=lambda: self.cancel)
+                self.fill(out.history)
+                project.Document.recompute()
+            except Exception as exc:  # never propagate into the Qt slot
+                QtWidgets.QMessageBox.warning(
+                    self, "Forming 2", "Échec du calcul : %s" % exc)
+            finally:
+                self.bar.setValue(0)
+                self.run_btn.setEnabled(True)
 
     return _Panel()
 
@@ -60,13 +68,13 @@ def show(page=None):
     """Open/raise the dock; ``page`` is "settings", "history" or None."""
     global _dock
     import FreeCADGui as Gui
-    from PySide import QtWidgets
+    from PySide import QtCore, QtWidgets
     if _dock is None:
         _dock = _build()
         mw = Gui.getMainWindow()
         dw = QtWidgets.QDockWidget("Forming 2", mw)
         dw.setWidget(_dock)
-        mw.addDockWidget(0x2, dw)  # Qt.RightDockWidgetArea
+        mw.addDockWidget(QtCore.Qt.RightDockWidgetArea, dw)
         _dock._dw = dw
     _dock._dw.show()
     _dock._dw.raise_()

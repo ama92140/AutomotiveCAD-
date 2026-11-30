@@ -4,6 +4,13 @@ COLUMNS = ["Phase", "Index", "Sous-index", "Residu", "dt", "Decision",
            "Temps"]
 
 
+def _fmt(value, spec):
+    """Format ``value`` with ``spec``; tolerate None (returns "")."""
+    if value is None:
+        return ""
+    return spec % value
+
+
 def history_rows(history):
     """Format a ``SolverHistory`` into rows of strings (one per event)."""
     rows = []
@@ -12,9 +19,9 @@ def history_rows(history):
             str(e["phase"]),
             str(e["index"]),
             str(e["sub_index"]),
-            "%.3e" % e["residual"],
-            "%.6g" % e["dt"],
+            _fmt(e["residual"], "%.3e"),
+            _fmt(e["dt"], "%.6g"),
             str(e["decision"]),
-            "%.6g" % e["time"],
+            _fmt(e["time"], "%.6g"),
         ])
     return rows
