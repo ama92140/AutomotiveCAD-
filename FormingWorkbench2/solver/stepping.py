@@ -27,7 +27,7 @@ def stop_reason(state, controls, elapsed_s: float, cancelled: bool):
         return "USER"
     if controls.cpu_limit_s > 0 and elapsed_s >= controls.cpu_limit_s:
         return "CPU"
-    if state.time >= controls.stop_time:
+    if controls.stop_time > 0 and state.time >= controls.stop_time:
         return "END_TIME"
     if (controls.stop_stroke > 0
             and getattr(state, "stroke", 0.0) >= controls.stop_stroke):

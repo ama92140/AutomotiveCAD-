@@ -5,6 +5,7 @@ string is not produced here: the implicit solver sets it when the restart
 budget is exhausted.
 """
 from enum import Enum
+from typing import Optional
 
 
 class Status(Enum):
@@ -14,7 +15,8 @@ class Status(Enum):
     BAD_CONVERGENCE = "bad_convergence"
 
 
-def evaluate(residual: float, prev_residual, iteration: int,
+def evaluate(residual: float, prev_residual: Optional[float],
+             iteration: int,
              controls) -> Status:
     """Classify one equilibrium iteration from its force residual."""
     if residual < controls.force_tol:

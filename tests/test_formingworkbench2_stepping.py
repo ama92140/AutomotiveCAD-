@@ -39,3 +39,19 @@ def test_stop_reason_stroke_and_inactive_controls():
     assert stepping.stop_reason(s, c, 0.0, False) == "STROKE"
     assert stepping.stop_reason(KernelState(time=0.5), _controls(),
                                 1e9, False) is None
+
+
+def test_end_time_inactive_when_stop_time_zero():
+    c = _controls(stop_time=0.0)
+    assert stepping.stop_reason(KernelState(time=5.0), c, 0.0, False) is None
+
+
+def test_cpu_inactive_when_limit_zero():
+    c = _controls(stop_time=10.0, cpu_limit_s=0.0)
+    assert stepping.stop_reason(KernelState(time=0.1), c, 1e9, False) is None
+
+
+def test_sensor_inactive_when_threshold_zero():
+    c = _controls(stop_time=10.0, sensor_thinning_max=0.0)
+    s = KernelState(time=0.1, thinning_percent=99.0)
+    assert stepping.stop_reason(s, c, 0.0, False) is None
