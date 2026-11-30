@@ -75,7 +75,7 @@ class SolverSettings(_Command):
         _show_panel("settings")
 
 
-def run_solver(project, path=None):
+def run_solver(project, path=None, progress=None, should_cancel=None):
     """Solve ``project``, store the result on it and write the results file.
 
     Returns ``(output, path)``.
@@ -89,7 +89,8 @@ def run_solver(project, path=None):
     else:
         from FormingWorkbench2.solver.explicit import (
             ExplicitDynamicSolver as Engine)
-    out = Engine().solve(objects.to_input(project))
+    out = Engine().solve(objects.to_input(project), progress=progress,
+                         should_cancel=should_cancel)
     res = project.Result
     if res is not None:
         for key, value in out.as_dict().items():
