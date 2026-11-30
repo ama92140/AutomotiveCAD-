@@ -8,8 +8,11 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from FormingWorkbench2.solver.base import (  # noqa: E402
     SolverControls, SolverInput, SolverMode)
+from FormingWorkbench2.solver.history import SolverHistory  # noqa: E402
+from FormingWorkbench2.solver import explicit  # noqa: E402
 from FormingWorkbench2.solver import kernel  # noqa: E402
-from FormingWorkbench2.solver.explicit import ExplicitDynamicSolver  # noqa: E402
+from FormingWorkbench2.solver.explicit import (  # noqa: E402
+    ExplicitDynamicSolver)
 
 
 def _input():
@@ -65,3 +68,19 @@ def test_explicit_deterministic():
     b = ExplicitDynamicSolver().solve(_input())
     assert a.as_dict() == b.as_dict()
     assert a.history.rows() == b.history.rows()
+
+
+def test_explicit_uses_caller_empty_history():
+    h = SolverHistory()
+    out = ExplicitDynamicSolver().solve(_input(), history=h)
+    assert out.history is h
+    assert len(h) > 0
+
+
+def test_explicit_max_cycles_cap(monkeypatch):
+    monkeypatch.setattr(explicit, "MAX_CYCLES", 5)
+    data = _input()
+    data.controls.stop_time = 0.0
+    out = ExplicitDynamicSolver().solve(data)
+    assert out.stop_reason == "MAX_CYCLES"
+    assert len(out.history) == 5

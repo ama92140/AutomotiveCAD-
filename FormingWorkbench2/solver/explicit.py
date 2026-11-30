@@ -19,13 +19,17 @@ class ExplicitDynamicSolver(SolverAdapter):
     [SOURCE_ID] [libcsm_core_dp:FUN_185809eb0] : cycle order
     init -> forces -> stable dt -> constraints -> output -> advance -> stop
     check (established for the order; loop internals presumed).
+
+    Friction/heat modifiers are computed for the hooks but do not yet feed
+    the kernel.
     """
 
     name = "ExplicitDynamic/1"
 
     def solve(self, data, progress=None, should_cancel=None, history=None):
         controls = data.controls
-        history = history or SolverHistory(max_events=controls.max_events)
+        if history is None:
+            history = SolverHistory(max_events=controls.max_events)
         registry = plugins.REGISTRY
         target = kernel.target_indicators(data)
         state = kernel.initial_state(data)
@@ -36,6 +40,8 @@ class ExplicitDynamicSolver(SolverAdapter):
         registry.call("fc_init_heat_transfer", ctx)
         registry.call("fc_one_element_init_post", ctx)
 
+        # Wall time feeds only the optional CPU stop (cpu_limit_s > 0), so
+        # default runs stay deterministic.
         started = time.perf_counter()
         reason = None
         cycle = 0
