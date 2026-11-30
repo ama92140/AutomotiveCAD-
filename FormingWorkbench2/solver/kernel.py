@@ -95,19 +95,20 @@ def advance(state: KernelState, target: dict, dt: float,
 def dt_contributions(state: KernelState, controls: SolverControls) -> dict:
     """Stable time-step contributions, all strictly positive.
 
+    ``dt_safety`` is applied once, in ``stepping.stable_timestep``.
+
     [SOURCE_ID] wiki/pamstamp/30_solver_pipeline.md: the stable time step is
     the minimum of the element, contact, mass-scaling and thermal
     contributions (established). The concrete values below are invented /
     presumed: simple smooth functions of the state and controls.
     """
-    safety = max(controls.dt_safety, 1e-6)
     strain = abs(state.major_strain)
     thinning = max(0.0, state.thinning_percent)
     return {
-        "element": safety * 1e-3 / (1.0 + strain),
-        "contact": safety * 2e-3 / (1.0 + 0.5 * max(0.0, state.draw_ratio)),
-        "mass_scaling": safety * 5e-4 * (1.0 + 0.1 * thinning),
-        "thermal": safety * 1e-2 / (1.0 + 0.01 * thinning),
+        "element": 1e-3 / (1.0 + strain),
+        "contact": 2e-3 / (1.0 + 0.5 * max(0.0, state.draw_ratio)),
+        "mass_scaling": 5e-4 * (1.0 + 0.1 * thinning),
+        "thermal": 1e-2 / (1.0 + 0.01 * thinning),
     }
 
 

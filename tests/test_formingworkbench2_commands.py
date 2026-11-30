@@ -71,3 +71,32 @@ def test_run_solver_no_steps(tmp_path):
 
 def test_new_project_active_without_document():
     assert commands.NewProject().IsActive() is True
+
+
+def test_run_solver_loads_user_plugins(tmp_path, monkeypatch):
+    from FormingWorkbench2.solver import plugins
+    pdir = tmp_path / "plug"
+    pdir.mkdir()
+    (pdir / "my_plugin.py").write_text(
+        "def fc_friction(ctx):\n    return 0.5\n", encoding="utf-8")
+    monkeypatch.setattr(config, "plugin_directory", lambda: str(pdir))
+    try:
+        commands.run_solver(_stub_project(), str(tmp_path / "r.out"))
+        assert len(plugins.REGISTRY.callbacks["fc_friction"]) >= 2
+        # idempotent across repeated runs
+        commands.run_solver(_stub_project(), str(tmp_path / "r.out"))
+        assert len(plugins.REGISTRY.callbacks["fc_friction"]) == 2
+    finally:
+        plugins.REGISTRY.clear()
+
+
+def test_run_solver_default_extension_matches_format(monkeypatch):
+    from FormingWorkbench2.deckio import results
+    out, path = commands.run_solver(_stub_project())
+    try:
+        with open(path, "rb") as fh:
+            is_h5 = fh.read(8) == b"\x89HDF\r\n\x1a\n"
+        assert path.endswith(".h5") == is_h5
+        assert path.endswith(".h5" if results._import_h5py() else ".json")
+    finally:
+        os.remove(path)

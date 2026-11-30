@@ -75,6 +75,30 @@ class SolverSettings(_Command):
         _show_panel("settings")
 
 
+def _hdf5_available():
+    try:
+        import h5py  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+def _refresh_plugins():
+    """Reload user plugins from the configured directory (opt-in)."""
+    try:
+        from FormingWorkbench2.core import config
+        directory = config.plugin_directory()
+    except ImportError:  # headless: no FreeCAD preferences
+        return
+    if not directory:
+        return
+    from FormingWorkbench2.solver import plugins
+    plugins.REGISTRY.clear()
+    plugins.REGISTRY.load_directory(directory)
+    for filename, err in plugins.REGISTRY.load_errors:
+        logger.error("Plugin %s non charge: %s", filename, err)
+
+
 def run_solver(project, path=None, progress=None, should_cancel=None):
     """Solve ``project``, store the result on it and write the results file.
 
@@ -89,6 +113,7 @@ def run_solver(project, path=None, progress=None, should_cancel=None):
     else:
         from FormingWorkbench2.solver.explicit import (
             ExplicitDynamicSolver as Engine)
+    _refresh_plugins()
     out = Engine().solve(objects.to_input(project), progress=progress,
                          should_cancel=should_cancel)
     res = project.Result
@@ -99,8 +124,9 @@ def run_solver(project, path=None, progress=None, should_cancel=None):
         res.StopReason = out.stop_reason
         res.Summary = "%s: %s" % (mode, out.stop_reason)
     if path is None:
+        ext = ".h5" if _hdf5_available() else ".json"
         path = os.path.join(tempfile.gettempdir(),
-                            "forming2_%s.h5" % project.Name)
+                            "forming2_%s%s" % (project.Name, ext))
     results.write_results(path, out)
     return out, path
 

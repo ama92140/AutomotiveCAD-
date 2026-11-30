@@ -133,19 +133,32 @@ class SolverResult(FormingObject):
         _add(obj, "App::PropertyString", "Summary", "Result", "Summary", "")
 
 
+def _settings_defaults():
+    """Return (int_props, float_props) derived from ``SolverControls()``."""
+    c = SolverControls(mode=SolverMode.EXPLICIT)
+    ints = (("RestartBudget", c.restart_budget),
+            ("MaxIterations", c.max_iterations),
+            ("MaxEvents", c.max_events))
+    floats = (("ForceTol", c.force_tol), ("DispTol", c.disp_tol),
+              ("EnergyTol", c.energy_tol), ("StopTime", c.stop_time),
+              ("StopStroke", c.stop_stroke), ("CpuLimitS", c.cpu_limit_s),
+              ("SensorThinningMax", c.sensor_thinning_max),
+              ("DtSafety", c.dt_safety))
+    return ints, floats
+
+
+SETTINGS_INT_DEFAULTS, SETTINGS_FLOAT_DEFAULTS = _settings_defaults()
+
+
 class SolverSettings(FormingObject):
     MODES = ["Explicit", "Implicit"]
 
     def __init__(self, obj):
         super().__init__(obj, FORMING_TYPES["SolverSettings"])
         _add_enum(obj, "Mode", "Solver", "Solver mode", self.MODES)
-        for name, val in (("RestartBudget", 10), ("MaxIterations", 20),
-                          ("MaxEvents", 5000)):
+        for name, val in SETTINGS_INT_DEFAULTS:
             _add(obj, "App::PropertyInteger", name, "Solver", name, val)
-        for name, val in (("ForceTol", 1e-3), ("DispTol", 1e-3),
-                          ("EnergyTol", 1e-4), ("StopTime", 1.0),
-                          ("StopStroke", 0.0), ("CpuLimitS", 0.0),
-                          ("SensorThinningMax", 0.0), ("DtSafety", 0.9)):
+        for name, val in SETTINGS_FLOAT_DEFAULTS:
             _add(obj, "App::PropertyFloat", name, "Solver", name, val)
 
 

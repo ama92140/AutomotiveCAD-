@@ -52,3 +52,8 @@ HDF5 via `h5py` s'il est installé, sinon repli JSON (`deckio/results.py`). Insp
 
 - Dans FreeCAD : choisir le workbench « Forming 2 », puis utiliser les commandes `F2_` : `F2_NewProject` (nouveau projet), `F2_SolverSettings` (réglages), `F2_RunSolver` (lancer par mode), `F2_ShowHistory` (historique), `F2_ImportDeck` / `F2_ExportDeck`. Le panneau affiche l'historique de convergence et de pas.
 - En headless / tests : `python -m pytest tests/test_formingworkbench2_*.py`. Le cœur `FormingWorkbench2.solver.*` s'importe sans FreeCAD.
+
+## 7. Plugins et limitations
+
+- Le répertoire de plugins (préférence `PluginDirectory`) est **opt-in (vide par défaut)** : tout fichier `.py` qui s'y trouve est **exécuté** (hooks façon AF_API) au lancement du solveur. Il est contrôlé par l'utilisateur, comme en v1.
+- Limitation MVP documentée : les objets `Tool` ne sont pas encore sérialisés ni transmis au solveur.

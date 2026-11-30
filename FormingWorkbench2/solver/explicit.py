@@ -11,6 +11,8 @@ from .history import SolverEvent, SolverHistory
 # Safety cap on the number of cycles, protects against a loop that never
 # reaches a stop condition (e.g. stop_time <= 0 and no other stop active).
 MAX_CYCLES = 200000
+# Relaxation rate [1/time]: the kernel state reaches the target by stop_time.
+RELAX_RATE = 20.0
 
 
 class ExplicitDynamicSolver(SolverAdapter):
@@ -67,7 +69,7 @@ class ExplicitDynamicSolver(SolverAdapter):
                 residual=kernel.residual(state, target), dt=dt,
                 decision="advance", time=state.time))
 
-            state = kernel.advance(state, target, dt)
+            state = kernel.advance(state, target, dt, relax=RELAX_RATE)
             ctx["state"] = state
             registry.call("fc_post_increment", ctx)
             cycle += 1

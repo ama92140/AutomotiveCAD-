@@ -23,11 +23,10 @@ _BLANK = (("Diameter", 300.0), ("Thickness", 1.0))
 _STEP = (("Operation", "Draw"), ("Depth", 40.0), ("BlankHolderForce", 100.0),
          ("Friction", 0.12), ("DrawbeadForce", 0.0), ("Enabled", True))
 _BEAD = (("Shape", "Round"), ("Force", 0.0), ("Height", 0.0))
-_SETTINGS = (("Mode", "Explicit"), ("RestartBudget", 10),
-             ("MaxIterations", 20), ("MaxEvents", 5000), ("ForceTol", 1e-3),
-             ("DispTol", 1e-3), ("EnergyTol", 1e-4), ("StopTime", 1.0),
-             ("StopStroke", 0.0), ("CpuLimitS", 0.0),
-             ("SensorThinningMax", 0.0), ("DtSafety", 0.9))
+# Derived from SolverControls: single source of truth for solver defaults.
+_SETTINGS = ((("Mode", "Explicit"),)
+             + objects.SETTINGS_INT_DEFAULTS
+             + objects.SETTINGS_FLOAT_DEFAULTS)
 
 
 def _pick(obj, fields):

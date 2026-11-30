@@ -43,6 +43,7 @@ def test_explicit_history_has_cycles():
     res = [r["residual"] for r in rows]
     assert all(b <= a for a, b in zip(res, res[1:]))
     assert res[-1] < res[0]
+    assert res[-1] < 1e-6  # kernel state actually relaxed to target
 
 
 def test_explicit_stop_reason_end_time():
