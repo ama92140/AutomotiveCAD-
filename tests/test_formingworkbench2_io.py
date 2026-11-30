@@ -7,8 +7,8 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from FormingWorkbench2.io.deck import DeckError, read_deck, write_deck  # noqa: E402
-from FormingWorkbench2.io.results import read_results, write_results  # noqa: E402
+from FormingWorkbench2.deckio.deck import DeckError, read_deck, write_deck  # noqa: E402
+from FormingWorkbench2.deckio.results import read_results, write_results  # noqa: E402
 from FormingWorkbench2.solver.base import (  # noqa: E402
     SolverControls, SolverInput, SolverMode, SolverOutput)
 from FormingWorkbench2.solver.history import (  # noqa: E402
@@ -81,3 +81,15 @@ def test_results_hdf5_if_available(tmp_path):
     assert res["indicators"]["DrawRatio"] == 1.8
     assert res["stop_reason"] == "completed"
     assert res["history"] == _output().history.rows()
+
+
+def test_deck_unknown_keyword():
+    text = write_deck(_input()) + "BOGUS 1\n"
+    with pytest.raises(DeckError):
+        read_deck(text)
+
+
+def test_deck_unknown_control():
+    text = write_deck(_input()) + "CONTROL nope 1\n"
+    with pytest.raises(DeckError):
+        read_deck(text)
