@@ -38,7 +38,7 @@ def _show_panel(page=None):
     """Open the task panel if it exists (Task 11); otherwise do nothing."""
     try:
         from FormingWorkbench2.gui import panel
-    except ImportError:
+    except ModuleNotFoundError:
         logger.warning("Panneau Forming 2 indisponible")
         return None
     return panel.show(page) if hasattr(panel, "show") else None
@@ -48,6 +48,10 @@ class NewProject(_Command):
     name = "F2_NewProject"
     label = "Nouveau projet"
     tip = "Cree un projet d'emboutissage"
+
+    def IsActive(self):
+        # Creates the document itself, so usable from an empty session.
+        return True
 
     def Activated(self):
         from FormingWorkbench2.model import objects
@@ -89,7 +93,7 @@ def run_solver(project, path=None):
     res = project.Result
     if res is not None:
         for key, value in out.as_dict().items():
-            if key != "StopReason":
+            if key != "StopReason" and hasattr(res, key):
                 setattr(res, key, float(value))
         res.StopReason = out.stop_reason
         res.Summary = "%s: %s" % (mode, out.stop_reason)

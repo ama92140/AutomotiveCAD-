@@ -1,3 +1,6 @@
+import os
+import types
+
 import pytest
 
 from FormingWorkbench2.core import config
@@ -28,16 +31,43 @@ def test_workbench_registration():
     assert "F2_RunSolver" in Gui.listCommands()
 
 
+def _stub_project(mode="Explicit", steps=True):
+    ns = types.SimpleNamespace
+    step_list = [ns(Operation="Draw", Depth=40.0, BlankHolderForce=100.0,
+                    Friction=0.12, DrawbeadForce=5.0, Enabled=True)]
+    return ns(
+        Name="P",
+        Material=ns(MaterialName="DC04", FLD0=0.3, Thickness=1.0),
+        Sheet=ns(Length=500.0, Width=400.0),
+        Blank=ns(Diameter=300.0, Thickness=1.0),
+        Tools=[],
+        ProcessSteps=step_list if steps else [],
+        Drawbeads=[],
+        Settings=ns(Mode=mode),
+        Result=ns(MajorStrain=0.0, MinorStrain=0.0, ThinningPercent=0.0,
+                  FLD0=0.0, SafetyMargin=0.0, DrawRatio=0.0,
+                  StopReason="", Summary=""),
+    )
+
+
 @pytest.mark.parametrize("mode, reason", [("Explicit", "END_TIME"),
                                           ("Implicit", "CONVERGED")])
 def test_run_solver_stub(tmp_path, mode, reason):
-    import types
-    from test_formingworkbench2_model import _stub_project
     project = _stub_project(mode)
-    project.Result = types.SimpleNamespace()
-    project.Name = "P"
+    target = str(tmp_path / "r.h5")
+    out, path = commands.run_solver(project, target)
+    assert out.stop_reason == reason
+    assert project.Result.StopReason == reason
+    assert project.Result.Summary == "%s: %s" % (mode, reason)
+    assert path == target and os.path.exists(path)
+
+
+def test_run_solver_no_steps(tmp_path):
+    project = _stub_project("Explicit", steps=False)
     out, path = commands.run_solver(project, str(tmp_path / "r.h5"))
+    assert os.path.exists(path)
     assert project.Result.StopReason == out.stop_reason
-    assert project.Result.Summary
-    assert hasattr(project.Result, "ThinningPercent")
-    print(out.stop_reason)
+
+
+def test_new_project_active_without_document():
+    assert commands.NewProject().IsActive() is True
